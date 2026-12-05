@@ -154,7 +154,7 @@ export function buildGui(app) {
   fAnim.add(s.animation, 'elbowBend', 0, 120, 1).name('Resting elbow bend (°)').onChange(save);
   fAnim.close();
 
-  // ---- Moods & emotes (keys: 1 happy, 2 sad, 3 angry, 4 surprised, 0 clears; 5 wave, 6 nod, 7 headbang, 8 dance)
+  // ---- Moods & emotes (keys: 1 happy, 2 sad, 3 angry, 4 surprised, 9 confused, - suspicious, 0 clears; 5 wave, 6 nod, 7 headbang, 8 dance)
   const fEmo = gui.addFolder('Moods & emotes');
   fEmo.add(s.emotes, 'hotkeys').name('Number-key hotkeys').onChange(save);
   fEmo.add(s.emotes, 'moodFromFace').name('Detect mood from webcam').onChange(save);
@@ -162,6 +162,11 @@ export function buildGui(app) {
   fEmo.add(s.emotes, 'frownTh', 0.1, 0.9, 0.01).name('Sad: frown needed').onChange(save);
   fEmo.add(s.emotes, 'angryTh', 0.1, 0.9, 0.01).name('Angry: brows down').onChange(save);
   fEmo.add(s.emotes, 'wideTh', 0.1, 0.9, 0.01).name('Surprised: eyes wide').onChange(save);
+  fEmo.add(s.emotes, 'confusedTh', 0.1, 0.9, 0.01).name('Confused: one brow up, one down').onChange(save);
+  fEmo.add(s.emotes, 'suspiciousTh', 0.1, 0.9, 0.01).name('Suspicious: eyes narrowed').onChange(save);
+  const moodPick = { mood: '' };
+  fEmo.add(moodPick, 'mood', { 'Auto / none': '', '😊 Happy (1)': 'happy', '😢 Sad (2)': 'sad', '😠 Angry (3)': 'angry', '😮 Surprised (4)': 'surprised', '🤨 Confused (9)': 'confused', '🧐 Suspicious (-)': 'suspicious' })
+    .name('Hold a mood').onChange((v) => { app.forcedMood = v; });
   fEmo.add(s.emotes, 'surpriseJaw', 0.2, 0.9, 0.01).name('Surprised: mouth open').onChange(save);
   fEmo.add(s.emotes, 'surpriseJawTalk', 0.3, 1, 0.01).name('Surprised: mouth open (talking)').onChange(save);
   fEmo.close();

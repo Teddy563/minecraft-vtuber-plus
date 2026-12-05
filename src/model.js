@@ -275,11 +275,16 @@ const X_AXIS = new THREE.Vector3(1, 0, 0);
 const _elbowIdle = new THREE.Quaternion(), _emoQ = new THREE.Quaternion(), _emoE = new THREE.Euler();
 // Moods read through eyes + head/body only (brows stay hidden). lid: top lid lowered; pupil: pupil shrink; still: no idle glances, pupils centred;
 // gazeY: pupil look up/down; eyeH: white grows taller (px); noblink: suppress blinks; pitch/tilt/bob: head; torso: lean; arm: shoulders droop (+) / lift (-); bounce: upward bob.
+// Eye keys (no brows: the skin-coloured lids do the brow work):
+//   lid = both lids part-closed, lidL / lidR = one eye extra, lidTilt = lids slanted (+ inner corners down: angry,
+//   - outer corners down: worried / sad), eyeH / eyeHL / eyeHR = eye whites taller, gazeX / gazeY = pupils pulled aside.
 const MOODS = {
   happy: { lid: 0.2, bob: 0.03, tilt: 0.1, pitch: -0.04, bounce: 1 },
-  sad: { lid: 0.3, gazeY: -0.8, pitch: 0.2, torso: 0.06, arm: 0.07, tilt: 0.04 },
-  angry: { lid: 0.25, still: 1, pitch: 0.12, torso: 0.1 },
+  sad: { lid: 0.3, lidTilt: -0.55, gazeY: -0.8, pitch: 0.2, torso: 0.06, arm: 0.07, tilt: 0.04 },
+  angry: { lid: 0.3, lidTilt: 0.6, still: 1, pitch: 0.12, torso: 0.1 },
   surprised: { pupil: 0.3, still: 1, eyeH: 0.25, noblink: 1, pitch: -0.12, torso: -0.06, arm: -0.06 },
+  confused: { eyeHL: 0.45, lidR: 0.45, lidTilt: -0.2, gazeY: 0.35, tilt: 0.14, pitch: -0.03 },
+  suspicious: { lid: 0.42, lidR: 0.15, gazeX: 0.75, still: 1, noblink: 0.6, pitch: 0.06, tilt: -0.05, torso: 0.03 },
 };
 
 /** The rigged avatar: pivot groups + meshes. The head is rebuilt per expression. */
@@ -607,7 +612,7 @@ export class Avatar {
     this.knees.left?.quaternion.setFromAxisAngle(X_AXIS, kL);
 
     // ---- Moods (eyes + body, never the mouth) and body emotes. Applied after tracking so emotes win.
-    const mt = MOODS[pose.mood] || {}, mv = (this.mv ||= { lid: 0, tilt: 0, pupil: 0, pitch: 0, bob: 0, arm: 0, torso: 0, still: 0, gazeY: 0, eyeH: 0, noblink: 0, bounce: 0 });
+    const mt = MOODS[pose.mood] || {}, mv = (this.mv ||= { lid: 0, tilt: 0, pupil: 0, pitch: 0, bob: 0, arm: 0, torso: 0, still: 0, gazeY: 0, eyeH: 0, noblink: 0, bounce: 0, lidL: 0, lidR: 0, lidTilt: 0, eyeHL: 0, eyeHR: 0, gazeX: 0 });
     for (const k in mv) mv[k] += ((mt[k] || 0) - mv[k]) * Math.min(1, dt * 6);
     if (pose.mood === 'surprised' && this.prevMood !== 'surprised') this.hopT = t;
     this.prevMood = pose.mood;

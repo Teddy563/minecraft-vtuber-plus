@@ -185,6 +185,7 @@ export class FaceTracker {
       frown: ((bs.mouthFrownLeft ?? 0) + (bs.mouthFrownRight ?? 0)) / 2,
       squint: ((bs.eyeSquintLeft ?? 0) + (bs.eyeSquintRight ?? 0)) / 2,
       wide: ((bs.eyeWideLeft ?? 0) + (bs.eyeWideRight ?? 0)) / 2,
+      browAsym: Math.abs((bs.browOuterUpLeft ?? 0) - (bs.browOuterUpRight ?? 0)) + Math.abs((bs.browDownLeft ?? 0) - (bs.browDownRight ?? 0)),
     };
     this.lastSeen = now;
     return true;
@@ -259,9 +260,11 @@ export class PoseFilter {
     const met = {
       surprised: Math.max(Math.min(r.wide / E.wideTh, r.jaw / 0.3), this.viaJaw ? r.jaw / th : 0), angry: r.smile < 0.2 ? r.browDown / E.angryTh : 0,
       happy: r.smile / E.smileTh, sad: r.frown / E.frownTh,
+      confused: r.smile < 0.3 ? (r.browAsym || 0) / (E.confusedTh ?? 0.35) : 0,                       // one brow up, the other down
+      suspicious: r.smile < 0.2 && r.browDown < (E.angryTh ?? 0.7) ? r.squint / (E.suspiciousTh ?? 0.5) : 0,   // narrowed eyes, not smiling
     };
     if (cur && met[cur] >= 0.6) return cur;
-    const cand = ['surprised', 'angry', 'happy', 'sad'].find((k) => met[k] >= 1) || '';
+    const cand = ['surprised', 'angry', 'confused', 'suspicious', 'happy', 'sad'].find((k) => met[k] >= 1) || '';
     if (cand !== this.moodCand) { this.moodCand = cand; this.moodSince = now; }
     const next = cand && now - this.moodSince >= 300 ? cand : '';
     if (next !== cur) { this.moodEnter = now; this.viaJaw = false; }

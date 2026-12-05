@@ -693,7 +693,7 @@ class App {
       const f = e.dataTransfer.files[0];
       if (f) this.loadImageFile(f);
     });
-    // Keys: H hide UI, C calibrate, W A S D walk / strafe (Shift runs), 1-4 moods (0 clears), 5-8 wave / nod / headbang / dance.
+    // Keys: H hide UI, C calibrate, W A S D walk / strafe (Shift runs), 1-4 9 - moods (0 clears), 5-8 wave / nod / headbang / dance.
     this.keys ||= new Set();
     const typing = (e) => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || e.target.isContentEditable;
     window.addEventListener('keydown', (e) => {
@@ -704,7 +704,7 @@ class App {
       if ((e.key === 'r' || e.key === 'R') && !e.repeat) this.toggleRecording();
       if (/^Key[WASD]$/.test(e.code)) this.keys.add(e.code);
       if (e.repeat || !this.settings.emotes.hotkeys) return;
-      const mood = { Digit1: 'happy', Digit2: 'sad', Digit3: 'angry', Digit4: 'surprised' }[e.code];
+      const mood = { Digit1: 'happy', Digit2: 'sad', Digit3: 'angry', Digit4: 'surprised', Digit9: 'confused', Minus: 'suspicious' }[e.code];
       const emote = { Digit5: 'wave', Digit6: 'nod', Digit7: 'headbang', Digit8: 'dance' }[e.code];
       if (mood) this.forcedMood = this.forcedMood === mood ? '' : mood;
       if (e.code === 'Digit0') this.forcedMood = '';
