@@ -221,10 +221,13 @@ export function buildGui(app) {
   const homeCtl = fCam.add(C, 'home', 0, 8, 1).name('Auto: home camera # (0 = first)').onChange(save);
   fCam.add({ add: () => { D.saveHere(); recam(); } }, 'add').name('＋ Save current view as new camera');
   const slotF = fCam.addFolder('🎬 Scene slots (Alt+1-4 recall, Alt+Shift+1-4 save)');
+  const loadBtns = [];
   for (let n = 0; n < 4; n++) {
-    slotF.add({ go: () => D.loadSlot(n) }, 'go').name(`▶ Load scene ${n + 1}`);
-    slotF.add({ go: () => D.saveSlot(n) }, 'go').name(`💾 Save scene ${n + 1}`);
+    loadBtns.push(slotF.add({ go: () => D.loadSlot(n) }, 'go'));
+    slotF.add({ go: () => D.saveSlot(n) }, 'go').name(`💾 Save current as scene ${n + 1}`);
   }
+  app.onSlotsChange = () => loadBtns.forEach((b, n) => { const sl = C.slots[n]; b.name(sl ? `▶ ${n + 1}: ${sl.label || 'saved scene'}` : `${n + 1}: (empty)`); });
+  app.onSlotsChange();
   slotF.close();
   const camFolders = [];
   function buildCams() {
@@ -348,7 +351,7 @@ export function buildGui(app) {
   fScene.add(s.scene, 'lockCamera').name('Lock camera (no drag)').onChange(rescene);
   const rescene2 = () => { rescene(); app.refreshGui(); };
   fScene.add({ go: () => app.webcamStudio() }, 'go').name('🎥 Webcam studio setup (one click)');
-  fScene.add(s.scene, 'world', { 'None': 'none', '🌿 Grass field': 'grass', '🏠 Dark oak house': 'house', '🟦 Dark blue studio': 'studio' }).name('Block scene').onChange(rescene2);
+  fScene.add(s.scene, 'world', { 'None': 'none', '🌿 Grass field': 'grass', '🏠 Dark oak house': 'house', '🧱 Minecraft room': 'room', '🟦 Dark blue studio': 'studio' }).name('Block scene').onChange(rescene2);
   fScene.add(s.scene, 'sky', { '☀ Day': 'day', '🌇 Sunset': 'sunset' }).name('Sky (solid-colour background)').onChange(rescene2);
   fScene.add(s.scene, 'dof', 0, 1, 0.05).name('Background blur (scenes)').onChange(rescene);
   fScene.add(s.scene, 'bloom', 0, 1, 0.05).name('Glow (scenes)').onChange(rescene);
@@ -422,7 +425,7 @@ export function buildSimpleBar(app) {
   const frames = [['window', 'Full'], ['16:9', '16:9'], ['9:16', '9:16']].map(([v, l]) => btn(l, `Output frame ${l}`, () => set('frame', v)));
   sep();
   btn('🎥 Studio', 'One-click webcam studio: dark blue room, locked camera, voice bounce', () => { app.webcamStudio(); api.sync(); });
-  const world = sel([['none', 'No scene'], ['grass', '🌿 Grass field'], ['house', '🏠 Dark oak house'], ['studio', '🟦 Studio']], 'world', 'Block scene');
+  const world = sel([['none', 'No scene'], ['grass', '🌿 Grass field'], ['house', '🏠 Dark oak house'], ['room', '🧱 Minecraft room'], ['studio', '🟦 Studio']], 'world', 'Block scene');
   const sky = sel([['day', '☀ Day'], ['sunset', '🌇 Sunset']], 'sky', 'Sky');
   const clear = btn('◻ Transparent', 'Transparent background (sky hidden), for OBS', () => set('background', s().background === 'transparent' ? 'color' : 'transparent'));
   const green = btn('🟩 Green screen', 'Green screen, full body, no scene: key it out in OBS / your editor', () => {

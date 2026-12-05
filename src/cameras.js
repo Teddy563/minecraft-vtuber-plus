@@ -76,8 +76,10 @@ export class Director {
   // ---- Scene slots: the whole look (room, sky, background, lights, camera) in 4 slots.
   saveSlot(n) {
     const s = this.app.settings;
-    s.cameras.slots[n] = JSON.parse(JSON.stringify({ scene: { ...s.scene, simple: undefined }, lighting: s.lighting, camera: this.current }));
-    this.app.save();
+    const WORLDS = { none: 'No scene', grass: 'Grass field', house: 'Dark oak house', room: 'Minecraft room', studio: 'Blue studio' };
+    const label = `${WORLDS[s.scene.world] || s.scene.world} · ${s.cameras.list[this.current]?.name || 'free view'}`;
+    s.cameras.slots[n] = JSON.parse(JSON.stringify({ label, scene: { ...s.scene, simple: undefined }, lighting: s.lighting, camera: this.current }));
+    this.app.save(); this.app.onSlotsChange?.();
     this.app.toast?.(`Scene ${n + 1} saved (Alt+${n + 1} to recall)`);
   }
 

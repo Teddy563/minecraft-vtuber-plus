@@ -86,6 +86,11 @@ function makeTextures() {
       for (let y = 15; y > 15 - h; y--) px(x0 + (y < 15 - h / 2 && r() < 0.3 ? (r() < 0.5 ? -1 : 1) : 0), y, pick(GRASS));
     }
   }, 14);
+  T.oakPlanks = tex(({ px, pick, r }) => {
+    const off = [4, 12, 7, 1];
+    each((x, y) => { const row = y >> 2; px(x, y, y % 4 === 3 || x === off[row] ? '#6e5332' : r() < 0.15 ? '#9c7f4e' : pick(['#b8945f', '#af8f55', '#a2824e', '#bc9862'])); });
+  }, 15);
+  T.concrete = tex(({ px, r }) => each((x, y) => px(x, y, r() < 0.3 ? '#d4d9da' : '#cfd5d6')), 16);
   return T;
 }
 
@@ -207,7 +212,7 @@ async function loadMcTextures() {
     return toTex(c);
   };
   const names = ['grass_block_top', 'grass_block_side', 'grass_block_side_overlay', 'dirt', 'dark_oak_planks', 'dark_oak_log', 'dark_oak_log_top',
-    'glass', 'bookshelf', 'oak_log', 'oak_log_top', 'oak_leaves', 'poppy', 'dandelion'];
+    'glass', 'bookshelf', 'oak_log', 'oak_log_top', 'oak_leaves', 'poppy', 'dandelion', 'oak_planks', 'white_concrete'];
   const I = Object.fromEntries(await Promise.all(names.map(async (n) => [n, await img(`block/${n}`)])));
   const grassPlant = await img('block/short_grass').catch(() => img('block/grass'));
   const clouds = await img('environment/clouds').catch(() => null);
@@ -216,7 +221,7 @@ async function loadMcTextures() {
       grassTop: draw(I.grass_block_top, GRASS_TINT), grassSide: draw(I.grass_block_side, null, I.grass_block_side_overlay, GRASS_TINT), dirt: draw(I.dirt),
       planks: draw(I.dark_oak_planks), logSide: draw(I.dark_oak_log), logTop: draw(I.dark_oak_log_top), glass: draw(I.glass), bookshelf: draw(I.bookshelf),
       oakLog: draw(I.oak_log), oakLogTop: draw(I.oak_log_top), leaves: draw(I.oak_leaves, FOLIAGE_TINT), poppy: draw(I.poppy), dandelion: draw(I.dandelion),
-      tallGrass: draw(grassPlant, GRASS_TINT),
+      tallGrass: draw(grassPlant, GRASS_TINT), oakPlanks: draw(I.oak_planks), concrete: draw(I.white_concrete),
     },
     clouds,
   };
@@ -247,11 +252,12 @@ function oakTree(list, r, tx, ty, tz, h) {
   }
 }
 
+/** room: false, or the floor area { x0, x1, z0, z1, floor, trees } that a building stands on. */
 function grassField(mats, room) {
   const r = rng(5), list = [], flora = [], clump = noise2(11), bed = noise2(23);
   for (let x = -20; x < 20; x++) for (let z = -30; z < 8; z++) {
-    const inRoom = room && x >= -6 && x <= 5 && z >= -4 && z <= 3;
-    list.push({ type: inRoom ? 'planks' : 'grass', x, y: -1, z });
+    const inRoom = room && x >= room.x0 && x <= room.x1 && z >= room.z0 && z <= room.z1;
+    list.push({ type: inRoom ? room.floor : 'grass', x, y: -1, z });
     if (inRoom) continue;
     // Flat plains to the fogged horizon: stepped hills read as dirt walls behind the character.
     if (Math.abs(x + 0.5) < 2.5 && Math.abs(z + 0.5) < 2.5) continue;               // clear spot where you stand
@@ -261,7 +267,7 @@ function grassField(mats, room) {
     else if (c > 0.6 && r() < 0.75 * front) flora.push({ type: 'tallGrass', x, z });
     else if (r() < 0.03 * front) flora.push({ type: 'tallGrass', x, z });
   }
-  if (!room) {
+  if (!room || room.trees) {
     // Two trees framing the shot, then a loose tree line on the hills behind.
     for (const [tx, tz, th] of [[-10, -9, 5], [10, -12, 6], [-16, -15, 5], [16, -17, 5]]) oakTree(list, r, tx, 0, tz, th);
     for (let i = 0; i < 9; i++) {
@@ -296,6 +302,24 @@ function darkOakRoom(mats) {
   lamp.position.set(-30, 60, -30);
   g.add(lantern, lamp);
   return g;
+}
+
+/** Minecraft studio room: oak floor, white concrete walls with oak log pillars, a window behind the character,
+ *  and an open front like a TV set, so every studio camera (even the Wide one outside) sees in. */
+const MC_ROOM = { x0: -7, x1: 6, z0: -7, z1: 7, floor: 'oakPlanks', trees: true };
+function mcRoom(mats) {
+  const list = [], put = (type, x, y, z) => list.push({ type, x, y, z });
+  const H = 6;   // wall height in blocks (ceiling on top)
+  for (let x = -7; x <= 6; x++) for (let y = 0; y < H; y++) {   // back wall, window behind the head
+    const win = x >= -2 && x <= 1 && y >= 2 && y <= 3;
+    put(x === -7 || x === 6 ? 'oakLog' : win ? 'glass' : y === 0 ? 'oakPlanks' : 'concrete', x, y, -7);
+  }
+  for (const x of [-7, 6]) for (let z = -6; z <= 5; z++) for (let y = 0; y < H; y++) {   // side walls
+    const win = x === -7 && z >= -1 && z <= 1 && y >= 2 && y <= 3;   // small side window on the left
+    put(z === 5 ? 'oakLog' : win ? 'glass' : y === 0 ? 'oakPlanks' : 'concrete', x, y, z);
+  }
+  for (let x = -7; x <= 6; x++) for (let z = -7; z <= 5; z++) put('oakPlanks', x, H, z);   // ceiling
+  return blocks(list, mats);
 }
 
 /** Webcam studio: a dark blue curved backdrop (floor sweeping up into the wall) with a soft pool of light
@@ -361,10 +385,12 @@ export class World {
       grass: six(T.grassSide, T.grassTop, T.dirt), dirt: lit(T.dirt), planks: lit(T.planks), log: six(T.logSide, T.logTop),
       glass, bookshelf: six(T.bookshelf, T.planks), oakLog: six(T.oakLog, T.oakLogTop || T.logTop), leaves: cut(T.leaves),
       poppy: cut(T.poppy), dandelion: cut(T.dandelion), tallGrass: cut(T.tallGrass),
+      oakPlanks: lit(T.oakPlanks), concrete: lit(T.concrete),
     };
     if (world === 'studio') { this.group.add(studioRoom()); return; }   // no sky / clouds: a closed backdrop
-    this.group.add(grassField(mats, world === 'house'));
+    this.group.add(grassField(mats, world === 'house' ? { x0: -6, x1: 5, z0: -4, z1: 3, floor: 'planks' } : world === 'room' ? MC_ROOM : false));
     if (world === 'house') this.group.add(darkOakRoom(mats));
+    if (world === 'room') this.group.add(mcRoom(mats));
     const S = SKIES[scene.sky] || SKIES.day, u = (this.sky = makeSky()).material.uniforms;
     for (const k of ['top', 'mid', 'horizon', 'ground', 'sun']) u[k].value.set(S[k]);
     u.sunDir.value.fromArray(S.sunDir).normalize();
