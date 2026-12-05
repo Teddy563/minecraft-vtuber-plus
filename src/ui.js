@@ -225,6 +225,12 @@ export function buildGui(app) {
   fScene.add({ v: () => app.setView('upper') }, 'v').name('📷 Upper body');
   fScene.add({ v: () => app.setView('full') }, 'v').name('📷 Full body');
   fScene.add(s.scene, 'lockCamera').name('Lock camera (no drag)').onChange(rescene);
+  const rescene2 = () => { rescene(); app.refreshGui(); };
+  fScene.add(s.scene, 'world', { 'None': 'none', '🌿 Grass field': 'grass', '🏠 Dark oak house': 'house' }).name('Block scene').onChange(rescene2);
+  fScene.add(s.scene, 'sky', { '☀ Day': 'day', '🌇 Sunset': 'sunset' }).name('Sky (solid-colour background)').onChange(rescene2);
+  fScene.add(s.scene, 'sit').name('🪑 Sit on gaming chair').onChange(rescene2);
+  fScene.add(s.scene, 'frame', { 'Whole window': 'window', '16:9': '16:9', '9:16 (vertical)': '9:16' }).name('Output frame').onChange(rescene2);
+  fScene.add({ go: () => { s.scene.simple = true; rescene2(); } }, 'go').name('✨ Simple view (hide settings)');
   fScene.close();
 
   // ---- OBS
@@ -272,4 +278,43 @@ export function buildGui(app) {
   fPre.close();
 
   return gui;
+}
+
+/** Simple view: a small bar instead of the settings panel. Everything here also lives in Scene & camera. */
+export function buildSimpleBar(app) {
+  const bar = document.createElement('div');
+  bar.id = 'simple-bar'; bar.className = 'hud';
+  document.body.append(bar);
+  const s = () => app.settings.scene;
+  const set = (k, v) => { s()[k] = v; app.applyScene(); app.save(); app.refreshGui(); };
+  const btn = (label, title, onClick) => { const b = document.createElement('button'); b.textContent = label; b.title = title; b.onclick = onClick; bar.append(b); return b; };
+  const sel = (opts, k, title) => {
+    const e = document.createElement('select'); e.title = title;
+    for (const [v, label] of opts) e.append(new Option(label, v));
+    e.onchange = () => set(k, e.value); bar.append(e); return e;
+  };
+  const sep = () => bar.append(Object.assign(document.createElement('span'), { className: 'sep' }));
+  const cam = btn('', 'Start / stop face tracking', async () => { await app.toggleCamera(); api.sync(); });
+  sep();
+  const frames = [['window', 'Full'], ['16:9', '16:9'], ['9:16', '9:16']].map(([v, l]) => btn(l, `Output frame ${l}`, () => set('frame', v)));
+  sep();
+  const world = sel([['none', 'No scene'], ['grass', '🌿 Grass field'], ['house', '🏠 Dark oak house']], 'world', 'Block scene');
+  const sky = sel([['day', '☀ Day'], ['sunset', '🌇 Sunset']], 'sky', 'Sky');
+  const sit = btn('🪑 Sit', 'Sit on a gaming chair', () => set('sit', !s().sit));
+  const clear = btn('◻ Transparent', 'Transparent background (sky hidden), for OBS', () => set('background', s().background === 'transparent' ? 'color' : 'transparent'));
+  sep();
+  const view = sel([['', '📷 View…'], ['head', 'Head'], ['upper', 'Upper body'], ['full', 'Full body']], '_view', 'Camera view');
+  view.onchange = () => { if (view.value) app.setView(view.value); view.value = ''; };
+  btn('⏺ Rec', 'Record (R)', () => app.toggleRecording());
+  btn('⚙ Settings', 'Back to the full settings panel', () => set('simple', false));
+  const api = {
+    sync() {
+      const sc = s();
+      cam.textContent = app.tracker?.running ? '■ Stop webcam' : '📷 Start webcam';
+      frames.forEach((b, i) => b.classList.toggle('on', ['window', '16:9', '9:16'][i] === sc.frame));
+      world.value = sc.world; sky.value = sc.sky; sky.disabled = sc.world === 'none';
+      sit.classList.toggle('on', !!sc.sit); clear.classList.toggle('on', sc.background === 'transparent');
+    },
+  };
+  return api;
 }

@@ -54,8 +54,16 @@ export class Stage {
     this.resize();
   }
 
+  /** Output frame aspect (16/9, 9/16) letterboxed in the window, or null for the whole window. */
+  setFrame(ratio) { if (ratio !== this.frame) { this.frame = ratio; this.resize(); } }
+
   resize() {
-    const [w, h] = this.fixed || [window.innerWidth, window.innerHeight];
+    let [w, h] = this.fixed || [window.innerWidth, window.innerHeight];
+    const st = this.renderer.domElement.style;
+    if (!this.fixed && this.frame) {
+      if (w / h > this.frame) w = Math.round(h * this.frame); else h = Math.round(w / this.frame);
+      Object.assign(st, { width: `${w}px`, height: `${h}px`, left: `calc(50% - ${w / 2}px)`, top: `calc(50% - ${h / 2}px)` });
+    } else Object.assign(st, { width: '', height: '', left: '', top: '' });
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();

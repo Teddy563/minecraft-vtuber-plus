@@ -11,7 +11,8 @@ export class Recorder {
     const mimeType = TYPES.find((t) => MediaRecorder.isTypeSupported(t));
     if (!mimeType) throw new Error('This browser cannot record video');
     this.opts = { ...o };
-    if (SIZES[o.res]) stage.setFixedSize(SIZES[o.res]);
+    const size = SIZES[o.res];
+    if (size) stage.setFixedSize(app.settings.scene.frame === '9:16' ? [size[1], size[0]] : size);   // vertical frame: 1080x1920
     app.recording = true;
     app.applyScene();   // transparent option
     let mic = null;

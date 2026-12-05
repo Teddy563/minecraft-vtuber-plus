@@ -9,6 +9,8 @@ import { Mic, MouthGate, FaceMouthGate } from './audio.js';
 import { FaceEditor } from './editor.js';
 import { autoPatches } from './faces.js';
 import { drawOverlay, drawBody } from './overlay.js';
+import { World } from './world.js';
+import { buildSimpleBar } from './ui.js';
 import { ArmFilter, BodyFilter } from './arms.js';
 import { Background, loadBackgroundFile, saveBackgroundFile } from './background.js';
 import { fetchState, fetchBackground, uploadBackground, deleteBackground, Link, packPose } from './sync.js';
@@ -36,6 +38,7 @@ class App {
     this.stage = new Stage($('stage'));
     this.avatar = new Avatar();
     this.stage.scene.add(this.avatar.root);
+    this.world = new World(this.stage);
     this.tracker = new FaceTracker($('video'));
     this.tracker.onEnded = () => this.reconnectCamera();
     this.filter = new PoseFilter();
@@ -209,6 +212,7 @@ class App {
     if (this.overlays && now - this.lastPoseSent > 15) { this.lastPoseSent = now; this.link.send({ ...packPose(pose), live: !!this.tracker.running }); }
     if (hidden && !this.recording) return;   // nobody can see this window: skip drawing, keep tracking (but a recording needs frames)
     this.avatar.update(pose, this.settings);
+    this.world.tick(dt);
     this.stage.render();
     this.countFps(now);
   }
@@ -217,7 +221,8 @@ class App {
   applyInputPose(pose, now) {
     const k = this.keys ||= new Set(), on = this.settings.animation.walkKeys && k.size;
     const shift = this.shiftDown;
-    pose.walk = { x: on ? +k.has('KeyD') - +k.has('KeyA') : 0, z: on ? +k.has('KeyW') - +k.has('KeyS') : 0, run: !!shift };
+    const walkOn = on && !this.settings.scene.sit;
+    pose.walk = { x: walkOn ? +k.has('KeyD') - +k.has('KeyA') : 0, z: walkOn ? +k.has('KeyW') - +k.has('KeyS') : 0, run: !!shift };
     pose.mood = this.forcedMood || pose.mood || '';
     const E = this.emote, dur = { wave: 2.5, nod: 1.2, headbang: 3 }[E?.id];
     if (E && dur && now - E.t0 > dur * 1000) this.emote = null;
@@ -252,6 +257,7 @@ class App {
       }
     }
     this.avatar.update(p, this.settings);
+    this.world.tick(dt);
     this.stage.render();
   }
 
@@ -331,6 +337,14 @@ class App {
     const s = this.settings;
     const eff = (this.overlay && s.obs.transparent) || this.recording && s.record.transparent ? { ...s, scene: { ...s.scene, background: 'transparent' } } : s;
     this.stage.applyScene(eff);
+    // Block scenes: the shader sky only replaces a solid-colour background (transparent / green / image keep theirs).
+    if (this.world.apply(s.scene, s.model.scale, eff.scene.background === 'color')) this.stage.floor.visible = false;
+    if (!this.overlay) {
+      this.stage.setFrame({ '16:9': 16 / 9, '9:16': 9 / 16 }[s.scene.frame] || null);
+      document.body.classList.toggle('simple', !!s.scene.simple);
+      this.simpleBar ||= buildSimpleBar(this);
+      this.simpleBar.sync();
+    }
     this.bg?.apply(eff.scene);
     if (this.overlay) { this.stage.controls.enabled = false; return; }
     const tr = this.settings.tracking, pv = $('preview');
