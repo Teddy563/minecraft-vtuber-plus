@@ -10,6 +10,7 @@ import { FaceEditor } from './editor.js';
 import { autoPatches } from './faces.js';
 import { drawOverlay, drawBody } from './overlay.js';
 import { World } from './world.js';
+import { Director } from './cameras.js';
 import { buildSimpleBar } from './ui.js';
 import { ArmFilter, BodyFilter } from './arms.js';
 import { LegFilter } from './legs.js';
@@ -41,6 +42,7 @@ class App {
     this.stage.scene.add(this.avatar.root);
     this.world = new World(this.stage);
     this.world.onChange = () => this.applyScene();
+    this.director = new Director(this);
     this.tracker = new FaceTracker($('video'));
     this.tracker.onEnded = () => this.reconnectCamera();
     this.filter = new PoseFilter();
@@ -116,7 +118,7 @@ class App {
         break;
       case 'state': this.queue(() => this.applyRemoteState(m.state)); break;
       case 'background': this.queue(() => this.refreshRemoteBackground()); break;
-      case 'camera': this.stage.setCamera(m.camera); break;
+      case 'camera': this.stage.setCamera(m.camera); if (m.fov && this.stage.camera.fov !== m.fov) { this.stage.camera.fov = m.fov; this.stage.camera.updateProjectionMatrix(); } break;
       case 'pose': this.remotePose = m; break;
     }
   }
@@ -218,6 +220,7 @@ class App {
     if (hidden && !this.recording) return;   // nobody can see this window: skip drawing, keep tracking (but a recording needs frames)
     if (this.stepGate(pose, now)) this.avatar.update(pose, this.settings);
     this.world.tick(dt);
+    this.director.tick(dt);
     this.stage.render();
     this.countFps(now);
   }
@@ -767,7 +770,12 @@ class App {
     const typing = (e) => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || e.target.isContentEditable;
     window.addEventListener('keydown', (e) => {
       this.shiftDown = e.shiftKey;
-      if (typing(e) || e.ctrlKey || e.altKey || e.metaKey) return;
+      if (typing(e)) return;
+      // Studio cameras: Numpad 1-9 or Shift+1-9; scene slots: Alt+1-4 (Alt+Shift+1-4 saves).
+      const dig = /^(Digit|Numpad)([1-9])$/.exec(e.code);
+      if (dig && e.altKey && !e.ctrlKey && +dig[2] <= 4) { e.preventDefault(); if (e.shiftKey) this.director.saveSlot(+dig[2] - 1); else this.director.loadSlot(+dig[2] - 1); return; }
+      if (dig && !e.ctrlKey && !e.altKey && !e.metaKey && (dig[1] === 'Numpad' || e.shiftKey)) { e.preventDefault(); if (!e.repeat) this.director.go(+dig[2] - 1); return; }
+      if (e.ctrlKey || e.altKey || e.metaKey) return;
       if (e.key === 'h' || e.key === 'H') document.body.classList.toggle('hide-ui');
       if (e.key === 'c' || e.key === 'C') this.calibrate();
       if ((e.key === 'r' || e.key === 'R') && !e.repeat) this.toggleRecording();

@@ -303,7 +303,7 @@ function darkOakRoom(mats) {
 function studioRoom() {
   const c = document.createElement('canvas'); c.width = c.height = 256;
   const ctx = c.getContext('2d'), gr = ctx.createRadialGradient(128, 110, 10, 128, 128, 190);
-  gr.addColorStop(0, '#26386a'); gr.addColorStop(0.45, '#121b3a'); gr.addColorStop(1, '#05070f');
+  gr.addColorStop(0, '#262d40'); gr.addColorStop(0.5, '#1d2230'); gr.addColorStop(1, '#171b27');   // the app's default background colour, with a soft light pool
   ctx.fillStyle = gr; ctx.fillRect(0, 0, 256, 256);
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
   // Cyclorama: floor (z from +160 to -60), quarter-circle bend (radius 40), wall up to y = 260.

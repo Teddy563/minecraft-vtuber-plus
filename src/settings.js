@@ -7,6 +7,17 @@ export const DEFAULT_LIGHTS = () => [   // Mine-imator style render look
   { name: 'Back light', type: 'directional', color: '#ffe8cc', intensity: 0.9, x: -30, y: 30, z: -35, castShadow: false, range: 0, enabled: true },
 ];
 
+// Studio cameras (positions in skin pixels, 1 block = 16). Used by cameras.js.
+export const DEFAULT_CAMERAS = () => [
+  { name: 'PC front', pos: [0, 26, 58], target: [0, 22, 0], fov: 30, zone: null },
+  { name: 'Close-up', pos: [0, 28, 30], target: [0, 27, 0], fov: 30, zone: null },
+  { name: 'Side', pos: [62, 24, 12], target: [0, 19, 0], fov: 32, zone: null },
+  { name: 'CCTV corner', pos: [-78, 86, 82], target: [0, 8, 0], fov: 55, zone: null },
+  { name: 'Behind', pos: [12, 30, -62], target: [0, 21, 0], fov: 32, zone: null },
+  { name: 'Wide', pos: [0, 34, 170], target: [0, 18, 0], fov: 30, zone: null },
+];
+
+
 export const SETTINGS_VERSION = 12;
 
 export const DEFAULTS = () => ({
@@ -188,6 +199,15 @@ export const DEFAULTS = () => ({
     shadows: true,
     showHelpers: false,
     lights: DEFAULT_LIGHTS(),
+  },
+  cameras: {
+    list: DEFAULT_CAMERAS(),  // studio shots: Numpad 1-9 or Shift+1-9
+    transition: 'cut',        // cut | smooth
+    smoothTime: 0.8,          // seconds for a smooth move
+    auto: false,              // director: cut to a camera when the character walks into its zone
+    autoDelay: 0.6,           // seconds in a zone before cutting
+    home: 0,                  // camera used outside every zone
+    slots: [null, null, null, null],   // whole-scene snapshots: Alt+1-4
   },
   scene: {
     background: 'color',     // color | image | transparent | green

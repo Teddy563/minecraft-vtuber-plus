@@ -197,6 +197,47 @@ export function buildGui(app) {
   fEmo.add(s.emotes, 'surpriseJawTalk', 0.3, 1, 0.01).name('Surprised: mouth open (talking)').onChange(save);
   fEmo.close();
 
+  // ---- Studio cameras & scene slots
+  const fCam = gui.addFolder('🎥 Cameras & scenes');
+  const C = s.cameras, D = app.director, recam = () => { app.save(); buildCams(); };
+  fCam.add(C, 'transition', { 'Cut': 'cut', 'Smooth move': 'smooth' }).name('Switch style').onChange(save);
+  fCam.add(C, 'smoothTime', 0.2, 3, 0.1).name('Smooth move time (s)').onChange(save);
+  fCam.add(C, 'auto').name('Auto camera (zones, needs room-scale)').onChange(save);
+  fCam.add(C, 'autoDelay', 0, 3, 0.1).name('Auto: seconds in zone before cut').onChange(save);
+  const homeCtl = fCam.add(C, 'home', 0, 8, 1).name('Auto: home camera # (0 = first)').onChange(save);
+  fCam.add({ add: () => { D.saveHere(); recam(); } }, 'add').name('＋ Save current view as new camera');
+  const slotF = fCam.addFolder('🎬 Scene slots (Alt+1-4 recall, Alt+Shift+1-4 save)');
+  for (let n = 0; n < 4; n++) {
+    slotF.add({ go: () => D.loadSlot(n) }, 'go').name(`▶ Load scene ${n + 1}`);
+    slotF.add({ go: () => D.saveSlot(n) }, 'go').name(`💾 Save scene ${n + 1}`);
+  }
+  slotF.close();
+  const camFolders = [];
+  function buildCams() {
+    while (camFolders.length) camFolders.pop().destroy();
+    homeCtl.max(Math.max(0, C.list.length - 1));
+    C.list.forEach((c, i) => {
+      const f = fCam.addFolder(`${i < 9 ? `[${i + 1}] ` : ''}${c.name}`);
+      camFolders.push(f);
+      f.add({ go: () => D.go(i) }, 'go').name('▶ Go to this camera');
+      f.add(c, 'name').name('Name').onFinishChange(recam);
+      f.add({ go: () => { D.saveHere(i); app.save(); app.toast('Camera updated to the current view'); } }, 'go').name('💾 Set to current view');
+      f.add(c, 'fov', 10, 80, 1).name('Field of view').onChange(() => { if (D.current === i) D.apply(c.pos, c.target, c.fov); save(); });
+      const zone = { on: !!c.zone };
+      f.add(zone, 'on').name('Auto zone').onChange((v) => { if (v) D.zoneHere(i); else c.zone = null; recam(); });
+      if (c.zone) {
+        f.add(c.zone, 'x', -20, 20, 0.25).name('Zone centre X (blocks)').onChange(save);
+        f.add(c.zone, 'z', -20, 20, 0.25).name('Zone centre Z (blocks)').onChange(save);
+        f.add(c.zone, 'r', 0.25, 10, 0.25).name('Zone radius (blocks)').onChange(save);
+        f.add({ go: () => { D.zoneHere(i, c.zone.r); recam(); } }, 'go').name('📍 Zone = where I stand now');
+      }
+      f.add({ rm: () => { C.list.splice(i, 1); recam(); } }, 'rm').name('🗑 Remove camera');
+      f.close();
+    });
+  }
+  buildCams();
+  fCam.close();
+
   // ---- Lighting
   const fLight = gui.addFolder('Lighting');
   fLight.add(s.lighting, 'exposure', 0.2, 2.5, 0.01).name('Exposure').onChange(relight);
@@ -379,6 +420,10 @@ export function buildSimpleBar(app) {
   sep();
   const view = sel([['', '📷 View…'], ['head', 'Head'], ['upper', 'Upper body'], ['full', 'Full body'], ['pfp', 'Profile picture']], '_view', 'Camera view');
   view.onchange = () => { if (view.value) app.setView(view.value); view.value = ''; };
+  const camSel = document.createElement('select'); camSel.title = 'Studio cameras (Numpad 1-9 / Shift+1-9)';
+  camSel.onfocus = () => { camSel.innerHTML = ''; camSel.append(new Option('🎥 Camera…', '')); app.settings.cameras.list.forEach((c, i) => camSel.append(new Option(`${i + 1}. ${c.name}`, i))); };
+  camSel.onchange = () => { if (camSel.value !== '') app.director.go(+camSel.value); camSel.value = ''; camSel.blur(); };
+  camSel.append(new Option('🎥 Camera…', '')); bar.append(camSel);
   btn('⏺ Rec', 'Record (R)', () => app.toggleRecording());
   btn('⚙ Settings', 'Back to the full settings panel', () => set('simple', false));
   const api = {
