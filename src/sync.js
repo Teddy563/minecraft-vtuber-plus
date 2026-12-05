@@ -57,7 +57,7 @@ export function packPose(p) {
   return {
     type: 'pose',
     headYaw: p.headYaw, headPitch: p.headPitch, headRoll: p.headRoll, lean: p.lean,
-    blinkL: p.blinkL, blinkR: p.blinkR, mouthLevel: p.mouthLevel, talk: p.talk, lookX: p.lookX, lookY: p.lookY, brow: p.brow, lidL: p.lidL, lidR: p.lidR,
+    blinkL: p.blinkL, blinkR: p.blinkR, mouthLevel: p.mouthLevel, talk: p.talk, lookX: p.lookX, lookY: p.lookY, brow: p.brow, lidL: p.lidL, lidR: p.lidR, squint: p.squint,
     walk: p.walk, mood: p.mood, emote: p.emote, emoteT: p.emoteT,
     arms: p.arms && { left: arm(p.arms.left), right: arm(p.arms.right) },
   };

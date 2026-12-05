@@ -33,43 +33,91 @@ export class EyeLayer {
       };
       for (let c = e.c0; c <= e.c1; c++) this.cols.add(c);
       this.has[e.side] = true;
-      const pupil = mk(quad(pw, ph, e.pupil, true), -4 + e.p.c0 + pw / 2, 8 - e.p.r0, z + 0.02);
-      const lid = mk(quad(w, h, layout.lid, true), cx, top, z + 0.03);
+      // Pupil rests a little towards the nose (not where the skin drew it); both eyes share one gaze.
+      const cy = top - h / 2, h2 = h * (settings.face.eyeHeight ?? 1.25), top2 = cy + h2 / 2, ps = settings.face.pupilSize ?? 1, qw = pw * ps, qh = ph * ps;
+      const room = (w - qw) / 2, inward = e.side === 'right' ? 1 : -1;
+      const pupil = mk(quad(qw, qh, e.pupil), cx + inward * 0.3 * room, cy, z + 0.05);
+      const lid = mk(quad(w, h2, layout.lid, true), cx, top2, z + 0.075);
       lid.visible = false;
       return {
-        e, w, h, close: 0, left: e.side === 'left', innerDownSign: e.side === 'right' ? -1 : 1,
-        white: mk(quad(w, h, e.white), cx, top - h / 2, z + 0.01),
-        pupil, pupilX: pupil.position.x, lid,
-        brow: mk(quad(w, 1, layout.brow), cx, 7.5 - e.browRow, zb + 0.03), browY: 7.5 - e.browRow,
+        e, w, h: h2, close: 0, cxe: cx, left: e.side === 'left', innerDownSign: e.side === 'right' ? -1 : 1,
+        white: mk(quad(w, h2, e.white), cx, cy, z + 0.025),
+        pupil, cx: cx + inward * 0.3 * room, cy, rx: room, ry: (h2 - qh) / 2, lid,
+        brow: mk(quad(w, 1, layout.brow), cx, 7.5 - e.browRow, zb + 0.015), browY: 7.5 - e.browRow,
       };
     });
     this.count = this.eyes.length;
+    // One shared gaze range for both eyes, so they always move by the same amount.
+    this.rangeX = Math.min(...this.eyes.map((E) => E.rx - Math.abs(E.cx - E.cxe)));
+    this.rangeY = Math.min(...this.eyes.map((E) => E.ry));
   }
 
   setMaterial(mat) { this.group.traverse((o) => { if (o.isMesh) o.material = mat; }); }
 
   update(pose, settings, dt, mood) {
     const step = settings.face.lookStep, q = (v) => (step ? Math.round(v / step) * step : v);
-    const lx = pose.lookX || 0, ly = pose.lookY || 0, b = Math.max(-1, Math.min(1, (pose.brow || 0) + (mood?.brow || 0))), md = mood || {};
+    const rx = this.rangeX, ry = this.rangeY;
+    const lx = Math.max(-1, Math.min(1, pose.lookX || 0)), ly = Math.max(-1, Math.min(1, pose.lookY || 0)), b = Math.max(-1, Math.min(1, settings.face.browTracking ? (pose.brow || 0) + (mood?.brow || 0) : 0)), md = mood || {};
     for (const E of this.eyes) {
-      const { e } = E;
-      const dx = lx < 0 ? lx * (e.p.c0 - e.c0) : lx * (e.c1 - e.p.c1);
-      E.pupil.position.x = E.pupilX + q(dx);
+      E.pupil.position.x = E.cx + q(lx * rx);
+      E.pupil.position.y = E.cy + q(ly * ry);
       E.pupil.scale.y = (1 - 0.5 * Math.max(0, ly)) * (1 - (md.pupil || 0));
       E.pupil.scale.x = 1 - (md.pupil || 0);
       const lid = Math.max(E.left ? pose.lidL || 0 : pose.lidR || 0, (E.left ? pose.blinkL : pose.blinkR) ? 1 : 0);
-      const target = Math.max(lid, (Math.max(0, -ly) * 0.5) / E.h, md.lid || 0);
-      E.close += (target - E.close) * Math.min(1, dt * 25);
+      const target = Math.max(lid, (pose.squint || 0) * 0.5, (Math.max(0, -ly) * 0.5) / E.h, md.lid || 0);
+      E.close += (target - E.close) * Math.min(1, dt * 60);
       E.lid.visible = E.close > 0.01;
       E.lid.scale.y = Math.max(E.close, 0.0001);
       E.brow.position.y = E.browY + 0.75 * b;
       E.brow.rotation.z = E.innerDownSign * (0.35 * Math.max(0, -b) - 0.3 * (md.tilt || 0));
-      E.brow.visible = settings.face.showBrows || Math.abs(b) > 0.05;
+      E.brow.visible = settings.face.showBrows || Math.abs(b) > 0.3;
     }
   }
 
   dispose() {
     this.group.traverse((o) => o.geometry?.dispose());
     this.group.removeFromParent();
+  }
+}
+
+const rnd = (a, b) => a + Math.random() * (b - a), clampN = (v) => Math.max(-1, Math.min(1, v));
+/** Fresh-Moves-style idle eyes: glances, micro drift, head-turn follow and fallback blinks. Runs on the control page only (the overlay gets the result via the pose). */
+export class IdleGaze {
+  constructor() { this.t = 0; this.next = 2; this.until = 0; this.tx = this.ty = this.gx = this.gy = 0; this.yaw = 0; this.lead = 0; this.blinkAt = 3; this.blinkEnd = 0; }
+
+  update(pose, F, dt, tracking) {
+    this.t += dt;
+    const t = this.t, k = F.idleGlances ? F.idleIntensity ?? 1 : 0;
+    const vel = (pose.headYaw - this.yaw) / Math.max(dt, 1e-3);
+    this.yaw = pose.headYaw;
+    this.lead += (Math.max(-0.6, Math.min(0.6, vel * 0.3)) - this.lead) * Math.min(1, dt * 10);   // headYaw > 0 turns towards the character's left (+lookX)
+    if (t >= this.next) {
+      const r = Math.random(), side = Math.random() < 0.5 ? -1 : 1;
+      [this.tx, this.ty] = r < 0.55 ? [side * rnd(0.6, 1), rnd(-0.1, 0.2)] : r < 0.8 ? [side * rnd(0.4, 0.8), -rnd(0.4, 0.8)] : [rnd(-0.2, 0.2), -rnd(0.5, 0.9)];
+      this.until = t + rnd(0.4, 1.2);
+      this.next = this.until + rnd(2, 6) * (tracking ? 1.6 : 1);
+    }
+    const on = t < this.until, a = 1 - Math.exp(-dt * 18);   // quick saccade, then hold
+    this.gx += ((on ? this.tx : 0) - this.gx) * a; this.gy += ((on ? this.ty : 0) - this.gy) * a;
+    if (k) {
+      const strong = tracking && (Math.abs(pose.lookX) > 0.2 || Math.abs(pose.lookY) > 0.2);   // real gaze wins
+      if (!strong) {
+        pose.lookX = clampN(pose.lookX + (this.gx * (tracking ? 0.6 : 1) + this.lead + 0.05 * Math.sin(t * 1.3) * Math.sin(t * 0.37 + 1)) * k);
+        pose.lookY = clampN(pose.lookY + (this.gy * (tracking ? 0.6 : 1) + 0.04 * Math.sin(t * 0.9 + 2)) * k);
+      }
+    }
+    // Natural blinks: lid down 80 ms, up 120 ms; every 2-6 s, 20% double.
+    const bs = F.blinkSource;
+    if (bs !== 'tracked' || !tracking) {
+      const moving = Math.abs(this.gx - (on ? this.tx : 0)) > 0.12 || Math.abs(pose.lookX - (this.px ?? pose.lookX)) / Math.max(dt, 1e-3) > 1.5;
+      this.px = pose.lookX;
+      if (t >= this.blinkAt && moving) this.blinkAt = t + 0.1;   // never blink mid-saccade
+      else if (t >= this.blinkAt) {
+        this.blinkStart = t;
+        this.blinkAt = t + (Math.random() < 0.2 ? 0.35 : rnd(2, 6));
+      }
+      const u = t - (this.blinkStart ?? -9), v = u < 0 ? 0 : u < 0.08 ? u / 0.08 : u < 0.2 ? 1 - (u - 0.08) / 0.12 : 0;
+      if (v > 0) { pose.lidL = Math.max(pose.lidL || 0, v); pose.lidR = Math.max(pose.lidR || 0, v); pose.blinkL = pose.blinkL || v > 0.7; pose.blinkR = pose.blinkR || v > 0.7; }
+    }
   }
 }

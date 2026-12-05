@@ -13,6 +13,7 @@ import { ArmFilter } from './arms.js';
 import { Background, loadBackgroundFile, saveBackgroundFile } from './background.js';
 import { fetchState, fetchBackground, uploadBackground, deleteBackground, Link, packPose } from './sync.js';
 import { prepareSkin, loadImage } from './skin.js';
+import { IdleGaze } from './eyes.js';
 
 const $ = (id) => document.getElementById(id);
 // /overlay = the OBS Browser Source: no UI, no webcam, just the model driven by the control page.
@@ -36,6 +37,7 @@ class App {
     this.tracker = new FaceTracker($('video'));
     this.tracker.onEnded = () => this.reconnectCamera();
     this.filter = new PoseFilter();
+    this.idle = new IdleGaze();
     this.armFilter = new ArmFilter();
     this.mic = new Mic();
     this.gate = new MouthGate();
@@ -189,6 +191,7 @@ class App {
     }
     this.updateMouth(pose, now, dt);
     this.applyInputPose(pose, now);
+    this.idle.update(pose, this.settings.face, dt, this.tracker.running && !!this.tracker.raw);
     if (this.debugPose) Object.assign(pose, this.debugPose);
     const forced = this.editor.previewState();
     if (forced) pose = { ...pose, blinkR: forced.eyeR, blinkL: forced.eyeL, mouthLevel: forced.mouth, forceMouth: true, noEyeLayer: true, talk: 0, lookX: 0, lookY: 0, brow: 0 };
@@ -218,12 +221,12 @@ class App {
     this.last = now;
     const r = this.remotePose;
     const p = (this._rp ||= {
-      headYaw: 0, headPitch: 0, headRoll: 0, lean: 0, blinkL: false, blinkR: false, mouthLevel: 0, talk: 0, t: 0, lookX: 0, lookY: 0, brow: 0, lidL: 0, lidR: 0, walk: { x: 0, z: 0, run: false }, mood: '', emote: '', emoteT: 0,
+      headYaw: 0, headPitch: 0, headRoll: 0, lean: 0, blinkL: false, blinkR: false, mouthLevel: 0, talk: 0, t: 0, lookX: 0, lookY: 0, brow: 0, lidL: 0, lidR: 0, squint: 0, walk: { x: 0, z: 0, run: false }, mood: '', emote: '', emoteT: 0,
       arms: { left: { q: new THREE.Quaternion(), qe: new THREE.Quaternion(), w: 0, seen: false }, right: { q: new THREE.Quaternion(), qe: new THREE.Quaternion(), w: 0, seen: false } },
     });
     p.t += dt;
     if (r) {
-      for (const k of ['headYaw', 'headPitch', 'headRoll', 'lean', 'blinkL', 'blinkR', 'mouthLevel', 'talk', 'lookX', 'lookY', 'brow', 'lidL', 'lidR', 'emoteT']) p[k] = r[k] ?? 0;
+      for (const k of ['headYaw', 'headPitch', 'headRoll', 'lean', 'blinkL', 'blinkR', 'mouthLevel', 'talk', 'lookX', 'lookY', 'brow', 'lidL', 'lidR', 'squint', 'emoteT']) p[k] = r[k] ?? 0;
       p.walk = r.walk || { x: 0, z: 0, run: false }; p.mood = r.mood || ''; p.emote = r.emote || '';
       for (const side of ['left', 'right']) {
         const src = r.arms?.[side], dst = p.arms[side];
@@ -537,7 +540,7 @@ class App {
   calibrate() {
     const r = this.tracker.raw;
     if (!r) return this.toast('Start the webcam and face the camera first', true);
-    this.settings.tracking.neutral = { yaw: r.yaw, pitch: r.pitch, roll: r.roll, x: r.x, y: r.y, gazeX: r.gazeX, gazeY: r.gazeY, browUp: r.browUp, browDown: r.browDown };
+    this.settings.tracking.neutral = { yaw: r.yaw, pitch: r.pitch, roll: r.roll, x: r.x, y: r.y, gazeX: r.gazeX, gazeY: r.gazeY, irisX: r.irisX, irisY: r.irisY, browUp: r.browUp, browDown: r.browDown };
     this.save();
     this.toast('Calibrated: this is now your neutral pose');
   }

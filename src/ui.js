@@ -42,8 +42,14 @@ export function buildGui(app) {
   fFace.add({ open: () => app.editor.toggle(true) }, 'open').name('✏️ Open face editor');
   const reFace = () => { app.avatar.invalidateFaces(); save(); };
   fFace.add(s.face, 'eyeLayer').name('3D eye layer (smooth eyes)').onChange(() => { app.avatar.invalidateFaces(); save(); });
+  fFace.add(s.face, 'eyeHeight', 1, 1.6, 0.05).name('Eye height').onChange(reFace);
+  fFace.add(s.face, 'pupilSize', 0.3, 1, 0.05).name('Pupil size').onChange(reFace);
   fFace.add(s.face, 'lookStep', { 'Whole pixels': 1, 'Half pixels': 0.5, 'Smooth': 0 }).name('Pupil movement step').onChange(save);
   fFace.add(s.face, 'eyeLook').name('👀 Eyes follow your gaze').onChange(save);
+  fFace.add(s.face, 'lookDeadzone', 0, 0.7, 0.01).name('Eyes stay on camera (dead zone)').onChange(save);
+  fFace.add(s.face, 'idleGlances').name('Idle eye glances + head-turn follow').onChange(save);
+  fFace.add(s.face, 'idleIntensity', 0, 1.5, 0.05).name('Idle glance strength').onChange(save);
+  fFace.add(s.face, 'blinkSource', { 'Random (natural)': 'random', 'Follow my blinks': 'tracked', 'Both': 'both' }).name('Blinks').onChange(save);
   fFace.add(s.face, 'lookThreshold', 0.05, 0.7, 0.01).name('Look left/right threshold').onChange(save);
   fFace.add(s.face, 'lookThresholdY', 0.05, 0.7, 0.01).name('Look up/down threshold').onChange(save);
   fFace.add(s.face, 'lookInvertX').name('Flip eye left/right').onChange(save);
@@ -81,7 +87,7 @@ export function buildGui(app) {
   fTrack.add(s.tracking, 'previewSize', { Small: 'small', Medium: 'medium', Large: 'large' }).name('Preview size').onChange(() => { app.applyScene(); save(); });
   fTrack.add(s.tracking, 'previewOnStream').name('Keep preview when UI hidden').onChange(() => { app.applyScene(); save(); });
   fTrack.add(s.tracking, 'mirror').name('Mirror (like a mirror)').onChange(save);
-  fTrack.add(s.tracking, 'smoothing', 0, 0.95, 0.01).name('Smoothing').onChange(save);
+  fTrack.add(s.tracking, 'smoothing', 0, 0.95, 0.01).name('Motion smoothing').onChange(save);
   fTrack.add(s.tracking, 'headSensitivity', 0.2, 2.5, 0.05).name('Head sensitivity').onChange(save);
   fTrack.add(s.tracking, 'maxSpeed', 1, 20, 0.5).name('Max head turn speed').onChange(save);
   fTrack.add(s.tracking, 'returnAfter', 0, 30, 0.5).name('Face lost: re-centre after (s, 0 = never)').onChange(save);

@@ -39,11 +39,17 @@ export const DEFAULTS = () => ({
     lookThreshold: 0.25,     // left/right eye movement needed to shift the pupils
     lookThresholdY: 0.25,    // up/down (only for eyes 2+ pixels tall)
     lookInvertX: false,      // flip if the pupils move the wrong way
-    browTracking: true,      // raise / frown brows from the webcam
-    browThreshold: 0.35,
+    browTracking: false,     // raise / frown brows from the webcam (off: no eyebrows at all)
+    browThreshold: 0.6,     // brow move needed (only strong moves show)
     showBrows: false,        // draw brows all the time, not only when raised or frowning
     eyeLayer: true,          // 3D eyes in front of the face: smooth pupils, lids and brows
-    lookStep: 0.5,           // pupil movement step: 1 whole pixel | 0.5 half pixel | 0 smooth
+    lookStep: 0,             // pupil movement step: 1 whole pixel | 0.5 half pixel | 0 smooth
+    lookDeadzone: 0.25,      // fraction of full eye deflection ignored, so eyes stay on the camera
+    idleGlances: true,       // natural glances, micro drift and head-turn follow
+    idleIntensity: 0.8,      // how far the idle eyes move (0..1.5)
+    pupilSize: 1,            // pupil size as a fraction of its skin pixels (1 = vanilla)
+    eyeHeight: 1.25,         // eye white / lid height vs the skin's drawn eye
+    blinkSource: 'random',   // random (natural procedural blinks) | tracked (your blinks) | both
     mouthFaces: false,       // paint the Talking / Loud mouth faces on the head (off: talking = head motion only)
   },
   audio: {
@@ -60,7 +66,7 @@ export const DEFAULTS = () => ({
   },
   tracking: {
     mirror: true,
-    smoothing: 0.6,
+    smoothing: 0.75,         // motion smoothing (One-Euro filter)
     headSensitivity: 1.0,
     pitchInvert: false,
     bodyFollow: 0.3,
@@ -90,7 +96,7 @@ export const DEFAULTS = () => ({
   },
   emotes: {
     moodFromFace: true,      // detect happy / sad / angry / surprised from the webcam
-    smileTh: 0.45, frownTh: 0.3, wideTh: 0.35, angryTh: 0.45,
+    smileTh: 0.35, frownTh: 0.4, wideTh: 0.5, angryTh: 0.7,
     hotkeys: true,           // 1-4 moods, 5-8 body emotes
   },
   obs: {
@@ -142,12 +148,6 @@ export const DEFAULTS = () => ({
   },
 });
 
-// Deep-merge saved values onto defaults so new settings appear after updates.
-function merge(base, saved) {
-  if (saved === null || typeof saved !== 'object' || Array.isArray(saved)) return saved ?? base;
-  const out = { ...base };
-  for (const k of Object.keys(saved)) {
-    const b = base?.[k];
 // One-time migration: settings saved by an older version get the new look defaults
 // (3D outer layer, smooth centred pupils, no brows, calmer smoothing) instead of the old ones.
 function migrate(saved) {
@@ -162,6 +162,12 @@ function migrate(saved) {
   return out;
 }
 
+// Deep-merge saved values onto defaults so new settings appear after updates.
+function merge(base, saved) {
+  if (saved === null || typeof saved !== 'object' || Array.isArray(saved)) return saved ?? base;
+  const out = { ...base };
+  for (const k of Object.keys(saved)) {
+    const b = base?.[k];
     out[k] = (b && typeof b === 'object' && !Array.isArray(b)) ? merge(b, saved[k]) : saved[k];
   }
   return out;

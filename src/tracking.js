@@ -166,6 +166,7 @@ export class FaceTracker {
     this._m.fromArray(res.facialTransformationMatrixes[0].data);
     this._m.decompose(this._p, this._q, this._s);
     this._e.setFromQuaternion(this._q, 'YXZ');
+    const iris = this.landmarks?.length >= 478 ? irisGaze(this.landmarks) : null;
     const bs = {};
     for (const c of res.faceBlendshapes?.[0]?.categories ?? []) bs[c.categoryName] = c.score;
     this.raw = {
@@ -176,10 +177,13 @@ export class FaceTracker {
       // Eye direction, subject's own frame: gazeX > 0 = looking to their left, gazeY > 0 = up.
       gazeX: ((bs.eyeLookOutLeft ?? 0) + (bs.eyeLookInRight ?? 0) - (bs.eyeLookInLeft ?? 0) - (bs.eyeLookOutRight ?? 0)) / 2,
       gazeY: ((bs.eyeLookUpLeft ?? 0) + (bs.eyeLookUpRight ?? 0) - (bs.eyeLookDownLeft ?? 0) - (bs.eyeLookDownRight ?? 0)) / 2,
+      // Iris landmarks vs eye corners / lids, averaged over both eyes, scaled to about -1..1 (same sign as gazeX/gazeY).
+      irisX: iris ? iris.x : null, irisY: iris ? iris.y : null,
       browUp: Math.max(bs.browInnerUp ?? 0, ((bs.browOuterUpLeft ?? 0) + (bs.browOuterUpRight ?? 0)) / 2),
       browDown: ((bs.browDownLeft ?? 0) + (bs.browDownRight ?? 0)) / 2,
       smile: ((bs.mouthSmileLeft ?? 0) + (bs.mouthSmileRight ?? 0)) / 2,
       frown: ((bs.mouthFrownLeft ?? 0) + (bs.mouthFrownRight ?? 0)) / 2,
+      squint: ((bs.eyeSquintLeft ?? 0) + (bs.eyeSquintRight ?? 0)) / 2,
       wide: ((bs.eyeWideLeft ?? 0) + (bs.eyeWideRight ?? 0)) / 2,
     };
     this.lastSeen = now;
@@ -187,10 +191,44 @@ export class FaceTracker {
   }
 }
 
+/**
+ * Iris position inside each eye from the 478-point mesh (irises 468-472 right eye, 473-477 left).
+ * Horizontal: projection on the corner-to-corner axis (roll-proof). Vertical: offset from the lid midpoint
+ * along the axis normal. Both in eye widths, then scaled so a full glance is about 1. +x = subject's left, +y = up.
+ */
+function irisGaze(L) {
+  const one = (iris, a, b, up, lo) => {
+    const A = L[a], B = L[b], I = L[iris];
+    const ax = B.x - A.x, ay = B.y - A.y, len = Math.hypot(ax, ay) || 1e-6;
+    const ux = ax / len, uy = ay / len;                       // corner axis, image-left corner -> image-right corner
+    const mx = (L[up].x + L[lo].x) / 2, my = (L[up].y + L[lo].y) / 2;
+    const dx = (I.x - (A.x + B.x) / 2) * ux + (I.y - (A.y + B.y) / 2) * uy;
+    const dy = ((I.x - mx) * -uy + (I.y - my) * ux);          // + = towards image-bottom
+    return [dx / len, dy / len];
+  };
+  const r = one(468, 33, 133, 159, 145), l = one(473, 362, 263, 386, 374);   // both already image-left -> image-right
+  return { x: ((r[0] + l[0]) / 2) / 0.17, y: -((r[1] + l[1]) / 2) / 0.07 };    // ponytail: constants are rough, tune against a real webcam
+}
+
+/** One-Euro filter: heavy smoothing while still, little lag while moving fast. */
+class OneEuro {
+  constructor() { this.x = null; this.dx = 0; }
+  reset() { this.x = null; this.dx = 0; }
+  step(v, dt, minCut, beta) {
+    if (this.x === null || dt <= 0) { this.x = v; return v; }
+    const al = (c) => 1 - Math.exp(-2 * Math.PI * c * dt);
+    this.dx += ((v - this.x) / dt - this.dx) * al(1);
+    this.x += (v - this.x) * al(minCut + beta * Math.abs(this.dx));
+    return this.x;
+  }
+}
+/** Motion smoothing slider (0 = raw .. 0.95 = very smooth) -> minimum cutoff in Hz. */
+const minCutoff = (s) => 0.3 + 5 * (1 - s) * (1 - s);
+
 /** Turns raw tracker output into a smoothed avatar pose. */
 export class PoseFilter {
   constructor() {
-    this.pose = { headYaw: 0, headPitch: 0, headRoll: 0, lean: 0, blinkL: false, blinkR: false, mouthLevel: 0, talk: 0, t: 0, lost: false, lookX: 0, lookY: 0, brow: 0, lidL: 0, lidR: 0, mood: '' };
+    this.pose = { headYaw: 0, headPitch: 0, headRoll: 0, lean: 0, blinkL: false, blinkR: false, mouthLevel: 0, talk: 0, t: 0, lost: false, lookX: 0, lookY: 0, brow: 0, lidL: 0, lidR: 0, squint: 0, mood: '' };
     this.reset();
   }
 
@@ -199,6 +237,7 @@ export class PoseFilter {
     this.held = null;       // last good target pose, kept while the face is lost
     this.lostSince = 0;
     this.moodCand = this.moodNow = ''; this.moodSince = 0;
+    this.eu = {}; this.euSeq = -1; this.euT = 0; this.browSince = 0;
     this.lastRaw = null; this.lastRawT = 0; this.suspect = 0; this.rejected = false; this.lastSeq = -1;
   }
 
@@ -243,6 +282,15 @@ export class PoseFilter {
         headRoll: clamp((good.roll - n.roll) * k * m, 0.8),
         lean: clamp(-(good.x - n.x) * 0.012 * tr.lean * m, 0.35),
       };
+      // One-Euro filter on each new camera frame; render frames in between reuse the last value.
+      if (seq !== this.euSeq || !this.euOut) {
+        const fdt = this.euSeq < 0 ? 0 : Math.min(0.2, (now - this.euT) / 1000);
+        this.euSeq = seq; this.euT = now;
+        const mc = minCutoff(tr.smoothing);
+        this.euOut = {};
+        for (const key in target) this.euOut[key] = (this.eu[key] ||= new OneEuro()).step(target[key], fdt, key === 'lean' ? mc * 0.5 : mc, 2);
+      }
+      target = this.euOut;
       this.held = target;
       this.lostSince = 0;
       p.lost = false;
@@ -255,21 +303,38 @@ export class PoseFilter {
       let lL = tr.winks ? lid(good.blinkL) : lid((good.blinkL + good.blinkR) / 2);
       let lR = tr.winks ? lid(good.blinkR) : lL;
       if (tr.mirror) { [L, R] = [R, L]; [lL, lR] = [lR, lL]; }
-      p.blinkL = L; p.blinkR = R;
-      p.lidL = L ? 1 : lL; p.lidR = R ? 1 : lR;
+      const bsrc = settings.face.blinkSource;   // random blinks come from IdleGaze
+      if (bsrc === 'random') { p.blinkL = p.blinkR = false; p.lidL = p.lidR = 0; }
+      else { p.blinkL = L; p.blinkR = R; p.lidL = L ? 1 : lL; p.lidR = R ? 1 : lR; }
       // Eyes and brows move continuously: a dead zone, then a linear ramp up to full deflection.
       const fe = settings.face, ease = (cur, v) => cur + (v - cur) * (1 - Math.exp(-dt * 20));
-      const ramp = (v, t) => Math.sign(v) * clamp((Math.abs(v) - 0.3 * t) / (0.7 * t), 0, 1);
-      if (fe.eyeLook && !L && !R) {
-        const gx = (good.gazeX - (n.gazeX || 0)) * m * (fe.lookInvertX ? -1 : 1);
-        p.lookX = ease(p.lookX, ramp(gx, fe.lookThreshold));
-        p.lookY = ease(p.lookY, ramp(good.gazeY - (n.gazeY || 0), fe.lookThresholdY));
+      if (fe.eyeLook && !L && !R) {   // while blinking the gaze is held (lids make it unreliable)
+        // Blendshape gaze fused with the iris landmarks; both relative to the calibrated neutral.
+        const fuse = (bs, ir, nb, ni) => (ir == null ? (bs - nb) * 1.5 : 0.65 * (ir - (ni || 0)) + 0.35 * (bs - nb) * 1.5);
+        const gx = clamp(fuse(good.gazeX, good.irisX, n.gazeX || 0, n.irisX) / (fe.lookThreshold / 0.25), 1) * m * (fe.lookInvertX ? -1 : 1);
+        const gy = clamp(fuse(good.gazeY, good.irisY, n.gazeY || 0, n.irisY) / (fe.lookThresholdY / 0.25), 1);
+        const gdt = Math.min(0.2, dt), gc = minCutoff(tr.smoothing) * 2;
+        const fx = (this.eu.gx ||= new OneEuro()).step(gx, gdt, gc, 5), fy = (this.eu.gy ||= new OneEuro()).step(gy, gdt, gc, 5);
+        // Dead zone (bigger while talking) keeps the eyes on the camera; beyond it a soft curve; quick saccade then hold.
+        const dz = Math.min(0.9, fe.lookDeadzone * (1 + 0.35 * (p.talk || 0)));
+        const shape = (g) => { const v = clamp((Math.abs(g) - dz) / (1 - dz), 0, 1); return Math.sign(g) * (0.5 * v + 0.5 * v * v * (3 - 2 * v)); };
+        const track = (cur, tgt) => { const d = tgt - cur; return Math.abs(d) < 0.04 ? cur : cur + d * (1 - Math.exp(-dt * (Math.abs(d) > 0.25 ? 45 : 10))); };
+        p.lookX = track(p.lookX, shape(fx));
+        p.lookY = track(p.lookY, shape(fy));
       } else if (!fe.eyeLook) p.lookX = p.lookY = 0;
       if (fe.browTracking) {
         const up = good.browUp - (n.browUp || 0), down = good.browDown - (n.browDown || 0);
         const t = fe.browThreshold;
-        p.brow = ease(p.brow, clamp(up / t, 0, 1) - clamp(down / t, 0, 1));
+        // Only strong, sustained (>0.25 s) brow moves count; a resting face never frowns.
+        let v = clamp(up / t, 0, 1) - clamp(down / t, 0, 1);
+        v = Math.sign(v) * clamp((Math.abs(v) - 0.6) / 0.4, 0, 1);
+        if (!v) this.browSince = 0; else if (!this.browSince) this.browSince = now;
+        p.brow = ease(p.brow, v && now - this.browSince > 250 ? v : 0);
       } else p.brow = 0;
+      // Eye openness (not blinks): sustained squint / half-closed lids close the lid part way, wide eyes open fully.
+      const half = clamp((((good.blinkL + good.blinkR) / 2) - 0.15) / 0.4, 0, 1);
+      const sq = clamp(Math.max(half, good.squint * 1.5) - good.wide * 1.5, 0, 1);
+      p.squint += (sq - p.squint) * (1 - Math.exp(-dt * 5));   // slow: real blinks barely register
       p.mood = this.detectMood(good, settings.emotes, now);
     } else {
       // Face lost: stay where we were (optionally drift back to centre after a while).
@@ -277,17 +342,17 @@ export class PoseFilter {
       p.lost = !!this.held;
       p.blinkL = p.blinkR = false;
       p.mood = this.moodCand = this.moodNow = '';
-      p.lidL = p.lidR = p.lookX = p.lookY = p.brow = 0;
+      p.lidL = p.lidR = p.lookX = p.lookY = p.brow = p.squint = 0;
+      for (const f of Object.values(this.eu)) f.reset();
+      this.euOut = null;
       const ret = tr.returnAfter;
       if (this.held && (ret <= 0 || now - this.lostSince < ret * 1000)) target = this.held;
       else { target = { headYaw: 0, headPitch: 0, headRoll: 0, lean: 0 }; returning = !!this.held; }
     }
 
-    // Frame-rate independent exponential smoothing, plus a turn-speed limit
+    // Turn-speed limit
     // so the head can never snap across in a single frame.
-    const sm = Math.min(0.97, tr.smoothing);
-    let a = 1 - Math.pow(sm, dt * 60 * 0.5 + 0.0001);
-    if (returning) a *= 0.2;
+    const a = returning ? 0.04 : 1;   // targets are already One-Euro filtered
     const maxStep = tr.maxSpeed * dt;
     for (const key of ['headYaw', 'headPitch', 'headRoll', 'lean']) {
       const step = (target[key] - p[key]) * a;
