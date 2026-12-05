@@ -131,6 +131,23 @@ export function buildGui(app) {
   fBody.add(s.body, 'forward', 0, 2, 0.05).name('Forward lean').onChange(save);
   fBody.close();
 
+  // ---- Full body & motion capture
+  const fFull = gui.addFolder('Full body & motion capture');
+  fFull.add(s.legs, 'track').name('Legs follow your legs (when in view)').onChange(save);
+  fFull.add(s.legs, 'minVisibility', 0.2, 0.95, 0.01).name('Leg visibility needed').onChange(save);
+  fFull.add(s.legs, 'smoothing', 0, 0.95, 0.01).name('Leg smoothing').onChange(save);
+  fFull.add(s.legs, 'sit').name('Sit when your thighs are level').onChange(save);
+  fFull.add(s.space, 'enabled').name('Room scale (move sideways / closer, C = start)').onChange(save);
+  fFull.add(s.space, 'scale', 0.2, 3, 0.05).name('Room scale amount').onChange(save);
+  fFull.add(s.space, 'maxDistance', 0.5, 10, 0.5).name('Max distance (blocks)').onChange(save);
+  app.videoButton = fFull.add({ go: () => app.toggleVideoPlay() }, 'go').name('📁 Choose video…');
+  fFull.add({ go: () => app.pickVideoFile() }, 'go').name('📁 Open another video…');
+  fFull.add({ go: () => app.stopVideo() }, 'go').name('⏹ Stop video');
+  fFull.add(s.video, 'loop').name('Loop video').onChange(save);
+  fFull.add(s.video, 'mirror').name('Mirror video').onChange(() => { if (app.camMirror != null) { s.tracking.mirror = s.video.mirror; app.applyScene(); } save(); });
+  fFull.add(s.video, 'autoRecord').name('Record the video (no mic, no loop)').onChange(save);
+  fFull.close();
+
   // ---- Animation
   const fAnim = gui.addFolder('Idle animation');
   fAnim.add(s.animation, 'breathing', 0, 3, 0.05).name('Breathing').onChange(save);

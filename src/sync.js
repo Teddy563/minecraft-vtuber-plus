@@ -53,13 +53,15 @@ export class Link {
 
 /** Pose -> compact JSON-able object (quaternions as arrays). */
 export function packPose(p) {
+  const leg = (l) => [l.rx, l.rz, l.knee, l.w].map((v) => +v.toFixed(4));   // swing, splay, knee bend, weight
   const arm = (a) => a && { q: a.q.toArray(), qe: a.qe.toArray(), w: +a.w.toFixed(3), seen: a.seen };
   return {
     type: 'pose',
     headYaw: p.headYaw, headPitch: p.headPitch, headRoll: p.headRoll, lean: p.lean,
     blinkL: p.blinkL, blinkR: p.blinkR, mouthLevel: p.mouthLevel, talk: p.talk, lookX: p.lookX, lookY: p.lookY, brow: p.brow, lidL: p.lidL, lidR: p.lidR, squint: p.squint,
     walk: p.walk, mood: p.mood, emote: p.emote, emoteT: p.emoteT,
-    body: p.body && { roll: +p.body.roll.toFixed(4), yaw: +p.body.yaw.toFixed(4), lean: +p.body.lean.toFixed(4), fwd: +p.body.fwd.toFixed(4), shift: +p.body.shift.toFixed(3), w: +p.body.w.toFixed(3) },
+    body: p.body && { roll: +p.body.roll.toFixed(4), yaw: +p.body.yaw.toFixed(4), lean: +p.body.lean.toFixed(4), fwd: +p.body.fwd.toFixed(4), shift: +p.body.shift.toFixed(3), w: +p.body.w.toFixed(3), spaceX: +p.body.spaceX.toFixed(2), spaceZ: +p.body.spaceZ.toFixed(2) },
     arms: p.arms && { left: arm(p.arms.left), right: arm(p.arms.right) },
+    legs: p.legs && { sit: +p.legs.sit.toFixed(3), left: leg(p.legs.left), right: leg(p.legs.right) },
   };
 }

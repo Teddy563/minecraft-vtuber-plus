@@ -83,7 +83,7 @@ export const DEFAULTS = () => ({
     returnAfter: 0,          // seconds before drifting back to centre when the face is lost (0 = hold forever)
     deviceId: '',
     autoStart: false,
-    neutral: { yaw: 0, pitch: 0, roll: 0, x: 0, y: 0, shoulderX: 0.5, shRoll: 0, shYaw: 0, shFwd: 0, shW: 0 },
+    neutral: { yaw: 0, pitch: 0, roll: 0, x: 0, y: 0, shoulderX: 0.5, shRoll: 0, shYaw: 0, shFwd: 0, shW: 0, hipX: 0.5, hipW: 0 },
   },
   arms: {
     enabled: true,
@@ -109,6 +109,22 @@ export const DEFAULTS = () => ({
     lean: 1,                 // sideways lean from shoulder midpoint
     shift: 0.5,              // sideways body shift
     forward: 0.8,            // forward / back lean
+  },
+  legs: {
+    track: true,             // legs follow your hips / knees / ankles when they are in view (needs arm tracking on)
+    minVisibility: 0.6,      // landmark visibility needed to (re)acquire a leg
+    smoothing: 0.6,
+    sit: true,               // thighs near horizontal with bent knees: sit (thighs forward, shins down, body lowered)
+  },
+  space: {
+    enabled: false,          // room scale: moving sideways / towards the camera moves the avatar (press C to set the starting spot)
+    scale: 1,                // 1 = a real metre is a block (16 px)
+    maxDistance: 3,          // blocks from the starting spot
+  },
+  video: {
+    mirror: false,           // mirror a video file (the webcam setting is restored afterwards)
+    loop: false,
+    autoRecord: false,       // start recording when the video starts, stop at its end (needs loop off)
   },
   emotes: {
     moodFromFace: true,      // detect happy / sad / angry / surprised from the webcam

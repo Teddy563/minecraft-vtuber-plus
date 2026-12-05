@@ -35,7 +35,7 @@ function lines(ctx, lm, conns, w, h) {
 
 // Upper-body skeleton: shoulders, arms, hands, and down to the hips.
 const BODY = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [15, 17], [15, 19], [15, 21], [17, 19],
-  [16, 18], [16, 20], [16, 22], [18, 20], [11, 23], [12, 24], [23, 24]];
+  [16, 18], [16, 20], [16, 22], [18, 20], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]];
 
 /** Draw the tracked arms. arms: ArmFilter.arms (which sides are tracked), mirror: swap colours. */
 export function drawBody(canvas, landmarks, { minVisibility, arms, mirror }) {

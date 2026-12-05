@@ -1,0 +1,91 @@
+// Synthetic-landmark check of the leg, sitting and room-scale filters: node tests/body.test.mjs
+import { readFileSync, writeFileSync, copyFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { pathToFileURL, fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+// The package is CommonJS and tracking.js pulls in the browser-only MediaPipe bundle: copy the modules into a
+// throwaway ES-module folder inside the repo (so `three` resolves) with the MediaPipe import stubbed.
+const repo = fileURLToPath(new URL('../', import.meta.url));
+const tmp = mkdtempSync(join(repo, 'tests', '.tmp-'));
+writeFileSync(join(tmp, 'package.json'), '{"type":"module"}');
+writeFileSync(join(tmp, 'mp.js'), 'export const FaceLandmarker = {}, PoseLandmarker = {}, FilesetResolver = {};');
+for (const f of ['arms.js', 'legs.js', 'settings.js']) copyFileSync(join(repo, 'src', f), join(tmp, f));
+writeFileSync(join(tmp, 'tracking.js'), readFileSync(join(repo, 'src', 'tracking.js'), 'utf8').replace('@mediapipe/tasks-vision', './mp.js'));
+process.on('exit', () => rmSync(tmp, { recursive: true, force: true }));
+const { BodyFilter } = await import(pathToFileURL(join(tmp, 'arms.js')).href);
+const { LegFilter } = await import(pathToFileURL(join(tmp, 'legs.js')).href);
+const { DEFAULTS } = await import(pathToFileURL(join(tmp, 'settings.js')).href);
+const assert = (c, m) => { if (!c) throw new Error(m); };
+const near = (a, b, e, m) => assert(Math.abs(a - b) <= e, `${m}: ${a} vs ${b}`);
+
+// A subject facing the camera, image x grows to the subject's left. cx/width place the body in the image; thigh/shin are
+// direction vectors (subject space, +z towards the camera, +y up; converted to MediaPipe's y-down, z-away world here) for the subject's LEFT leg; right leg mirrors x.
+function frame({ cx = 0.5, sw = 0.2, legs = true, thigh = [0, -1, 0], shin = [0, -1, 0], vis = 0.95 } = {}) {
+  const img = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, z: 0, visibility: 0 }));
+  const wld = Array.from({ length: 33 }, () => ({ x: 0, y: 0, z: 0, visibility: 0 }));
+  const set = (i, x, y, wx, wy, wz, v = 0.95) => { img[i] = { x, y, z: 0, visibility: v }; wld[i] = { x: wx, y: wy, z: wz, visibility: v }; };
+  const hw = sw * 0.6;
+  set(11, cx + sw / 2, 0.3, 0.19, -0.5, 0); set(12, cx - sw / 2, 0.3, -0.19, -0.5, 0);
+  set(23, cx + hw / 2, 0.6, 0.1, 0, 0, legs ? 0.95 : 0.1); set(24, cx - hw / 2, 0.6, -0.1, 0, 0, legs ? 0.95 : 0.1);
+  const n = (v) => { const l = Math.hypot(...v); return v.map((c) => (c / l) * 0.4); };
+  const t = n(thigh), s = n(shin);
+  for (const [sg, h, k, a] of [[1, 23, 25, 27], [-1, 24, 26, 28]]) {
+    const H = wld[h], v = legs ? vis : 0.1;
+    set(k, img[h].x, 0.8, H.x + t[0] * sg, H.y - t[1], H.z - t[2], v);
+    set(a, img[h].x, 0.95, H.x + (t[0] + s[0]) * sg, H.y - t[1] - s[1], H.z - t[2] - s[2], v);
+  }
+  return { img, wld };
+}
+const S = DEFAULTS(); S.tracking.mirror = false; S.space.enabled = true;
+const run = (f, frm, n = 60, dt = 1 / 30) => { let o; for (let i = 0; i < n; i++) { const { img, wld } = frm(i); o = f.update(img, wld, S, dt); } return o; };
+
+// 1. Desk webcam: legs not visible -> weight stays 0, no sit.
+let L = new LegFilter(), o = run(L, () => frame({ legs: false }));
+assert(o.left.w === 0 && o.right.w === 0 && o.sit === 0, 'hidden legs leave the idle legs alone');
+
+// 2. Standing straight: tracked, no swing, straight knees, no sit.
+L = new LegFilter(); o = run(L, () => frame());
+assert(o.left.w > 0.99 && o.right.w > 0.99, 'visible legs get full weight');
+near(o.left.rx, 0, 0.05, 'standing swing'); near(o.left.knee, 0, 0.05, 'standing knee'); assert(o.sit < 0.01, 'standing is not sitting');
+
+// 3. Left thigh forward 45 degrees, shin straight down: swing = -45 deg, knee = 45 deg. Side mapping + sign convention.
+const s45 = Math.SQRT1_2;
+L = new LegFilter(); o = run(L, () => frame({ thigh: [0, -s45, s45], shin: [0, -1, 0] }));
+near(o.left.rx, -Math.PI / 4, 0.05, 'thigh forward swing'); near(o.left.knee, Math.PI / 4, 0.05, 'knee bend');
+// Thigh out to the subject's left (+x): splay positive on the avatar's left leg; mirrored, it is the avatar's right leg (negative).
+L = new LegFilter(); o = run(L, () => frame({ thigh: [s45, -s45, 0] }));
+near(o.left.rz, Math.PI / 4, 0.05, 'left splay out'); near(o.right.rz, -Math.PI / 4, 0.05, 'right splay out (mirrored from subject left)');
+S.tracking.mirror = true; L = new LegFilter(); o = run(L, () => frame({ thigh: [s45, -s45, 0] }));
+near(o.right.rz, -Math.PI / 4, 0.05, 'mirror: subject left = avatar right'); S.tracking.mirror = false;
+
+// 4. Sitting: thighs horizontal, shins down -> sit eases to 1 and the pose is thighs forward / shins down.
+L = new LegFilter(); o = run(L, () => frame({ thigh: [0, 0, 1], shin: [0, -1, 0] }), 90);
+assert(o.sit > 0.95, `sit eases in (${o.sit})`); near(o.left.rx, -Math.PI / 2, 0.45, 'sit swing'); near(o.left.rx + o.left.knee, 0, 0.05, 'sit shin vertical');
+// ... and eases back out when standing up.
+o = run(L, () => frame(), 90); assert(o.sit < 0.02, 'sit eases out');
+
+// 5. Dropout: hold, then fade to idle.
+L = new LegFilter(); run(L, () => frame({ thigh: [0, -s45, s45] }));
+o = run(L, () => frame({ legs: false }), 15); assert(o.left.w > 0.9 && Math.abs(o.left.rx + Math.PI / 4) < 0.1, 'brief dropout holds the pose');
+o = run(L, () => frame({ legs: false }), 120); assert(o.left.w < 0.02, 'long dropout fades to the idle legs');
+S.legs.track = false; L = new LegFilter(); o = run(L, () => frame()); assert(o.left.w === 0, 'legs.track off'); S.legs.track = true;
+
+// 6. Room scale: calibrated origin, shoulder-only (hips hidden) and hips.
+const neutral = (img) => ({ ...S.tracking.neutral, shoulderX: (img[11].x + img[12].x) / 2, shW: Math.hypot(img[11].x - img[12].x, img[11].y - img[12].y), hipX: 0.5, hipW: 0 });
+const B = new BodyFilter(), f0 = frame({ legs: false });
+S.tracking.neutral = neutral(f0.img);
+const place = (frm, n = 90) => { let r; for (let i = 0; i < n; i++) { const { img, wld } = frm(); r = B.update(img, wld, S, 1 / 30); } return r; };
+let r = place(() => frame({ legs: false }));
+near(r.spaceX, 0, 0.05, 'at the origin: no x'); near(r.spaceZ, 0, 0.05, 'at the origin: no z');
+r = place(() => frame({ legs: false, cx: 0.5 + 0.1 }));   // moved 0.1 image widths to the subject's left (image right)
+assert(r.spaceX > 1, `moving left moves the avatar left (+x) (${r.spaceX})`);
+r = place(() => frame({ legs: false, cx: 0.5 - 0.1 })); assert(r.spaceX < -1, 'moving right moves the avatar -x');
+r = place(() => frame({ legs: false, sw: 0.3 })); assert(r.spaceZ > 2, `closer to the camera = +z (${r.spaceZ})`);
+r = place(() => frame({ legs: false, sw: 0.14 })); assert(r.spaceZ < -2, 'further = -z');
+S.space.maxDistance = 0.5; r = place(() => frame({ legs: false, cx: 0.9 })); near(Math.hypot(r.spaceX, r.spaceZ), 8, 0.2, 'clamped to maxDistance blocks'); S.space.maxDistance = 3;
+S.space.scale = 2; r = place(() => frame({ legs: false, cx: 0.55 })); const x2 = r.spaceX; S.space.scale = 1; r = place(() => frame({ legs: false, cx: 0.55 })); near(x2, 2 * r.spaceX, 0.2, 'scale doubles the offset'); 
+S.space.enabled = false; r = place(() => frame({ legs: false, cx: 0.9 })); assert(r.spaceX === 0 && r.spaceZ === 0, 'disabled = no movement'); S.space.enabled = true;
+// Uncalibrated: the first frame becomes the origin.
+S.tracking.neutral = DEFAULTS().tracking.neutral; const B2 = new BodyFilter();
+for (let i = 0; i < 60; i++) { const { img, wld } = frame({ legs: false, cx: 0.7 }); r = B2.update(img, wld, S, 1 / 30); }
+near(r.spaceX, 0, 0.05, 'uncalibrated: first spot is the origin');
+console.log('body ok');

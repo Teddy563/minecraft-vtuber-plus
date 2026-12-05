@@ -14,6 +14,7 @@ export class FaceTracker {
     this.video = video;
     this.landmarker = null;
     this.stream = null;
+    this.fileUrl = null;      // object URL of a video file being tracked instead of the webcam
     this.lastVideoTime = -1;
     this.raw = null;          // latest measurement
     this.landmarks = null;    // latest face landmarks (normalised image coords)
@@ -110,16 +111,33 @@ export class FaceTracker {
     this._frames = 0; this._fpsT = performance.now();
   }
 
+  /** Track a video file instead of the webcam (same detection loop). onended fires when it plays to its end. */
+  async startVideo(file, { loop = false } = {}) {
+    this.stop();
+    const v = this.video, url = (this.fileUrl = URL.createObjectURL(file));
+    v.onpause = null; v.loop = loop; v.muted = true; v.src = url;
+    await new Promise((ok, no) => { v.onloadedmetadata = ok; v.onerror = () => no(new Error('This browser cannot play that video')); });
+    v.onended = () => { if (this.fileUrl === url) this.onVideoEnd?.(); };
+    this.newFrame = false;
+    if ('requestVideoFrameCallback' in v) {
+      const onFrame = () => { if (this.fileUrl !== url) return; this.newFrame = true; v.requestVideoFrameCallback(onFrame); };
+      v.requestVideoFrameCallback(onFrame);
+    }
+    await v.play();
+    this._frames = 0; this._fpsT = performance.now();
+  }
+
   stop() {
     if (this.stream) for (const t of this.stream.getTracks()) t.stop();
     this.stream = null;
     this.video.srcObject = null;
+    if (this.fileUrl) { this.video.pause(); this.video.onended = null; this.video.removeAttribute('src'); this.video.load(); URL.revokeObjectURL(this.fileUrl); this.fileUrl = null; }
     this.raw = null;
     this.landmarks = this.lastLandmarks = null;
     this.poseImage = this.poseWorld = null;
   }
 
-  get running() { return !!this.stream; }
+  get running() { return !!(this.stream || this.fileUrl); }
 
   /** What the webcam actually delivers (it may ignore what we asked for). */
   get cameraInfo() {
@@ -135,7 +153,7 @@ export class FaceTracker {
   /** Call every animation frame. Returns true when a new measurement arrived. */
   poll() {
     const v = this.video;
-    if (!this.landmarker || !this.stream || v.readyState < 2) return false;
+    if (!this.landmarker || !this.running || v.readyState < 2) return false;
     if ('requestVideoFrameCallback' in v && !document.hidden) {   // frame callbacks pause while hidden
       if (!this.newFrame) return false;              // no new webcam frame since last time
       this.newFrame = false;

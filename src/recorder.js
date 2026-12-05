@@ -6,8 +6,8 @@ export class Recorder {
   constructor(app) { this.app = app; this.rec = null; this.noDownload = false; this.lastBlob = null; }
   get active() { return !!this.rec; }
 
-  async start() {
-    const app = this.app, o = app.settings.record, stage = app.stage;
+  async start(over = {}) {
+    const app = this.app, o = { ...app.settings.record, ...over }, stage = app.stage;
     const mimeType = TYPES.find((t) => MediaRecorder.isTypeSupported(t));
     if (!mimeType) throw new Error('This browser cannot record video');
     this.opts = { ...o };
