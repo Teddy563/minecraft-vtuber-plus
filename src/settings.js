@@ -151,6 +151,8 @@ export const DEFAULTS = () => ({
     elbowBend: 10,           // degrees of elbow bend when the arms aren't tracked
     idleArms: 'down',        // untracked arms: 'down' (hanging, with small idle moves) | 'desk' (forearms forward, typing / mouse)
     armLife: 1,              // idle hand movements: occasional small moves when hanging + faint sway on tracked arms (0 = off)
+    stepping: 'smooth',      // smooth | twos (12 poses/s, hand-animated look) | auto (twos, ones for fast moves)
+    stepFast: 2.5,           // auto: motion speed (rad/s) above which it switches to ones
     deskReach: 26,           // desk pose: upper arms forward (°)
     deskBend: 50,            // desk pose: extra elbow bend (°): more = hands higher
     deskSpread: 0,           // desk pose: hands apart (+) / together (-) (°)

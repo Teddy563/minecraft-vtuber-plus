@@ -213,10 +213,36 @@ class App {
     // Stream the pose to OBS overlays (at most ~60 times a second).
     if (this.overlays && now - this.lastPoseSent > 15) { this.lastPoseSent = now; this.link.send({ ...packPose(pose), live: !!this.tracker.running }); }
     if (hidden && !this.recording) return;   // nobody can see this window: skip drawing, keep tracking (but a recording needs frames)
-    this.avatar.update(pose, this.settings);
+    if (this.stepGate(pose, now)) this.avatar.update(pose, this.settings);
     this.world.tick(dt);
     this.stage.render();
     this.countFps(now);
+  }
+
+  /** Animation stepping (Spider-Verse style): the character's pose updates on twos (12 poses/s) or, in auto,
+   *  on ones (24/s) during fast moves; rendering, camera and effects stay at full frame rate. */
+  stepGate(pose, now) {
+    const mode = this.settings.animation.stepping;
+    if (mode !== 'twos' && mode !== 'auto') return true;
+    const S = (this._step ||= { last: -1e9, t: now, yaw: 0, pitch: 0, roll: 0, ql: null, qr: null, speed: 0 });
+    let fast = false;
+    if (mode === 'auto') {
+      // Motion speed: head turn rate + arm rotation rate, smoothed; walking and emotes count as fast.
+      const dt = Math.max(1e-3, (now - S.t) / 1000), arm = (a, k) => {
+        if (!a?.q || a.w < 0.05) return 0;
+        const prev = S[k]; S[k] = a.q.clone?.() ?? null;
+        return prev ? 2 * Math.acos(Math.min(1, Math.abs(prev.dot(a.q)))) * a.w : 0;
+      };
+      const head = Math.abs(pose.headYaw - S.yaw) + Math.abs(pose.headPitch - S.pitch) + Math.abs(pose.headRoll - S.roll);
+      const rate = (head + arm(pose.arms?.left, 'ql') + arm(pose.arms?.right, 'qr')) / dt;
+      S.yaw = pose.headYaw; S.pitch = pose.headPitch; S.roll = pose.headRoll; S.t = now;
+      S.speed += (rate - S.speed) * Math.min(1, dt * 10);
+      const w = pose.walk, moving = w && (w.x || w.z);
+      fast = S.speed > (this.settings.animation.stepFast ?? 2.5) || moving || !!pose.emote;
+    }
+    if (now - S.last < 1000 / (fast ? 24 : 12) - 1) return false;
+    S.last = now;
+    return true;
   }
 
   /** Keyboard walking, forced mood and body emote -> pose fields (sent to the overlay too). */
@@ -257,7 +283,7 @@ class App {
         dst.q.slerp(_q.fromArray(src.q), a); dst.qe.slerp(_q.fromArray(src.qe), a); dst.w += (src.w - dst.w) * a; dst.seen = src.seen;
       }
     }
-    this.avatar.update(p, this.settings);
+    if (this.stepGate(p, now)) this.avatar.update(p, this.settings);
     this.world.tick(dt);
     this.stage.render();
   }

@@ -138,6 +138,8 @@ export function buildGui(app) {
   fAnim.add(s.animation, 'bodySteps', 0, 2, 0.05).name('Steps when your body moves').onChange(save);
   fAnim.add(s.animation, 'idleArms', { 'Hanging (hands down)': 'down', 'At the desk': 'desk' }).name('Idle arms').onChange(save);
   fAnim.add(s.animation, 'armLife', 0, 2, 0.05).name('Idle hand movements').onChange(save);
+  fAnim.add(s.animation, 'stepping', { 'Smooth': 'smooth', 'On twos (hand-animated look)': 'twos', 'Auto (twos, ones for fast moves)': 'auto' }).name('Animation style').onChange(save);
+  fAnim.add(s.animation, 'stepFast', 0.5, 8, 0.1).name('Auto: switch to ones above speed').onChange(save);
   fAnim.add(s.animation, 'deskReach', 0, 80, 1).name('Desk: arms forward (°)').onChange(save);
   fAnim.add(s.animation, 'deskBend', 0, 110, 1).name('Desk: hand height (elbow bend °)').onChange(save);
   fAnim.add(s.animation, 'deskSpread', -20, 30, 1).name('Desk: hands apart (+) / together (−)').onChange(save);
