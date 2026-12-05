@@ -123,16 +123,18 @@ function buildPart(def, skin, opts) {
         col[0] *= k; col[1] *= k; col[2] *= k;
       }
       entry.faces[f.axis * 2 + (f.sign > 0 ? 1 : 0)] = col;
+      if (opts.showOuter && outerOpaque(ou0 + f.su + i, ov0 + f.sv + j)) (entry.cover ||= {})[f.axis * 2 + (f.sign > 0 ? 1 : 0)] = true;
       avg[0] += r; avg[1] += g; avg[2] += b; n++;
     }
   }
   const hsBase = [vs * e / 2, vs * e / 2, vs * e / 2];
-  for (const { cell, faces } of cells.values()) {
+  const covered = [];   // first vertex of base faces hidden under an opaque outer pixel (no edge glimmer)
+  for (const { cell, faces, cover } of cells.values()) {
     const c = [0, 1, 2].map((a) => P0[a] + (cell[a] + 0.5) * e);
     const faceKeys = Object.keys(faces).map(Number);
     for (let axis = 0; axis < 3; axis++) for (const sign of [-1, 1]) {
       const fk = axis * 2 + (sign > 0 ? 1 : 0);
-      if (faces[fk]) { buf.boxFace(c, hsBase, axis, sign, faces[fk], false, ao); continue; }
+      if (faces[fk]) { if (cover?.[fk]) covered.push(buf.pos.length / 3); buf.boxFace(c, hsBase, axis, sign, faces[fk], false, ao); continue; }
       if (vs > 0.999) continue;                                   // solid: no inner walls
       if (faceKeys.some((k) => (k >> 1) === axis)) continue;      // points into the part
       const other = faceKeys.find((k) => (k >> 1) !== axis) ?? faceKeys[0];
@@ -190,37 +192,45 @@ function buildPart(def, skin, opts) {
         }
       }
     }
-    // 3D-skin-layers style: ONE cube per cell. A cell on an edge/corner with several outer pixels
-    // becomes a single cube extended outward along each of those faces (no double edges, no notches).
-    const lim = [W, H, D], dimTx = lim.map((n) => n * e);
-    for (const { cell, faces, main } of vox.values()) {
-      const lo = [0, 0, 0], hi = [0, 0, 0], ext = [];
-      for (let a = 0; a < 3; a++) {
-        const cl = P0[a] + cell[a] * e, gap = (1 - vs) * e / 2;
-        lo[a] = cl + gap; hi[a] = cl + e - gap;
-        if (faces.has(a * 2 + 1)) { hi[a] = P0[a] + dimTx[a] + t; ext.push(a); }
-        if (faces.has(a * 2)) { lo[a] = P0[a] - t; if (!ext.includes(a)) ext.push(a); }
-      }
-      if (ext.length === 1) {                      // plain face pixel: start just inside the base surface
-        const a = ext[0];
-        if (faces.has(a * 2 + 1)) lo[a] = P0[a] + dimTx[a] - SINK; else hi[a] = P0[a] + SINK;
-      }
+    // 3D-skin-layers style: the outer layer is the part's box inflated by t on every side with the
+    // outer texture mapped onto it, so each opaque pixel is one FULL cell of that inflated grid
+    // (cell = (size + 2t) / n texels), extruded inward by t onto the base surface. Pixels that meet at an
+    // edge / corner share cells exactly, so ears, cheeks and sleeves close with no gaps, notches or slivers.
+    const lim = [W, H, D];
+    const cellLo = (a, i) => P0[a] - t + i * (dims[a] + 2 * t) / lim[a], cellSz = (a) => (dims[a] + 2 * t) / lim[a];
+    const emit = (lo, hi, skip, color) => {
       const c = lo.map((v, a) => (v + hi[a]) / 2), hs = lo.map((v, a) => (hi[a] - v) / 2);
-      for (let a = 0; a < 3; a++) for (const sg of [-1, 1]) {
-        const fk = a * 2 + (sg > 0 ? 1 : 0);
-        if (faces.has(fk)) { buf.boxFace(c, hs, a, sg, faces.get(fk)); continue; }
-        if (faces.has(a * 2 + (sg > 0 ? 0 : 1))) continue;                      // faces the base
-        if (cell[a] === (sg > 0 ? lim[a] - 1 : 0)) continue;                    // flush with the base face
-        if (ext.length === 1) {                                                  // wall between two extruded pixels: hidden
-          const nb = cell.slice(); nb[a] += sg;
-          if (vox.get(nb[0] + W * (nb[1] + H * nb[2]))?.faces.has(faces.keys().next().value)) continue;
-        }
-        buf.boxFace(c, hs, a, sg, main);
+      for (let a = 0; a < 3; a++) for (const sg of [-1, 1]) if (!skip(a, sg)) buf.boxFace(c, hs, a, sg, color);
+    };
+    for (const { cell, faces } of vox.values()) {
+      const has = (a, sg) => faces.has(a * 2 + (sg > 0 ? 1 : 0));
+      for (const [fk, color] of faces) {
+        const a = fk >> 1, sg = fk & 1 ? 1 : -1;
+        const g = (x) => (1 - vs) * cellSz(x) / 2, lo = [0, 1, 2].map((x) => cellLo(x, cell[x]) + g(x)), hi = [0, 1, 2].map((x) => cellLo(x, cell[x]) + cellSz(x) - g(x));
+        if (sg > 0) { hi[a] = P0[a] + dims[a] + t; lo[a] = P0[a] + dims[a]; } else { lo[a] = P0[a] - t; hi[a] = P0[a]; }
+        emit(lo, hi, (b, sb) => {
+          if (b === a) return sb === -sg;                                          // face against the base: hidden
+          if (has(b, sb)) return true;                                             // closed by the pixel on that edge
+          const nb = cell.slice(); nb[b] += sb;
+          return !!vox.get(nb[0] + W * (nb[1] + H * nb[2]))?.faces.has(fk);        // wall between two neighbours
+        }, color);
       }
     }
     outerCover = total ? opaque / total : 0;
   }
   const geo = buf.toGeometry();
+  // Part-box centre / half-size per vertex: lets the shader find the box edges for the inner-edge glimmer.
+  const nv = buf.pos.length / 3;
+  geo.setAttribute('bcen', new THREE.Float32BufferAttribute(Array.from({ length: nv * 3 }, (_, i) => P0[i % 3] + dims[i % 3] / 2), 3));
+  const bcov = new Float32Array(nv); for (const v of covered) bcov.fill(1, v, v + 4);
+  for (let i = 0; i < nv; i++) {   // concave creases (next to another part): no glint
+    const q = [0, 1, 2].map((a) => buf.pos[i * 3 + a] + buf.nor[i * 3 + a] * 0.5);
+    let o = 0;
+    for (const b of aoBoxes) o += Math.max(0, 1 - distToBox(q, b) / 2.5);
+    bcov[i] = Math.max(bcov[i], Math.min(1, o * 1.5));
+  }
+  geo.setAttribute('bcov', new THREE.BufferAttribute(bcov, 1));
+  geo.setAttribute('bhalf', new THREE.Float32BufferAttribute(Array.from({ length: nv * 3 }, (_, i) => dims[i % 3] / 2), 3));
   geo.userData.outerCover = outerCover;
   return geo;
 }
@@ -254,13 +264,32 @@ export class Avatar {
     this.look = {
       uSat: { value: 1 }, uContrast: { value: 1 }, uRimStrength: { value: 0 }, uRimPower: { value: 3 },
       uRimDir: { value: new THREE.Vector3(0, 0, -1) }, uRimColor: { value: new THREE.Color() },
+      uGlim: { value: 0 }, uGlimAmb: { value: new THREE.Color() }, uGlimW: { value: 0.4 },
     };
     const hook = (mat, key, rim) => {
       mat.customProgramCacheKey = () => key;
       mat.onBeforeCompile = (sh) => {
         Object.assign(sh.uniforms, this.look);
-        sh.fragmentShader = 'uniform float uSat; uniform float uContrast; uniform float uRimStrength; uniform float uRimPower; uniform vec3 uRimDir; uniform vec3 uRimColor;\n' + sh.fragmentShader
+        if (rim) sh.vertexShader = 'attribute vec3 bcen; attribute vec3 bhalf; attribute float bcov; varying float vCov; varying vec3 vLoc; varying vec3 vBC; varying vec3 vBH; varying vec3 vNl;\n' + sh.vertexShader
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\n vLoc = position; vBC = bcen; vBH = bhalf; vNl = normal; vCov = bcov;');
+        sh.fragmentShader = 'uniform float uSat; uniform float uContrast; uniform float uRimStrength; uniform float uRimPower; uniform vec3 uRimDir; uniform vec3 uRimColor; uniform float uGlim; uniform vec3 uGlimAmb; uniform float uGlimW;\n' + (rim ? 'varying float vCov; varying vec3 vLoc; varying vec3 vBC; varying vec3 vBH; varying vec3 vNl;\n' : '') + sh.fragmentShader
           .replace('#include <opaque_fragment>', (rim ? `
+            if (uGlim > 0.0 && vBH.x > 0.0 && vCov < 0.95) {
+              vec3 an = abs(vNl);
+              vec3 ed = vBH - abs(vLoc - vBC);
+              float outer = 1.0 - step(-0.015, dot(ed, an));            // outer layer sits outside the box
+              vec3 lat = ed + 100.0 * an;
+              float edgeD = max(min(lat.x, min(lat.y, lat.z)), 0.0);
+              vec3 lat2 = ed - 200.0 * an;
+              float far = max(max(lat2.x, max(lat2.y, lat2.z)), 0.0);   // distance to the second-nearest edge
+              float corner = 1.0 - smoothstep(0.0, 2.5, far);           // 1 at corners, 0 along mid-edges
+              float aa = fwidth(edgeD);                                 // screen-space AA: crisp hairline at any zoom
+              float w = max(uGlimW * (1.0 + 1.0 * corner) * mix(1.0, 0.6, outer), aa * 0.75);
+              float t = 1.0 - clamp(edgeD / (w + aa), 0.0, 1.0);          // rounded-bevel gradient: brightest at the very edge
+              float em = t * t * (1.0 + 0.6 * corner) * mix(1.0, 0.8, outer) * (1.0 - smoothstep(0.3, 0.9, vCov));
+              float dl = dot(reflectedLight.directDiffuse, vec3(0.3333));
+              outgoingLight += (reflectedLight.directDiffuse * 2.0 + vec3(dl * 0.6) + uGlimAmb * (0.5 + 0.5 * dot(vColor.rgb, vec3(0.3333)))) * em * uGlim;
+            }
             float fr = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), uRimPower);
             outgoingLight += uRimColor * fr * saturate(dot(normal, uRimDir)) * uRimStrength * vColor.rgb;
           ` : '') + '#include <opaque_fragment>')
@@ -356,6 +385,7 @@ export class Avatar {
     const L = settings.lighting, u = this.look;
     u.uSat.value = L.saturation; u.uContrast.value = L.contrast;
     u.uRimStrength.value = L.rimFresnel; u.uRimPower.value = L.rimPower;
+    u.uGlimAmb.value.set(L.edgeAmbientColor || L.skyColor).multiplyScalar(L.edgeAmbient * 2.0); u.uGlim.value = L.edgeGlimmer; u.uGlimW.value = L.edgeWidth;
   }
 
   /** Aim the fresnel rim at the strongest non-shadowing back light (view space). Called before each render. */

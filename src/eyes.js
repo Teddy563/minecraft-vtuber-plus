@@ -33,23 +33,23 @@ export class EyeLayer {
       };
       for (let c = e.c0; c <= e.c1; c++) this.cols.add(c);
       this.has[e.side] = true;
-      // Pupil rests a little towards the nose (not where the skin drew it); both eyes share one gaze.
-      const cy = top - h / 2, h2 = h * (settings.face.eyeHeight ?? 1.25), top2 = cy + h2 / 2, ps = settings.face.pupilSize ?? 1, qw = pw * ps, qh = ph * ps;
-      const room = (w - qw) / 2, inward = e.side === 'right' ? 1 : -1;
-      const pupil = mk(quad(qw, qh, e.pupil), cx + inward * 0.3 * room, cy, z + 0.05);
+      // Pupil rests exactly where the skin drew it (rest = skin pixels); look motion is clamped inside the white.
+      const cy = top - h / 2, h2 = h * (settings.face.eyeHeight ?? 1), top2 = cy + h2 / 2, ps = settings.face.pupilSize ?? 1, qw = pw * ps, qh = ph * ps;
+      const pcx = -4 + (e.p.c0 + e.p.c1 + 1) / 2, pcy = 8 - (e.p.r0 + e.p.r1 + 1) / 2;
+      const pupil = mk(quad(qw, qh, e.pupil), pcx, pcy, z + 0.05);
       const lid = mk(quad(w, h2, layout.lid, true), cx, top2, z + 0.075);
       lid.visible = false;
       return {
         e, w, h: h2, close: 0, cxe: cx, left: e.side === 'left', innerDownSign: e.side === 'right' ? -1 : 1,
         white: mk(quad(w, h2, e.white), cx, cy, z + 0.025),
-        pupil, cx: cx + inward * 0.3 * room, cy, rx: room, ry: (h2 - qh) / 2, lid,
+        pupil, cx: pcx, cy: pcy, x0: cx - w / 2 + qw / 2, x1: cx + w / 2 - qw / 2, y0: cy - h2 / 2 + qh / 2, y1: cy + h2 / 2 - qh / 2, lid,
         brow: mk(quad(w, 1, layout.brow), cx, 7.5 - e.browRow, zb + 0.015), browY: 7.5 - e.browRow,
       };
     });
     this.count = this.eyes.length;
-    // One shared gaze range for both eyes, so they always move by the same amount.
-    this.rangeX = Math.min(...this.eyes.map((E) => E.rx - Math.abs(E.cx - E.cxe)));
-    this.rangeY = Math.min(...this.eyes.map((E) => E.ry));
+    // One shared gaze range (half a pixel) for both eyes; each pupil is clamped inside its own white.
+    this.rangeX = 0.5;
+    this.rangeY = 0.5;
   }
 
   setMaterial(mat) { this.group.traverse((o) => { if (o.isMesh) o.material = mat; }); }
@@ -59,8 +59,8 @@ export class EyeLayer {
     const rx = this.rangeX, ry = this.rangeY;
     const lx = Math.max(-1, Math.min(1, pose.lookX || 0)), ly = Math.max(-1, Math.min(1, pose.lookY || 0)), b = Math.max(-1, Math.min(1, settings.face.browTracking ? (pose.brow || 0) + (mood?.brow || 0) : 0)), md = mood || {};
     for (const E of this.eyes) {
-      E.pupil.position.x = E.cx + q(lx * rx);
-      E.pupil.position.y = E.cy + q(ly * ry);
+      E.pupil.position.x = Math.max(E.x0, Math.min(E.x1, E.cx + q(lx * rx)));
+      E.pupil.position.y = Math.max(E.y0, Math.min(E.y1, E.cy + q(ly * ry)));
       E.pupil.scale.y = (1 - 0.5 * Math.max(0, ly)) * (1 - (md.pupil || 0));
       E.pupil.scale.x = 1 - (md.pupil || 0);
       const lid = Math.max(E.left ? pose.lidL || 0 : pose.lidR || 0, (E.left ? pose.blinkL : pose.blinkR) ? 1 : 0);

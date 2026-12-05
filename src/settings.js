@@ -7,7 +7,7 @@ export const DEFAULT_LIGHTS = () => [
   { name: 'Rim light', type: 'directional', color: '#ffffff', intensity: 1.6, x: -10, y: 35, z: -45, castShadow: false, range: 0 },
 ];
 
-export const SETTINGS_VERSION = 4;
+export const SETTINGS_VERSION = 5;
 
 export const DEFAULTS = () => ({
   version: SETTINGS_VERSION,
@@ -48,7 +48,7 @@ export const DEFAULTS = () => ({
     idleGlances: true,       // natural glances, micro drift and head-turn follow
     idleIntensity: 0.8,      // how far the idle eyes move (0..1.5)
     pupilSize: 1,            // pupil size as a fraction of its skin pixels (1 = vanilla)
-    eyeHeight: 1.25,         // eye white / lid height vs the skin's drawn eye
+    eyeHeight: 1,            // eye white / lid height vs the skin's drawn eye
     blinkSource: 'random',   // random (natural procedural blinks) | tracked (your blinks) | both
     mouthFaces: false,       // paint the Talking / Loud mouth faces on the head (off: talking = head motion only)
   },
@@ -137,7 +137,7 @@ export const DEFAULTS = () => ({
     exposure: 1.0,
     toneMapping: 'neutral',  // neutral | agx | aces
     shadowRadius: 1, shadowIntensity: 1, fitShadow: true,
-    rimFresnel: 0, rimPower: 3, contrast: 1, saturation: 1,
+    rimFresnel: 0, rimPower: 3, edgeGlimmer: 0, edgeWidth: 0.15, edgeAmbient: 0.15, edgeAmbientColor: '', contrast: 1, saturation: 1,
     ambientColor: '#ffffff',
     ambientIntensity: 0.55,
     skyColor: '#cfe3ff', groundColor: '#3b2f2a', hemiIntensity: 0.6,
