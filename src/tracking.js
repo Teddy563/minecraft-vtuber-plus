@@ -236,23 +236,36 @@ export class PoseFilter {
   reset() {
     this.held = null;       // last good target pose, kept while the face is lost
     this.lostSince = 0;
-    this.moodCand = this.moodNow = ''; this.moodSince = 0;
+    this.moodCand = this.moodNow = ''; this.moodSince = this.moodEnter = 0; this.viaJaw = false; this.jawSince = 0; this.jawLowT = 0; this.speechUntil = 0; this.micOn = false;
     this.eu = {}; this.euSeq = -1; this.euT = 0; this.browSince = 0;
     this.lastRaw = null; this.lastRawT = 0; this.suspect = 0; this.rejected = false; this.lastSeq = -1;
   }
 
-  /** Mood from blendshapes: enter after 300 ms above the threshold, leave below 60% of it. */
+  /**
+   * Mood from blendshapes: enter after 300 ms above the threshold, leave below 60% of it, hold at least 400 ms.
+   * Surprised also from an open mouth: jaw >= surpriseJaw held 250 ms (higher bar while the mic hears speech),
+   * or a fast open (<= 200 ms from closed) to >= 0.5 while the mic is on and quiet.
+   */
   detectMood(r, E, now) {
     if (!E.moodFromFace) return (this.moodNow = '');
+    const speaking = this.speechUntil > now, th = speaking ? E.surpriseJawTalk : E.surpriseJaw;
+    if (r.jaw < 0.15) this.jawLowT = now;
+    if (r.jaw >= th) this.jawSince ||= now; else if (r.jaw < th * 0.7) this.jawSince = 0;
+    const fast = this.micOn && !speaking && r.jaw >= 0.5 && now - this.jawLowT <= 200;
+    const jawHit = fast || (this.jawSince && now - this.jawSince >= 250);
+    const cur = this.moodNow;
+    if (cur && now - this.moodEnter < 400) return cur;
+    if (jawHit && cur !== 'surprised') { this.moodEnter = now; this.viaJaw = true; return (this.moodNow = this.moodCand = 'surprised'); }
     const met = {
-      surprised: Math.min(r.wide / E.wideTh, r.jaw / 0.3), angry: r.smile < 0.2 ? r.browDown / E.angryTh : 0,
+      surprised: Math.max(Math.min(r.wide / E.wideTh, r.jaw / 0.3), this.viaJaw ? r.jaw / th : 0), angry: r.smile < 0.2 ? r.browDown / E.angryTh : 0,
       happy: r.smile / E.smileTh, sad: r.frown / E.frownTh,
     };
-    const cur = this.moodNow;
     if (cur && met[cur] >= 0.6) return cur;
     const cand = ['surprised', 'angry', 'happy', 'sad'].find((k) => met[k] >= 1) || '';
     if (cand !== this.moodCand) { this.moodCand = cand; this.moodSince = now; }
-    return (this.moodNow = cand && now - this.moodSince >= 300 ? cand : '');
+    const next = cand && now - this.moodSince >= 300 ? cand : '';
+    if (next !== cur) { this.moodEnter = now; this.viaJaw = false; }
+    return (this.moodNow = next);
   }
 
   update(raw, settings, dt, now, seq = 0) {

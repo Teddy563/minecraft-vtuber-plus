@@ -108,6 +108,8 @@ export const DEFAULTS = () => ({
   },
   emotes: {
     moodFromFace: true,      // detect happy / sad / angry / surprised from the webcam
+    surpriseJaw: 0.45,       // open-mouth surprise: jawOpen held >= 250 ms (or a fast wide open while the mic is quiet)
+    surpriseJawTalk: 0.7,    // same, but while the mic hears speech
     smileTh: 0.55, frownTh: 0.4, wideTh: 0.5, angryTh: 0.7,
     hotkeys: true,           // 1-4 moods, 5-8 body emotes
   },

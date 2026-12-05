@@ -494,6 +494,8 @@ class App {
     const faceOn = this.tracker.running && !!this.tracker.raw;   // a face is actually visible
     const mic = micOn ? this.gate.update(this.mic.levelDb(), a, now, dt) : 0;
     const face = faceOn ? this.faceGate.update(this.tracker.raw.jaw, a, now, dt) : 0;
+    this.filter.micOn = micOn;   // mood detection: mic heard speech lately -> a wide jaw is talking, not surprise
+    if (micOn && mic > 0) this.filter.speechUntil = now + 700;
     const micT = micOn ? this.gate.talk : 0, faceT = faceOn ? this.faceGate.talk : 0;
     let level = 0, talk = 0;
     if (a.source === 'mic') { level = mic; talk = micT; }

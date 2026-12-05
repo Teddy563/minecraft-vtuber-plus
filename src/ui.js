@@ -147,6 +147,8 @@ export function buildGui(app) {
   fEmo.add(s.emotes, 'frownTh', 0.1, 0.9, 0.01).name('Sad: frown needed').onChange(save);
   fEmo.add(s.emotes, 'angryTh', 0.1, 0.9, 0.01).name('Angry: brows down').onChange(save);
   fEmo.add(s.emotes, 'wideTh', 0.1, 0.9, 0.01).name('Surprised: eyes wide').onChange(save);
+  fEmo.add(s.emotes, 'surpriseJaw', 0.2, 0.9, 0.01).name('Surprised: mouth open').onChange(save);
+  fEmo.add(s.emotes, 'surpriseJawTalk', 0.3, 1, 0.01).name('Surprised: mouth open (talking)').onChange(save);
   fEmo.close();
 
   // ---- Lighting

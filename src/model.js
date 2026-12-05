@@ -273,9 +273,13 @@ function addElbowSkin(geo, splitY) {
 
 const X_AXIS = new THREE.Vector3(1, 0, 0);
 const _elbowIdle = new THREE.Quaternion(), _emoQ = new THREE.Quaternion(), _emoE = new THREE.Euler();
+// Moods read through eyes + head/body only (brows stay hidden). lid: top lid lowered; pupil: pupil shrink; still: no idle glances, pupils centred;
+// gazeY: pupil look up/down; eyeH: white grows taller (px); noblink: suppress blinks; pitch/tilt/bob: head; torso: lean; arm: shoulders droop (+) / lift (-); bounce: upward bob.
 const MOODS = {
-  happy: { lid: 0.2, bob: 0.03 }, sad: { tilt: 1, pitch: 0.15, arm: 0.05 },
-  angry: { brow: -1, lid: 0.12, pitch: 0.08, torso: 0.05 }, surprised: { brow: 1, pupil: 0.3, pitch: -0.1 },
+  happy: { lid: 0.2, bob: 0.03, tilt: 0.1, pitch: -0.04, bounce: 1 },
+  sad: { lid: 0.3, gazeY: -0.8, pitch: 0.2, torso: 0.06, arm: 0.07, tilt: 0.04 },
+  angry: { lid: 0.25, still: 1, pitch: 0.12, torso: 0.1 },
+  surprised: { pupil: 0.3, still: 1, eyeH: 0.25, noblink: 1, pitch: -0.12, torso: -0.06, arm: -0.06 },
 };
 
 /** The rigged avatar: pivot groups + meshes. The head is rebuilt per expression. */
@@ -563,13 +567,14 @@ export class Avatar {
     this.knees.left?.quaternion.setFromAxisAngle(X_AXIS, kL);
 
     // ---- Moods (eyes + body, never the mouth) and body emotes. Applied after tracking so emotes win.
-    const mt = MOODS[pose.mood] || {}, mv = (this.mv ||= { lid: 0, brow: 0, tilt: 0, pupil: 0, pitch: 0, bob: 0, arm: 0, torso: 0 });
+    const mt = MOODS[pose.mood] || {}, mv = (this.mv ||= { lid: 0, tilt: 0, pupil: 0, pitch: 0, bob: 0, arm: 0, torso: 0, still: 0, gazeY: 0, eyeH: 0, noblink: 0, bounce: 0 });
     for (const k in mv) mv[k] += ((mt[k] || 0) - mv[k]) * Math.min(1, dt * 6);
     if (pose.mood === 'surprised' && this.prevMood !== 'surprised') this.hopT = t;
     this.prevMood = pose.mood;
     const hopU = (t - (this.hopT ?? -9)) / 0.3;
     if (hopU >= 0 && hopU < 1) this.root.position.y += Math.sin(Math.PI * hopU) * 0.9 * m.scale;
-    g.head.rotation.x += mv.pitch; g.head.rotation.z += Math.sin(t * 6) * mv.bob;
+    g.head.rotation.x += mv.pitch; g.head.rotation.z += Math.sin(t * 6) * mv.bob + mv.tilt;
+    this.root.position.y += Math.abs(Math.sin(t * 5)) * 0.3 * mv.bounce * m.scale;
     g.torso.rotation.x += mv.torso;
     g.rightArm.rotation.z += mv.arm; g.leftArm.rotation.z -= mv.arm;
 

@@ -45,6 +45,7 @@ export class EyeLayer {
       lid.visible = false;
       return {
         e, w, h: h2, close: 0, cxe: cx, left: e.side === 'left', innerDownSign: e.side === 'right' ? -1 : 1,
+        cy0: cy, lidY0: top2 + 0.02,
         white: mk(quad(w, h2, e.white), cx, cy, z + DZ),
         pupil, cx: pcx, cy: pcy, x0: cx - w / 2 + qw / 2, x1: cx + w / 2 - qw / 2, y0: cy - h2 / 2 + qh / 2, y1: cy + h2 / 2 - qh / 2, lid,
         brow: mk(quad(w, 1, layout.brow), cx, 7.5 - e.browRow, zb + DZ), browY: 7.5 - e.browRow,
@@ -61,21 +62,24 @@ export class EyeLayer {
   update(pose, settings, dt, mood) {
     const step = settings.face.lookStep, q = (v) => (step ? Math.round(v / step) * step : v);
     const rx = this.rangeX, ry = this.rangeY;
-    const lx = Math.max(-1, Math.min(1, pose.lookX || 0)), ly = Math.max(-1, Math.min(1, pose.lookY || 0)), b = Math.max(-1, Math.min(1, settings.face.browTracking ? (pose.brow || 0) + (mood?.brow || 0) : 0)), md = mood || {};
+    const md = mood || {}, still = 1 - (md.still || 0);
+    const lx = Math.max(-1, Math.min(1, pose.lookX || 0)) * still, ly = Math.max(-1, Math.min(1, (pose.lookY || 0) * still + (md.gazeY || 0))), b = Math.max(-1, Math.min(1, settings.face.browTracking ? pose.brow || 0 : 0));
     for (const E of this.eyes) {
       E.pupil.position.x = Math.max(E.x0, Math.min(E.x1, E.cx + q(lx * rx)));
       E.pupil.position.y = Math.max(E.y0, Math.min(E.y1, E.cy + q(ly * ry)));
       E.pupil.scale.y = (1 - 0.5 * Math.max(0, ly)) * (1 - (md.pupil || 0));
       E.pupil.scale.x = 1 - (md.pupil || 0);
-      const lid = Math.max(E.left ? pose.lidL || 0 : pose.lidR || 0, (E.left ? pose.blinkL : pose.blinkR) ? 1 : 0);
+      const lid = Math.max(E.left ? pose.lidL || 0 : pose.lidR || 0, (E.left ? pose.blinkL : pose.blinkR) ? 1 : 0) * (1 - (md.noblink || 0));
       // Resting eyes are fully open: openness tracking (squint, looking down) is opt-in and needs a strong squint.
       const open = settings.face.trackOpenness ? Math.max(Math.max(0, (pose.squint || 0) - 0.5) * 0.5, (Math.max(0, -ly) * 0.5) / E.h) : 0;
       const target = Math.max(lid, open, md.lid || 0);
       E.close += (target - E.close) * Math.min(1, dt * 60);
       E.lid.visible = E.close > 0.01;
       E.lid.scale.y = Math.max(E.close, 0.0001);
+      const eh = md.eyeH || 0;   // surprised: the white grows upwards, the lid follows
+      E.white.scale.y = 1 + eh / E.h; E.white.position.y = E.cy0 + eh / 2; E.lid.position.y = E.lidY0 + eh;
       E.brow.position.y = E.browY + 0.75 * b;
-      E.brow.rotation.z = E.innerDownSign * (0.35 * Math.max(0, -b) - 0.3 * (md.tilt || 0));
+      E.brow.rotation.z = E.innerDownSign * 0.35 * Math.max(0, -b);
       E.brow.visible = settings.face.showBrows || Math.abs(b) > 0.3;
     }
   }
