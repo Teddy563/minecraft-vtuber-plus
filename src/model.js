@@ -27,7 +27,7 @@ function partDefs(slim) {
   const aw = slim ? 3 : 4;
   return {
     head:     { size: [8, 8, 8],   uv: [0, 0],   outer: [32, 0],  min: [-4, 0, -4],      inflate: 0.5 },
-    body:     { size: [8, 12, 4],  uv: [16, 16], outer: [16, 32], min: [-4, 0, -2],      inflate: 0.25 },
+    body:     { size: [8, 12, 4],  uv: [16, 16], outer: [16, 32], min: [-4, 0, -2],      inflate: 0.29 },
     rightArm: { size: [aw, 12, 4], uv: [40, 16], outer: [40, 32], min: [-aw / 2, -10, -2], inflate: 0.25 },
     leftArm:  { size: [aw, 12, 4], uv: [32, 48], outer: [48, 48], min: [-aw / 2, -10, -2], inflate: 0.25 },
     rightLeg: { size: [4, 12, 4],  uv: [0, 16],  outer: [0, 32],  min: [-2, -12, -2],    inflate: 0.25 },
@@ -76,6 +76,7 @@ function distToBox(q, b) {
   return Math.hypot(Math.max(b.min[0] - q[0], 0, q[0] - b.max[0]), Math.max(b.min[1] - q[1], 0, q[1] - b.max[1]), Math.max(b.min[2] - q[2], 0, q[2] - b.max[2]));
 }
 
+const HOOD_EX = [0.5, 0.5, 0.4, 0.3, 0.2, 0.1];   // extra depth per back row (from the top) for the 3D hood
 const SINK = 0.03, MIN_GAP = 0.03;   // voxel outer sinks into the base; flat shell never closer than this
 
 /** Builds base + outer layer geometry for one body part. */
@@ -176,8 +177,9 @@ function buildPart(def, skin, opts) {
         if (opts.outerStyle === 'voxel') {
           const key = cell[0] + W * (cell[1] + H * cell[2]);
           let v = vox.get(key);
-          if (!v) vox.set(key, (v = { cell, faces: new Map(), main: color }));
+          if (!v) vox.set(key, (v = { cell, faces: new Map(), main: color, ex: 0 }));
           v.faces.set(f.axis * 2 + (f.sign > 0 ? 1 : 0), color);
+          if (opts.hood3d && opts.part === 'body' && f.name === 'back' && j < HOOD_EX.length) v.ex = HOOD_EX[j];   // hood: back-top rows get extra depth
         } else {
           // Vanilla style: a flat textured shell inflated slightly around the part.
           const inf = Math.max(MIN_GAP, def.inflate * opts.outerGap);
@@ -202,18 +204,38 @@ function buildPart(def, skin, opts) {
       const c = lo.map((v, a) => (v + hi[a]) / 2), hs = lo.map((v, a) => (hi[a] - v) / 2);
       for (let a = 0; a < 3; a++) for (const sg of [-1, 1]) if (!skip(a, sg)) buf.boxFace(c, hs, a, sg, color);
     };
-    for (const { cell, faces } of vox.values()) {
+    // Limbs tuck under the torso: no cap above the joint, and the side facing the other limb / torso stays flush
+    // with the base, so swinging legs and arms never poke through or z-fight with the jacket and each other.
+    const limb = /Arm$|Leg$/.test(opts.part || '');
+    const innerSg = opts.part === 'rightArm' || opts.part === 'rightLeg' ? 1 : -1;
+    const topY = P0[1] + dims[1];
+    for (const { cell, faces, ex } of vox.values()) {
       const has = (a, sg) => faces.has(a * 2 + (sg > 0 ? 1 : 0));
       for (const [fk, color] of faces) {
         const a = fk >> 1, sg = fk & 1 ? 1 : -1;
+        if (limb && ((a === 1 && sg > 0) || (a === 0 && sg === innerSg))) continue;
         const g = (x) => (1 - vs) * cellSz(x) / 2, lo = [0, 1, 2].map((x) => cellLo(x, cell[x]) + g(x)), hi = [0, 1, 2].map((x) => cellLo(x, cell[x]) + cellSz(x) - g(x));
         if (sg > 0) { hi[a] = P0[a] + dims[a] + t; lo[a] = P0[a] + dims[a]; } else { lo[a] = P0[a] - t; hi[a] = P0[a]; }
+        if (a === 2 && sg < 0) lo[2] -= ex;
+        if (limb) {
+          hi[1] = Math.min(hi[1], topY);
+          if (innerSg > 0) hi[0] = Math.min(hi[0], P0[0] + dims[0]); else lo[0] = Math.max(lo[0], P0[0]);
+        }
         emit(lo, hi, (b, sb) => {
           if (b === a) return sb === -sg;                                          // face against the base: hidden
           if (has(b, sb)) return true;                                             // closed by the pixel on that edge
           const nb = cell.slice(); nb[b] += sb;
-          return !!vox.get(nb[0] + W * (nb[1] + H * nb[2]))?.faces.has(fk);        // wall between two neighbours
+          const n = vox.get(nb[0] + W * (nb[1] + H * nb[2]));
+          return !!n?.faces.has(fk);                                               // wall between two neighbours (hood steps get their own slab)
         }, color);
+        if (a === 2 && sg < 0 && ex > 0) for (const [b, sb] of [[0, -1], [0, 1], [1, -1], [1, 1]]) {   // hood step down to a shallower neighbour
+          const nb = cell.slice(); nb[b] += sb;
+          const n = vox.get(nb[0] + W * (nb[1] + H * nb[2]));
+          if (!n?.faces.has(fk) || n.ex >= ex) continue;
+          const l2 = lo.slice(), h2 = hi.slice();
+          h2[2] = P0[2] - t - n.ex;
+          emit(l2, h2, (bb, ss) => !(bb === b && ss === sb), color);
+        }
       }
     }
     outerCover = total ? opaque / total : 0;
@@ -330,7 +352,7 @@ export class Avatar {
     for (const [name, d] of Object.entries(defs)) {
       boxes[name] = { min: d.min.map((v, a) => v + pivots[name][a]), max: d.min.map((v, a) => v + d.size[a] + pivots[name][a]) };
     }
-    const optsFor = (name) => ({ ...this.opts, outerThickness: m.outerThickness * defs[name].inflate, aoBoxes: Object.entries(boxes).filter(([n]) => n !== name).map(([, b]) => ({
+    const optsFor = (name) => ({ ...this.opts, outerThickness: m.outerThickness * defs[name].inflate, part: name, hood3d: m.hood3d, aoBoxes: Object.entries(boxes).filter(([n]) => n !== name).map(([, b]) => ({
       min: b.min.map((v, a) => v - pivots[name][a]), max: b.max.map((v, a) => v - pivots[name][a]) })) });
     this.headOpts = optsFor('head');
     this.headDef = defs.head;

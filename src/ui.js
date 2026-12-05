@@ -26,6 +26,7 @@ export function buildGui(app) {
   const gap = fModel.add(s.model, 'outerGap', 0, 1, 0.05).name('Flat shell distance').onChange(() => app.rebuildModel()).onFinishChange(rebuild);
   const showStyle = () => { depth.show(s.model.outerStyle === 'voxel'); gap.show(s.model.outerStyle === 'flat'); };
   showStyle();
+  fModel.add(s.model, 'hood3d').name('3D hood (jacket back)').onChange(rebuild);
   fModel.add(s.model, 'shading', { 'Lit': 'lit', 'Unlit (flat colours)': 'unlit' }).name('Shading').onChange(rebuild);
   fModel.add(s.model, 'roughness', 0, 1, 0.01).name('Surface roughness').onChange(rebuild);
   fModel.add(s.model, 'showLegs').name('Show legs').onChange(rebuild);
