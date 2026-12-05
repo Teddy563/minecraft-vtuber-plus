@@ -90,7 +90,7 @@ function makeTextures() {
     const off = [4, 12, 7, 1];
     each((x, y) => { const row = y >> 2; px(x, y, y % 4 === 3 || x === off[row] ? '#6e5332' : r() < 0.15 ? '#9c7f4e' : pick(['#b8945f', '#af8f55', '#a2824e', '#bc9862'])); });
   }, 15);
-  T.concrete = tex(({ px, r }) => each((x, y) => px(x, y, r() < 0.3 ? '#d4d9da' : '#cfd5d6')), 16);
+  T.concrete = tex(({ px, r }) => each((x, y) => px(x, y, r() < 0.3 ? '#2b3246' : '#262d40')), 16);   // dark blue wall
   return T;
 }
 
@@ -221,7 +221,7 @@ async function loadMcTextures() {
       grassTop: draw(I.grass_block_top, GRASS_TINT), grassSide: draw(I.grass_block_side, null, I.grass_block_side_overlay, GRASS_TINT), dirt: draw(I.dirt),
       planks: draw(I.dark_oak_planks), logSide: draw(I.dark_oak_log), logTop: draw(I.dark_oak_log_top), glass: draw(I.glass), bookshelf: draw(I.bookshelf),
       oakLog: draw(I.oak_log), oakLogTop: draw(I.oak_log_top), leaves: draw(I.oak_leaves, FOLIAGE_TINT), poppy: draw(I.poppy), dandelion: draw(I.dandelion),
-      tallGrass: draw(grassPlant, GRASS_TINT), oakPlanks: draw(I.oak_planks), concrete: draw(I.white_concrete),
+      tallGrass: draw(grassPlant, GRASS_TINT), oakPlanks: draw(I.oak_planks), concrete: draw(I.white_concrete, '#2a3350'),
     },
     clouds,
   };
@@ -304,21 +304,21 @@ function darkOakRoom(mats) {
   return g;
 }
 
-/** Minecraft studio room: oak floor, white concrete walls with oak log pillars, a window behind the character,
+/** Minecraft studio room: dark oak floor, dark blue walls (concrete tinted to the app background) with dark oak pillars, a window behind the character,
  *  and an open front like a TV set, so every studio camera (even the Wide one outside) sees in. */
-const MC_ROOM = { x0: -7, x1: 6, z0: -7, z1: 7, floor: 'oakPlanks', trees: true };
+const MC_ROOM = { x0: -7, x1: 6, z0: -7, z1: 7, floor: 'planks', trees: true };
 function mcRoom(mats) {
   const list = [], put = (type, x, y, z) => list.push({ type, x, y, z });
   const H = 6;   // wall height in blocks (ceiling on top)
   for (let x = -7; x <= 6; x++) for (let y = 0; y < H; y++) {   // back wall, window behind the head
     const win = x >= -2 && x <= 1 && y >= 2 && y <= 3;
-    put(x === -7 || x === 6 ? 'oakLog' : win ? 'glass' : y === 0 ? 'oakPlanks' : 'concrete', x, y, -7);
+    put(x === -7 || x === 6 ? 'log' : win ? 'glass' : y === 0 ? 'planks' : 'concrete', x, y, -7);
   }
   for (const x of [-7, 6]) for (let z = -6; z <= 5; z++) for (let y = 0; y < H; y++) {   // side walls
     const win = x === -7 && z >= -1 && z <= 1 && y >= 2 && y <= 3;   // small side window on the left
-    put(z === 5 ? 'oakLog' : win ? 'glass' : y === 0 ? 'oakPlanks' : 'concrete', x, y, z);
+    put(z === 5 ? 'log' : win ? 'glass' : y === 0 ? 'planks' : 'concrete', x, y, z);
   }
-  for (let x = -7; x <= 6; x++) for (let z = -7; z <= 5; z++) put('oakPlanks', x, H, z);   // ceiling
+  for (let x = -7; x <= 6; x++) for (let z = -7; z <= 5; z++) put('planks', x, H, z);   // ceiling
   return blocks(list, mats);
 }
 
@@ -348,6 +348,28 @@ function studioRoom() {
 }
 
 export class World {
+  /** Bounce light (a cheap stand-in for ray-traced global illumination): render the scene around the character
+   *  into a small cube map once, blur it (PMREM) and use it as the environment, so walls, floor and sky
+   *  colour the character's shadows the way light bouncing around a room would. */
+  bake(intensity = 1) {
+    const st = this.stage, sc = st.scene;
+    if (!this.group.children.length || intensity <= 0) { sc.environment = null; return; }
+    this.cubeRT ||= new THREE.WebGLCubeRenderTarget(128, { type: THREE.HalfFloatType });
+    this.cubeCam ||= new THREE.CubeCamera(2, 3000, this.cubeRT);
+    this.pmrem ||= new THREE.PMREMGenerator(st.renderer);
+    this.cubeCam.position.set(0, 22, 0);
+    const hidden = sc.children.filter((o) => o !== this.group && !o.isLight && o.visible);   // the character must not light itself
+    hidden.forEach((o) => { o.visible = false; });
+    const env = sc.environment; sc.environment = null;
+    this.cubeCam.update(st.renderer, sc);
+    hidden.forEach((o) => { o.visible = true; });
+    this.envRT?.dispose();
+    this.envRT = this.pmrem.fromCubemap(this.cubeRT.texture);
+    sc.environment = this.envRT.texture;
+    sc.environmentIntensity = intensity;
+    env?.dispose?.();
+  }
+
   constructor(stage) {
     this.stage = stage;
     this.group = new THREE.Group();

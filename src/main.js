@@ -356,7 +356,20 @@ class App {
     this.save();
     return true;
   }
-  applyLighting() { this.stage.applyLighting(this.settings); this.avatar.applyLook(this.settings); }
+  applyLighting() { this.stage.applyLighting(this.settings); this.avatar.applyLook(this.settings); this.world?.bake(this.settings.lighting.bounce ?? 1); }
+  /** Soft room look: window daylight from behind, a soft warm key, wide soft shadows, neutral contrast and colour,
+   *  and bounce light from the room. Applied when the Minecraft room is picked. */
+  roomLook() {
+    const L = this.settings.lighting;
+    const light = (name, color, intensity, x, y, z, castShadow = false) => ({ name, type: 'directional', color, intensity, x, y, z, castShadow, range: 0, enabled: true });
+    Object.assign(L, { toneMapping: 'agx', exposure: 1.08, contrast: 1.05, saturation: 1.12, ambientColor: '#b9c4e0', ambientIntensity: 0.12,
+      skyColor: '#8094c8', groundColor: '#2b1d14', hemiIntensity: 0.35, shadows: true, shadowRadius: 10, shadowIntensity: 0.45, fitShadow: true,
+      edgeGlimmer: 0.3, rimFresnel: 0, bounce: 0.8 });
+    L.lights = [light('Key (soft warm lamp)', '#ffe0c0', 1.9, 30, 38, 45, true), light('Window daylight (behind)', '#cfe0ff', 1.3, 0, 45, -60),
+      light('Fill (cool)', '#a8b8e8', 0.3, -40, 15, 30)];
+    this.applyLighting(); this.renderLights?.(); this.refreshGui(); this.save();
+    this.toast('Soft room lighting applied (Lighting folder to tweak)');
+  }
   /** One click: Mine-imator style render look (warm key + soft self-shadows, sky fill, AO, edge glimmer). kind 'sunset' = backlit. */
   /** One click: dark blue studio, locked upper-body camera, body fixed (head + arms tracked), voice bounce, studio lights. */
   webcamStudio() {
@@ -397,6 +410,7 @@ class App {
     this.stage.applyScene(eff);
     // Block scenes: the shader sky only replaces a solid-colour background (transparent / green / image keep theirs).
     const skyOn = eff.scene.background === 'color', hasWorld = this.world.apply(s.scene, s.model.scale, skyOn);
+    this.world.bake(s.lighting.bounce ?? 1);
     if (hasWorld) this.stage.floor.visible = false;
     this.stage.setPost(hasWorld && skyOn ? { dof: s.scene.dof, bloom: s.scene.bloom } : null);
     if (!this.overlay) {

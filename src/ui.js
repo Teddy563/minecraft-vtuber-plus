@@ -270,6 +270,8 @@ export function buildGui(app) {
   fLook.add(s.lighting, 'toneMapping', { 'Neutral (default)': 'neutral', 'AgX (filmic)': 'agx', 'ACES': 'aces' }).name('Tone mapping').onChange(relight);
   fLook.add(s.lighting, 'contrast', 0.6, 1.6, 0.01).name('Contrast').onChange(relight);
   fLook.add(s.lighting, 'saturation', 0, 2, 0.01).name('Saturation').onChange(relight);
+  fLook.add(s.lighting, 'bounce', 0, 3, 0.05).name('Bounce light (fake ray tracing)').onChange(relight);
+  fLook.add({ go: () => app.roomLook() }, 'go').name('🧱 Soft room look');
   fLook.add(s.lighting, 'rimFresnel', 0, 2, 0.01).name('Rim light on edges').onChange(relight);
   fLook.add(s.lighting, 'edgeGlimmer', 0, 1.5, 0.01).name('Edge glimmer').onChange(relight);
   fLook.add(s.lighting, 'edgeWidth', 0.01, 0.1, 0.005).name('Edge line width (max)').onChange(relight);
@@ -351,7 +353,7 @@ export function buildGui(app) {
   fScene.add(s.scene, 'lockCamera').name('Lock camera (no drag)').onChange(rescene);
   const rescene2 = () => { rescene(); app.refreshGui(); };
   fScene.add({ go: () => app.webcamStudio() }, 'go').name('🎥 Webcam studio setup (one click)');
-  fScene.add(s.scene, 'world', { 'None': 'none', '🌿 Grass field': 'grass', '🏠 Dark oak house': 'house', '🧱 Minecraft room': 'room', '🟦 Dark blue studio': 'studio' }).name('Block scene').onChange(rescene2);
+  fScene.add(s.scene, 'world', { 'None': 'none', '🌿 Grass field': 'grass', '🏠 Dark oak house': 'house', '🧱 Minecraft room': 'room', '🟦 Dark blue studio': 'studio' }).name('Block scene').onChange((v) => { rescene2(); if (v === 'room') app.roomLook(); });
   fScene.add(s.scene, 'sky', { '☀ Day': 'day', '🌇 Sunset': 'sunset' }).name('Sky (solid-colour background)').onChange(rescene2);
   fScene.add(s.scene, 'dof', 0, 1, 0.05).name('Background blur (scenes)').onChange(rescene);
   fScene.add(s.scene, 'bloom', 0, 1, 0.05).name('Glow (scenes)').onChange(rescene);
@@ -426,6 +428,7 @@ export function buildSimpleBar(app) {
   sep();
   btn('🎥 Studio', 'One-click webcam studio: dark blue room, locked camera, voice bounce', () => { app.webcamStudio(); api.sync(); });
   const world = sel([['none', 'No scene'], ['grass', '🌿 Grass field'], ['house', '🏠 Dark oak house'], ['room', '🧱 Minecraft room'], ['studio', '🟦 Studio']], 'world', 'Block scene');
+  world.addEventListener('change', () => { if (world.value === 'room') app.roomLook(); });
   const sky = sel([['day', '☀ Day'], ['sunset', '🌇 Sunset']], 'sky', 'Sky');
   const clear = btn('◻ Transparent', 'Transparent background (sky hidden), for OBS', () => set('background', s().background === 'transparent' ? 'color' : 'transparent'));
   const green = btn('🟩 Green screen', 'Green screen, full body, no scene: key it out in OBS / your editor', () => {

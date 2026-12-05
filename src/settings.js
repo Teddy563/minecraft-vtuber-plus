@@ -199,6 +199,7 @@ export const DEFAULTS = () => ({
     shadows: true,
     showHelpers: false,
     lights: DEFAULT_LIGHTS(),
+    bounce: 1,                // block scenes: light bounced off walls / floor / sky onto the character (fake GI, 0 = off)
   },
   screenGlow: {               // light from a captured screen / window (start it with the 🖥 Glow button)
     intensity: 1.5,
