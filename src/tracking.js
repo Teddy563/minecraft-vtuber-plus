@@ -178,6 +178,9 @@ export class FaceTracker {
       gazeY: ((bs.eyeLookUpLeft ?? 0) + (bs.eyeLookUpRight ?? 0) - (bs.eyeLookDownLeft ?? 0) - (bs.eyeLookDownRight ?? 0)) / 2,
       browUp: Math.max(bs.browInnerUp ?? 0, ((bs.browOuterUpLeft ?? 0) + (bs.browOuterUpRight ?? 0)) / 2),
       browDown: ((bs.browDownLeft ?? 0) + (bs.browDownRight ?? 0)) / 2,
+      smile: ((bs.mouthSmileLeft ?? 0) + (bs.mouthSmileRight ?? 0)) / 2,
+      frown: ((bs.mouthFrownLeft ?? 0) + (bs.mouthFrownRight ?? 0)) / 2,
+      wide: ((bs.eyeWideLeft ?? 0) + (bs.eyeWideRight ?? 0)) / 2,
     };
     this.lastSeen = now;
     return true;
@@ -187,7 +190,7 @@ export class FaceTracker {
 /** Turns raw tracker output into a smoothed avatar pose. */
 export class PoseFilter {
   constructor() {
-    this.pose = { headYaw: 0, headPitch: 0, headRoll: 0, lean: 0, blinkL: false, blinkR: false, mouthLevel: 0, talk: 0, t: 0, lost: false, lookX: 0, lookY: 0, brow: 0, lidL: 0, lidR: 0 };
+    this.pose = { headYaw: 0, headPitch: 0, headRoll: 0, lean: 0, blinkL: false, blinkR: false, mouthLevel: 0, talk: 0, t: 0, lost: false, lookX: 0, lookY: 0, brow: 0, lidL: 0, lidR: 0, mood: '' };
     this.reset();
   }
 
@@ -195,7 +198,22 @@ export class PoseFilter {
   reset() {
     this.held = null;       // last good target pose, kept while the face is lost
     this.lostSince = 0;
+    this.moodCand = this.moodNow = ''; this.moodSince = 0;
     this.lastRaw = null; this.lastRawT = 0; this.suspect = 0; this.rejected = false; this.lastSeq = -1;
+  }
+
+  /** Mood from blendshapes: enter after 300 ms above the threshold, leave below 60% of it. */
+  detectMood(r, E, now) {
+    if (!E.moodFromFace) return (this.moodNow = '');
+    const met = {
+      surprised: Math.min(r.wide / E.wideTh, r.jaw / 0.3), angry: r.smile < 0.2 ? r.browDown / E.angryTh : 0,
+      happy: r.smile / E.smileTh, sad: r.frown / E.frownTh,
+    };
+    const cur = this.moodNow;
+    if (cur && met[cur] >= 0.6) return cur;
+    const cand = ['surprised', 'angry', 'happy', 'sad'].find((k) => met[k] >= 1) || '';
+    if (cand !== this.moodCand) { this.moodCand = cand; this.moodSince = now; }
+    return (this.moodNow = cand && now - this.moodSince >= 300 ? cand : '');
   }
 
   update(raw, settings, dt, now, seq = 0) {
@@ -252,11 +270,13 @@ export class PoseFilter {
         const t = fe.browThreshold;
         p.brow = ease(p.brow, clamp(up / t, 0, 1) - clamp(down / t, 0, 1));
       } else p.brow = 0;
+      p.mood = this.detectMood(good, settings.emotes, now);
     } else {
       // Face lost: stay where we were (optionally drift back to centre after a while).
       if (!this.lostSince) this.lostSince = now;
       p.lost = !!this.held;
       p.blinkL = p.blinkR = false;
+      p.mood = this.moodCand = this.moodNow = '';
       p.lidL = p.lidR = p.lookX = p.lookY = p.brow = 0;
       const ret = tr.returnAfter;
       if (this.held && (ret <= 0 || now - this.lostSince < ret * 1000)) target = this.held;

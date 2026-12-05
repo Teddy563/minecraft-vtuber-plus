@@ -46,21 +46,22 @@ export class EyeLayer {
 
   setMaterial(mat) { this.group.traverse((o) => { if (o.isMesh) o.material = mat; }); }
 
-  update(pose, settings, dt) {
+  update(pose, settings, dt, mood) {
     const step = settings.face.lookStep, q = (v) => (step ? Math.round(v / step) * step : v);
-    const lx = pose.lookX || 0, ly = pose.lookY || 0, b = pose.brow || 0;
+    const lx = pose.lookX || 0, ly = pose.lookY || 0, b = Math.max(-1, Math.min(1, (pose.brow || 0) + (mood?.brow || 0))), md = mood || {};
     for (const E of this.eyes) {
       const { e } = E;
       const dx = lx < 0 ? lx * (e.p.c0 - e.c0) : lx * (e.c1 - e.p.c1);
       E.pupil.position.x = E.pupilX + q(dx);
-      E.pupil.scale.y = 1 - 0.5 * Math.max(0, ly);
+      E.pupil.scale.y = (1 - 0.5 * Math.max(0, ly)) * (1 - (md.pupil || 0));
+      E.pupil.scale.x = 1 - (md.pupil || 0);
       const lid = Math.max(E.left ? pose.lidL || 0 : pose.lidR || 0, (E.left ? pose.blinkL : pose.blinkR) ? 1 : 0);
-      const target = Math.max(lid, (Math.max(0, -ly) * 0.5) / E.h);
+      const target = Math.max(lid, (Math.max(0, -ly) * 0.5) / E.h, md.lid || 0);
       E.close += (target - E.close) * Math.min(1, dt * 25);
       E.lid.visible = E.close > 0.01;
       E.lid.scale.y = Math.max(E.close, 0.0001);
       E.brow.position.y = E.browY + 0.75 * b;
-      E.brow.rotation.z = b < 0 ? E.innerDownSign * 0.35 * -b : 0;
+      E.brow.rotation.z = E.innerDownSign * (0.35 * Math.max(0, -b) - 0.3 * (md.tilt || 0));
       E.brow.visible = settings.face.showBrows || Math.abs(b) > 0.05;
     }
   }
