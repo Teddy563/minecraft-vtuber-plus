@@ -3,6 +3,9 @@
 // x = -4 + col (col 0 = character's right), y = 8 - row, front face at z = 4.
 import * as THREE from 'three';
 
+// Layer spacing in front of the face. Tiny, so the layers show no parallax slivers at an angle (still ~5x the depth precision at full-body distance).
+const DZ = 0.006;
+
 function quad(w, h, rgb, anchorTop = false) {
   const g = new THREE.PlaneGeometry(w, h);
   if (anchorTop) g.translate(0, -h / 2, 0);       // origin on the top edge, so scale.y shrinks upwards
@@ -36,14 +39,15 @@ export class EyeLayer {
       // Pupil rests exactly where the skin drew it (rest = skin pixels); look motion is clamped inside the white.
       const cy = top - h / 2, h2 = h * (settings.face.eyeHeight ?? 1), top2 = cy + h2 / 2, ps = settings.face.pupilSize ?? 1, qw = pw * ps, qh = ph * ps;
       const pcx = -4 + (e.p.c0 + e.p.c1 + 1) / 2, pcy = 8 - (e.p.r0 + e.p.r1 + 1) / 2;
-      const pupil = mk(quad(qw, qh, e.pupil), pcx, pcy, z + 0.05);
-      const lid = mk(quad(w, h2, e.lid || layout.lid, true), cx, top2, z + 0.075);
+      const pupil = mk(quad(qw, qh, e.pupil), pcx, pcy, z + 2 * DZ);
+      // The lid overhangs the white by a hair so the white's antialiased edges never peek out around a closed lid.
+      const lid = mk(quad(w + 0.04, h2 + 0.02, e.lid || layout.lid, true), cx, top2 + 0.02, z + 3 * DZ);
       lid.visible = false;
       return {
         e, w, h: h2, close: 0, cxe: cx, left: e.side === 'left', innerDownSign: e.side === 'right' ? -1 : 1,
-        white: mk(quad(w, h2, e.white), cx, cy, z + 0.025),
+        white: mk(quad(w, h2, e.white), cx, cy, z + DZ),
         pupil, cx: pcx, cy: pcy, x0: cx - w / 2 + qw / 2, x1: cx + w / 2 - qw / 2, y0: cy - h2 / 2 + qh / 2, y1: cy + h2 / 2 - qh / 2, lid,
-        brow: mk(quad(w, 1, layout.brow), cx, 7.5 - e.browRow, zb + 0.015), browY: 7.5 - e.browRow,
+        brow: mk(quad(w, 1, layout.brow), cx, 7.5 - e.browRow, zb + DZ), browY: 7.5 - e.browRow,
       };
     });
     this.count = this.eyes.length;
