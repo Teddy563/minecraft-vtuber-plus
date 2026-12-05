@@ -123,6 +123,7 @@ function broadcast(msg, except, role) {
 function overlayCount() { let n = 0; for (const c of wss.clients) if (c.role === 'overlay') n++; return n; }
 function announceOverlays() { broadcast({ type: 'overlays', count: overlayCount() }, null, 'control'); }
 
+let poseSrc = null;   // the control page whose poses go to the overlays
 wss.on('connection', (ws) => {
   ws.role = 'unknown';
   ws.on('message', (raw) => {
@@ -140,7 +141,16 @@ wss.on('connection', (ws) => {
         });
         broadcast(raw.toString(), ws, 'overlay');
         break;
-      case 'pose':            // live tracking, many times a second: just pass on
+      case 'pose': {          // live tracking, many times a second: pass on from ONE control page only
+        if (ws.role !== 'control') return;
+        // Two control windows (app + a browser tab) would alternate poses and make the overlay flicker.
+        // Stick to one source; a page with tracking running wins over an idle one, a silent source expires after 1 s.
+        const now = Date.now(), cur = poseSrc && poseSrc.readyState === 1 && now - poseSrc.lastPose < 1000 ? poseSrc : null;
+        if (cur && cur !== ws && !(msg.live && !cur.live)) return;
+        poseSrc = ws; ws.lastPose = now; ws.live = !!msg.live;
+        broadcast(raw.toString(), ws, 'overlay');
+        break;
+      }
       case 'camera':
         if (ws.role === 'control') broadcast(raw.toString(), ws, 'overlay');
         break;

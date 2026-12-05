@@ -206,7 +206,7 @@ class App {
     if (forced) pose = { ...pose, blinkR: forced.eyeR, blinkL: forced.eyeL, mouthLevel: forced.mouth, forceMouth: true, noEyeLayer: true, talk: 0, lookX: 0, lookY: 0, brow: 0 };
     if (this.settings.perf.interpolate) pose = this.smoother.apply(pose, dt);
     // Stream the pose to OBS overlays (at most ~60 times a second).
-    if (this.overlays && now - this.lastPoseSent > 15) { this.lastPoseSent = now; this.link.send(packPose(pose)); }
+    if (this.overlays && now - this.lastPoseSent > 15) { this.lastPoseSent = now; this.link.send({ ...packPose(pose), live: !!this.tracker.running }); }
     if (hidden && !this.recording) return;   // nobody can see this window: skip drawing, keep tracking (but a recording needs frames)
     this.avatar.update(pose, this.settings);
     this.stage.render();
@@ -227,6 +227,7 @@ class App {
 
   /** OBS overlay: animate the model from the latest pose the control page sent. */
   overlayFrame(now) {
+    const _q = (this._tmpQ ||= new THREE.Quaternion());
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
     const r = this.remotePose;
@@ -237,14 +238,17 @@ class App {
     });
     p.t += dt;
     if (r) {
-      for (const k of ['headYaw', 'headPitch', 'headRoll', 'lean', 'blinkL', 'blinkR', 'mouthLevel', 'talk', 'lookX', 'lookY', 'brow', 'lidL', 'lidR', 'squint', 'emoteT']) p[k] = r[k] ?? 0;
+      // Packets arrive at the control page's rate (30-60/s), not OBS's frame rate: ease toward them so motion stays smooth.
+      const a = Math.min(1, dt * 25);
+      for (const k of ['headYaw', 'headPitch', 'headRoll', 'lean', 'mouthLevel', 'talk', 'lookX', 'lookY', 'brow', 'lidL', 'lidR', 'squint']) p[k] += ((r[k] ?? 0) - p[k]) * a;
+      for (const k of ['blinkL', 'blinkR', 'emoteT']) p[k] = r[k] ?? 0;
       p.walk = r.walk || { x: 0, z: 0, run: false }; p.mood = r.mood || ''; p.emote = r.emote || '';
       const rb = r.body, pb = p.body;
-      for (const k in pb) pb[k] = rb?.[k] ?? 0;
+      for (const k in pb) pb[k] += ((rb?.[k] ?? 0) - pb[k]) * a;
       for (const side of ['left', 'right']) {
         const src = r.arms?.[side], dst = p.arms[side];
         if (!src) { dst.w = 0; continue; }
-        dst.q.fromArray(src.q); dst.qe.fromArray(src.qe); dst.w = src.w; dst.seen = src.seen;
+        dst.q.slerp(_q.fromArray(src.q), a); dst.qe.slerp(_q.fromArray(src.qe), a); dst.w += (src.w - dst.w) * a; dst.seen = src.seen;
       }
     }
     this.avatar.update(p, this.settings);
