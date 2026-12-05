@@ -510,15 +510,17 @@ export class Avatar {
     const sway = a.idleSway, m = settings.model, rad = THREE.MathUtils.degToRad;
     // Idle arms: hanging, or "at the desk" (forearms forward, hands on keyboard / mouse with tiny typing motion).
     this.desk += ((a.idleArms === 'desk' ? 1 : 0) - this.desk) * Math.min(1, dt * 3);
-    const dk = this.desk, ty = Math.sin(t * 17) * Math.sin(t * 2.3 + 1) ** 2, mo = Math.sin(t * 0.6);   // typing flutter in bursts, slow mouse drift
+    const dm = a.deskMotion ?? 1, dk = this.desk, ty = Math.sin(t * 17) * Math.sin(t * 2.3 + 1) ** 2 * dm, mo = Math.sin(t * 0.6) * dm;   // typing flutter in bursts, slow mouse drift
     g.rightArm.rotation.set(Math.sin(t * 0.9) * 0.05 * sway, 0, -0.06 - (Math.sin(t * 1.3) * 0.03 + breath * 0.1) * sway);
     g.leftArm.rotation.set(-Math.sin(t * 0.9) * 0.05 * sway, 0, 0.06 + (Math.sin(t * 1.3 + 1) * 0.03 + breath * 0.1) * sway);
     if (dk > 0.001) {
-      const e = this.elbows?.right ? 0 : 0.45;   // rigid arms can't bend: reach further forward instead
-      g.rightArm.rotation.x += dk * (-0.45 - e + mo * 0.03 * sway);
-      g.leftArm.rotation.x += dk * (-0.45 - e + ty * 0.012 * sway);
-      g.rightArm.rotation.z += dk * (-0.08 + mo * 0.02 * sway);
-      g.leftArm.rotation.z += dk * 0.05;
+      // Sliders: reach = upper arms forward, spread = hands apart (+) / together (-).
+      const reach = rad(a.deskReach ?? 26), spread = rad(a.deskSpread ?? 0);
+      const e = this.elbows?.right ? 0 : reach;   // rigid arms can't bend: reach further forward instead
+      g.rightArm.rotation.x += dk * (-reach - e + mo * 0.03 * sway);
+      g.leftArm.rotation.x += dk * (-reach - e + ty * 0.012 * sway);
+      g.rightArm.rotation.z += dk * (-0.08 - spread + mo * 0.02 * sway);
+      g.leftArm.rotation.z += dk * (0.05 + spread);
     }
     g.rightLeg.rotation.set(0, 0, 0);
     g.leftLeg.rotation.set(0, 0, 0);
@@ -579,7 +581,7 @@ export class Avatar {
       const bone = this.elbows?.[side];
       if (!bone) continue;
       const idle = THREE.MathUtils.degToRad(a.elbowBend) + Math.sin(t * 1.1 + (side === 'left' ? 1 : 0)) * 0.04 * sway + rad(15) * s
-        + dk * (rad(50) + (side === 'left' ? ty * 0.05 : mo * 0.03) * sway);
+        + dk * (rad(a.deskBend ?? 50) + (side === 'left' ? ty * 0.05 : mo * 0.03) * sway);
       _elbowIdle.setFromAxisAngle(X_AXIS, -idle);
       const arm = pose.arms?.[side];
       bone.quaternion.copy(_elbowIdle);

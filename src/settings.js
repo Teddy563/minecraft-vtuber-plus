@@ -150,6 +150,10 @@ export const DEFAULTS = () => ({
     bodySteps: 1,            // feet step when your real body shifts sideways or turns (0 = off)
     elbowBend: 10,           // degrees of elbow bend when the arms aren't tracked
     idleArms: 'desk',        // untracked arms: 'desk' (forearms forward, typing / mouse) | 'down' (hanging)
+    deskReach: 26,           // desk pose: upper arms forward (°)
+    deskBend: 50,            // desk pose: extra elbow bend (°): more = hands higher
+    deskSpread: 0,           // desk pose: hands apart (+) / together (-) (°)
+    deskMotion: 1,           // desk pose: typing / mouse motion (0 = still)
   },
   lighting: {                // defaults = Mine-imator style render look
     exposure: 1.1,

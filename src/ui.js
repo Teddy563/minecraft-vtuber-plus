@@ -137,6 +137,10 @@ export function buildGui(app) {
   fAnim.add(s.animation, 'bodySway', 0, 3, 0.05).name('Body tilt & sway').onChange(save);
   fAnim.add(s.animation, 'bodySteps', 0, 2, 0.05).name('Steps when your body moves').onChange(save);
   fAnim.add(s.animation, 'idleArms', { 'At the desk': 'desk', Hanging: 'down' }).name('Idle arms').onChange(save);
+  fAnim.add(s.animation, 'deskReach', 0, 80, 1).name('Desk: arms forward (°)').onChange(save);
+  fAnim.add(s.animation, 'deskBend', 0, 110, 1).name('Desk: hand height (elbow bend °)').onChange(save);
+  fAnim.add(s.animation, 'deskSpread', -20, 30, 1).name('Desk: hands apart (+) / together (−)').onChange(save);
+  fAnim.add(s.animation, 'deskMotion', 0, 2, 0.05).name('Desk: typing / mouse motion').onChange(save);
   fAnim.add(s.animation, 'idleSway', 0, 3, 0.05).name('Arm sway').onChange(save);
   fAnim.add(s.animation, 'talkBob', 0, 3, 0.05).name('Talking head bob').onChange(save);
   fAnim.add(s.animation, 'talkScale', 0, 0.05, 0.001).name('Talking head swell').onChange(save);
