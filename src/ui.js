@@ -155,6 +155,9 @@ export function buildGui(app) {
   fAnim.add(s.animation, 'bodySteps', 0, 2, 0.05).name('Steps when your body moves').onChange(save);
   fAnim.add(s.animation, 'idleArms', { 'Hanging (hands down)': 'down', 'At the desk': 'desk' }).name('Idle arms').onChange(save);
   fAnim.add(s.animation, 'armLife', 0, 2, 0.05).name('Idle hand movements').onChange(save);
+  fAnim.add(s.animation, 'audioBounce', 0, 2, 0.05).name('Voice bounce (whole body)').onChange(save);
+  fAnim.add(s.animation, 'idleActions').name('Idle actions (scratch, stretch, watch)').onChange(save);
+  fAnim.add(s.animation, 'idleActDelay', 3, 60, 1).name('Idle actions after (s without arms)').onChange(save);
   fAnim.add(s.animation, 'stepping', { 'Smooth': 'smooth', 'On twos (hand-animated look)': 'twos', 'Auto (twos, ones for fast moves)': 'auto' }).name('Animation style').onChange(save);
   fAnim.add(s.animation, 'stepFast', 0.5, 8, 0.1).name('Auto: switch to ones above speed').onChange(save);
   fAnim.add(s.animation, 'deskReach', 0, 80, 1).name('Desk: arms forward (°)').onChange(save);
@@ -179,8 +182,14 @@ export function buildGui(app) {
   fEmo.add(s.emotes, 'frownTh', 0.1, 0.9, 0.01).name('Sad: frown needed').onChange(save);
   fEmo.add(s.emotes, 'angryTh', 0.1, 0.9, 0.01).name('Angry: brows down').onChange(save);
   fEmo.add(s.emotes, 'wideTh', 0.1, 0.9, 0.01).name('Surprised: eyes wide').onChange(save);
-  fEmo.add(s.emotes, 'confusedTh', 0.1, 0.9, 0.01).name('Confused: one brow up, one down').onChange(save);
+  fEmo.add(s.emotes, 'browUpTh', 0.05, 0.9, 0.01).name('Surprised: brows up').onChange(save);
+  fEmo.add(s.emotes, 'confusedTh', 0.05, 0.9, 0.01).name('Confused: one brow up, one down').onChange(save);
+  fEmo.add(s.emotes, 'moodHold', 100, 1500, 50).name('Hold face this long (ms)').onChange(save);
   fEmo.add(s.emotes, 'suspiciousTh', 0.1, 0.9, 0.01).name('Suspicious: eyes narrowed').onChange(save);
+  // Live meters (from your resting face, while the webcam runs): make a face and set the matching slider a bit below its value.
+  const meters = { browUp: 0, browDown: 0, oneBrowUp: 0, squint: 0, smile: 0 }, mF = fEmo.addFolder('📈 Live face meters');
+  for (const k of Object.keys(meters)) mF.add(meters, k).name({ browUp: 'Brows up', browDown: 'Brows down (angry)', oneBrowUp: 'One brow up (confused)', squint: 'Eyes narrowed', smile: 'Smile' }[k]).listen().disable();
+  setInterval(() => { const mm = app.filter?.moodMeters || app.tracker?.moodMeters; if (mm) for (const k in meters) meters[k] = +(mm[k] || 0).toFixed(2); }, 200);
   const moodPick = { mood: '' };
   fEmo.add(moodPick, 'mood', { 'Auto / none': '', '😊 Happy (1)': 'happy', '😢 Sad (2)': 'sad', '😠 Angry (3)': 'angry', '😮 Surprised (4)': 'surprised', '🤨 Confused (9)': 'confused', '🧐 Suspicious (-)': 'suspicious', '😪 Sleepy': 'sleepy', '😏 Smug': 'smug' })
     .name('Hold a mood').onChange((v) => { app.forcedMood = v; });
@@ -283,7 +292,8 @@ export function buildGui(app) {
   fScene.add({ v: () => app.setView('pfp') }, 'v').name('📷 Profile picture (low angle)');
   fScene.add(s.scene, 'lockCamera').name('Lock camera (no drag)').onChange(rescene);
   const rescene2 = () => { rescene(); app.refreshGui(); };
-  fScene.add(s.scene, 'world', { 'None': 'none', '🌿 Grass field': 'grass', '🏠 Dark oak house': 'house' }).name('Block scene').onChange(rescene2);
+  fScene.add({ go: () => app.webcamStudio() }, 'go').name('🎥 Webcam studio setup (one click)');
+  fScene.add(s.scene, 'world', { 'None': 'none', '🌿 Grass field': 'grass', '🏠 Dark oak house': 'house', '🟦 Dark blue studio': 'studio' }).name('Block scene').onChange(rescene2);
   fScene.add(s.scene, 'sky', { '☀ Day': 'day', '🌇 Sunset': 'sunset' }).name('Sky (solid-colour background)').onChange(rescene2);
   fScene.add(s.scene, 'dof', 0, 1, 0.05).name('Background blur (scenes)').onChange(rescene);
   fScene.add(s.scene, 'bloom', 0, 1, 0.05).name('Glow (scenes)').onChange(rescene);
@@ -356,7 +366,8 @@ export function buildSimpleBar(app) {
   sep();
   const frames = [['window', 'Full'], ['16:9', '16:9'], ['9:16', '9:16']].map(([v, l]) => btn(l, `Output frame ${l}`, () => set('frame', v)));
   sep();
-  const world = sel([['none', 'No scene'], ['grass', '🌿 Grass field'], ['house', '🏠 Dark oak house']], 'world', 'Block scene');
+  btn('🎥 Studio', 'One-click webcam studio: dark blue room, locked camera, voice bounce', () => { app.webcamStudio(); api.sync(); });
+  const world = sel([['none', 'No scene'], ['grass', '🌿 Grass field'], ['house', '🏠 Dark oak house'], ['studio', '🟦 Studio']], 'world', 'Block scene');
   const sky = sel([['day', '☀ Day'], ['sunset', '🌇 Sunset']], 'sky', 'Sky');
   const clear = btn('◻ Transparent', 'Transparent background (sky hidden), for OBS', () => set('background', s().background === 'transparent' ? 'color' : 'transparent'));
   const green = btn('🟩 Green screen', 'Green screen, full body, no scene: key it out in OBS / your editor', () => {
@@ -375,7 +386,7 @@ export function buildSimpleBar(app) {
       const sc = s();
       cam.textContent = app.tracker?.running ? '■ Stop webcam' : '📷 Start webcam';
       frames.forEach((b, i) => b.classList.toggle('on', ['window', '16:9', '9:16'][i] === sc.frame));
-      world.value = sc.world; sky.value = sc.sky; sky.disabled = sc.world === 'none';
+      world.value = sc.world; sky.value = sc.sky; sky.disabled = sc.world === 'none' || sc.world === 'studio';
       clear.classList.toggle('on', sc.background === 'transparent'); green.classList.toggle('on', sc.background === 'green');
     },
   };

@@ -674,6 +674,38 @@ export class Avatar {
       }
     }
 
+    // ---- Audio bounce (PNGtuber style): the whole character hops lightly and swells with your voice.
+    const ab = a.audioBounce ?? 0, tb = (this.talkS || 0) * ab;
+    this.root.position.y += Math.abs(Math.sin(t * 9)) * 0.7 * tb * m.scale;
+    this.root.scale.setScalar(m.scale * (1 + 0.03 * tb));
+
+    // ---- Idle actions: arms untracked for a while -> scratch head / stretch / check watch now and then.
+    const armSeen = Math.max(pose.arms?.left?.w || 0, pose.arms?.right?.w || 0) > 0.05;
+    const IA = (this.act ||= { id: '', t0: 0, dur: 0, next: t + 12, quiet: t });
+    if (armSeen || pose.emote || !a.idleActions) { IA.quiet = t; if (IA.id && t - IA.t0 < IA.dur - 0.6) IA.t0 = t - IA.dur + 0.6; }
+    if (!IA.id && t > IA.next && t - IA.quiet > (a.idleActDelay ?? 8)) {
+      IA.id = ['scratch', 'stretch', 'watch'][Math.floor(Math.random() * 3)]; IA.t0 = t; IA.dur = IA.id === 'stretch' ? 3.2 : 2.8;
+    }
+    if (IA.id) {
+      const u = (t - IA.t0) / IA.dur;
+      if (u >= 1) { IA.id = ''; IA.next = t + 10 + Math.random() * 14; }
+      else {
+        const w = Math.min(1, u / 0.18, (1 - u) / 0.2), ww = w * w * (3 - 2 * w);
+        const arm = (group, x, y, zr) => { _emoQ.setFromEuler(_emoE.set(x, y, zr)); group.quaternion.slerp(_emoQ, ww); };
+        const bend = (side, deg) => this.elbows?.[side]?.quaternion.slerp(_elbowIdle.setFromAxisAngle(X_AXIS, -rad(deg)), ww);
+        if (IA.id === 'scratch') {        // right hand up to the side of the head, scratching
+          arm(g.rightArm, -0.95, 0, -1.95); bend('right', 135 + 12 * Math.sin(t * 16));
+          g.head.rotation.z += 0.12 * ww; g.head.rotation.x += 0.06 * ww;
+        } else if (IA.id === 'stretch') { // both arms straight up, lean back
+          arm(g.rightArm, 0, 0, -2.95); arm(g.leftArm, 0, 0, 2.95); bend('right', 12); bend('left', 12);
+          g.torso.rotation.x -= 0.09 * ww; g.head.rotation.x -= 0.25 * ww;
+        } else {                          // left forearm up in front, glance down at the "watch"
+          arm(g.leftArm, -1.2, 0, 0.3); bend('left', 100);
+          g.head.rotation.x += 0.35 * ww; g.head.rotation.y += 0.2 * ww;
+        }
+      }
+    }
+
     // Eyes handled by the 3D eye layer don't need texture patches; the rest fall back to the texture.
     const E = pose.noEyeLayer ? null : this.eyes;
     if (this.eyes) this.eyes.group.visible = !!E;

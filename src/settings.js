@@ -7,7 +7,7 @@ export const DEFAULT_LIGHTS = () => [   // Mine-imator style render look
   { name: 'Back light', type: 'directional', color: '#ffe8cc', intensity: 0.9, x: -30, y: 30, z: -35, castShadow: false, range: 0, enabled: true },
 ];
 
-export const SETTINGS_VERSION = 11;
+export const SETTINGS_VERSION = 12;
 
 export const DEFAULTS = () => ({
   version: SETTINGS_VERSION,
@@ -130,7 +130,7 @@ export const DEFAULTS = () => ({
     moodFromFace: true,      // detect happy / sad / angry / surprised from the webcam
     surpriseJaw: 0.45,       // open-mouth surprise: jawOpen held >= 250 ms (or a fast wide open while the mic is quiet)
     surpriseJawTalk: 0.7,    // same, but while the mic hears speech
-    smileTh: 0.55, frownTh: 0.4, wideTh: 0.5, angryTh: 0.7, confusedTh: 0.35, suspiciousTh: 0.5,
+    smileTh: 0.55, frownTh: 0.4, wideTh: 0.5, angryTh: 0.3, confusedTh: 0.25, suspiciousTh: 0.35, browUpTh: 0.3, moodHold: 450,   // brow values are measured from your resting face
     hotkeys: true,           // 1-4 moods, 5-8 body emotes
   },
   obs: {
@@ -167,6 +167,9 @@ export const DEFAULTS = () => ({
     elbowBend: 10,           // degrees of elbow bend when the arms aren't tracked
     idleArms: 'down',        // untracked arms: 'down' (hanging, with small idle moves) | 'desk' (forearms forward, typing / mouse)
     armLife: 1,              // idle hand movements: occasional small moves when hanging + faint sway on tracked arms (0 = off)
+    audioBounce: 0,          // whole character bobs and grows slightly with your voice (PNGtuber style)
+    idleActions: true,       // arms not tracked for a while: scratch head, stretch, check watch
+    idleActDelay: 8,         // seconds without arm tracking before idle actions start
     stepping: 'smooth',      // smooth | twos (12 poses/s, hand-animated look) | auto (twos, ones for fast moves)
     stepFast: 2.5,           // auto: motion speed (rad/s) above which it switches to ones
     deskReach: 26,           // desk pose: upper arms forward (°)
@@ -232,6 +235,7 @@ const STEPS = {
   9: (o) => { drop(o.body, 'yaw'); drop(o.face, 'lookDeadzone'); },   // body turn follows the shoulders 1:1, wider "looking at camera" gaze zone
   10: (o) => drop(o.animation, 'idleArms'),   // hands down by default again (desk pose stays an option)
   11: (o) => drop(o.face, 'blinkSource', 'trackOpenness'),   // eyes always open, program blinks: the webcam angle never half-closes them
+  12: (o) => drop(o.emotes, 'angryTh', 'confusedTh', 'suspiciousTh'),   // brow moods measured from the resting face: lower thresholds
 };
 function migrate(saved) {
   if (!saved || typeof saved !== 'object' || (saved.version || 0) >= SETTINGS_VERSION) return saved;

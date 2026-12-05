@@ -298,6 +298,31 @@ function darkOakRoom(mats) {
   return g;
 }
 
+/** Webcam studio: a dark blue curved backdrop (floor sweeping up into the wall) with a soft pool of light
+ *  behind the character, Mine-imator render style. */
+function studioRoom() {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const ctx = c.getContext('2d'), gr = ctx.createRadialGradient(128, 110, 10, 128, 128, 190);
+  gr.addColorStop(0, '#26386a'); gr.addColorStop(0.45, '#121b3a'); gr.addColorStop(1, '#05070f');
+  ctx.fillStyle = gr; ctx.fillRect(0, 0, 256, 256);
+  const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace;
+  // Cyclorama: floor (z from +160 to -60), quarter-circle bend (radius 40), wall up to y = 260.
+  const R = 40, pts = [];
+  for (let i = 0; i <= 16; i++) { const a = (i / 16) * Math.PI / 2; pts.push([-60 + R - Math.sin(a) * R, R - Math.cos(a) * R]); }
+  const path = [[160, 0], ...pts, [-60, 260]];   // [z, y]
+  const W = 600, pos = [], uv = [], idx = [];
+  let len = 0; const L = [0];
+  for (let i = 1; i < path.length; i++) L.push((len += Math.hypot(path[i][0] - path[i - 1][0], path[i][1] - path[i - 1][1])));
+  path.forEach(([z, y], i) => { for (const sx of [-1, 1]) { pos.push(sx * W / 2, y, z); uv.push(sx > 0 ? 1 : 0, 1 - L[i] / len); } });
+  for (let i = 0; i < path.length - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx); g.computeVertexNormals();
+  const mesh = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map, roughness: 0.95, side: THREE.DoubleSide }));
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
 export class World {
   constructor(stage) {
     this.stage = stage;
@@ -337,6 +362,7 @@ export class World {
       glass, bookshelf: six(T.bookshelf, T.planks), oakLog: six(T.oakLog, T.oakLogTop || T.logTop), leaves: cut(T.leaves),
       poppy: cut(T.poppy), dandelion: cut(T.dandelion), tallGrass: cut(T.tallGrass),
     };
+    if (world === 'studio') { this.group.add(studioRoom()); return; }   // no sky / clouds: a closed backdrop
     this.group.add(grassField(mats, world === 'house'));
     if (world === 'house') this.group.add(darkOakRoom(mats));
     const S = SKIES[scene.sky] || SKIES.day, u = (this.sky = makeSky()).material.uniforms;

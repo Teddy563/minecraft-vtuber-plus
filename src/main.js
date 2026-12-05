@@ -350,6 +350,22 @@ class App {
   }
   applyLighting() { this.stage.applyLighting(this.settings); this.avatar.applyLook(this.settings); }
   /** One click: Mine-imator style render look (warm key + soft self-shadows, sky fill, AO, edge glimmer). kind 'sunset' = backlit. */
+  /** One click: dark blue studio, locked upper-body camera, body fixed (head + arms tracked), voice bounce, studio lights. */
+  webcamStudio() {
+    const s = this.settings, L = s.lighting;
+    Object.assign(s.scene, { world: 'studio', background: 'color', lockCamera: true });
+    Object.assign(s.animation, { audioBounce: 1, idleActions: true });
+    if (s.body) s.body.trackShoulders = false;
+    if (s.space) s.space.enabled = false;
+    const light = (name, color, intensity, x, y, z, castShadow = false) => ({ name, type: 'directional', color, intensity, x, y, z, castShadow, range: 0, enabled: true });
+    Object.assign(L, { toneMapping: 'agx', exposure: 1.15, ambientColor: '#9fb4ff', ambientIntensity: 0.25, skyColor: '#6f8fe0', groundColor: '#1a2240', hemiIntensity: 0.6,
+      shadows: true, shadowRadius: 4, shadowIntensity: 0.7, fitShadow: true, contrast: 1.12, saturation: 1.2, edgeGlimmer: 0.6 });
+    L.lights = [light('Key light (warm)', '#ffd9b0', 2.8, 35, 40, 40, true), light('Rim left (blue)', '#6f9bff', 2.2, -45, 30, -35),
+      light('Rim right (cyan)', '#7fe0ff', 1.6, 45, 25, -35), light('Fill (soft blue)', '#8fa8ff', 0.35, -30, 10, 35)];
+    this.setView('upper');
+    this.applyLighting(); this.applyScene(); this.renderLights?.(); this.refreshGui(); this.save();
+    this.toast('Webcam studio ready: camera locked (unlock in Scene & camera)');
+  }
   renderLookPreset(kind) {
     const s = this.settings, L = s.lighting;
     const light = (name, color, intensity, x, y, z, castShadow = false) => ({ name, type: 'directional', color, intensity, x, y, z, castShadow, range: 0, enabled: true });

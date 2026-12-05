@@ -274,15 +274,17 @@ export class PoseFilter {
     const jawHit = fast || (this.jawSince && now - this.jawSince >= 250);
     // Resting-face baseline: what the webcam angle / your face shows by default (narrow-looking eyes, uneven brows)
     // drifts in over ~15 s and counts as neutral, so only real changes trigger moods.
-    const B = (this.base ||= { sq: r.squint, bd: r.browDown, ba: r.browAsym || 0, t: now });
+    const B = (this.base ||= { sq: r.squint, bd: r.browDown, ba: r.browAsym || 0, bu: r.browUp || 0, t: now });
     const k = Math.min(1, (now - B.t) / 15000); B.t = now;
-    if (!this.moodNow) { B.sq += (r.squint - B.sq) * k; B.bd += (r.browDown - B.bd) * k; B.ba += ((r.browAsym || 0) - B.ba) * k; }
-    r = { ...r, squint: Math.max(0, r.squint - B.sq), browDown: Math.max(0, r.browDown - B.bd), browAsym: Math.max(0, (r.browAsym || 0) - B.ba) };
+    if (!this.moodNow) { B.sq += (r.squint - B.sq) * k; B.bd += (r.browDown - B.bd) * k; B.ba += ((r.browAsym || 0) - B.ba) * k; B.bu += ((r.browUp || 0) - B.bu) * k; }
+    r = { ...r, squint: Math.max(0, r.squint - B.sq), browDown: Math.max(0, r.browDown - B.bd), browAsym: Math.max(0, (r.browAsym || 0) - B.ba), browUp: Math.max(0, (r.browUp || 0) - B.bu) };
+    this.moodMeters = { browUp: r.browUp, browDown: r.browDown, oneBrowUp: r.browAsym, squint: r.squint, smile: r.smile };   // live values for the settings panel
     const cur = this.moodNow;
     if (cur && now - this.moodEnter < 400) return cur;
     if (jawHit && cur !== 'surprised') { this.moodEnter = now; this.viaJaw = true; return (this.moodNow = this.moodCand = 'surprised'); }
     const met = {
-      surprised: Math.max(Math.min(r.wide / E.wideTh, r.jaw / 0.3), this.viaJaw ? r.jaw / th : 0), angry: r.smile < 0.2 ? r.browDown / E.angryTh : 0,
+      surprised: Math.max(Math.min(r.wide / E.wideTh, r.jaw / 0.3), this.viaJaw ? r.jaw / th : 0, r.smile < 0.4 && r.browAsym < 0.6 * r.browUp ? r.browUp / (E.browUpTh ?? 0.3) : 0),
+      angry: r.smile < 0.2 ? r.browDown / E.angryTh : 0,
       happy: r.smile / E.smileTh, sad: r.frown / E.frownTh,
       confused: r.smile < 0.3 ? (r.browAsym || 0) / (E.confusedTh ?? 0.35) : 0,                       // one brow up, the other down
       suspicious: r.smile < 0.2 && r.browDown < (E.angryTh ?? 0.7) ? r.squint / (E.suspiciousTh ?? 0.5) : 0,   // narrowed eyes, not smiling
@@ -290,7 +292,7 @@ export class PoseFilter {
     if (cur && met[cur] >= 0.6) return cur;
     const cand = ['surprised', 'angry', 'confused', 'suspicious', 'happy', 'sad'].find((k) => met[k] >= 1) || '';
     if (cand !== this.moodCand) { this.moodCand = cand; this.moodSince = now; }
-    const next = cand && now - this.moodSince >= 300 ? cand : '';
+    const next = cand && now - this.moodSince >= (E.moodHold ?? 450) ? cand : '';   // must be held: a passing twitch stays neutral
     if (next !== cur) { this.moodEnter = now; this.viaJaw = false; }
     return (this.moodNow = next);
   }

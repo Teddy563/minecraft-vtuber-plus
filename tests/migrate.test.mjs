@@ -30,4 +30,5 @@ assert(v10.version === DEFAULTS().version && DEFAULTS().version >= 10, 'full-bod
 assert(v10.legs.track === true && v10.legs.minVisibility === 0.6 && v10.space.enabled === false && v10.space.maxDistance === 3 && v10.video.mirror === false, 'v10 save gains leg / space / video defaults');
 assert(v10.animation.stride === 2 && v10.tracking.mirror === false && v10.tracking.neutral.yaw === 0.2 && v10.tracking.neutral.hipW === 0, 'v10 save keeps its own values, neutral gains hip origin');
 { const v = mergeImported({ version: 10, face: { blinkSource: 'tracked', trackOpenness: true, pupilSize: 0.7 } }); assert(v.face.blinkSource === 'random' && v.face.trackOpenness === false && v.face.pupilSize === 0.7, 'v11 resets blinks/openness only'); }
+{ const v = mergeImported({ version: 11, emotes: { angryTh: 0.7, smileTh: 0.5 } }); assert(v.emotes.angryTh === 0.3 && v.emotes.smileTh === 0.5, 'v12 lowers brow thresholds only'); }
 console.log('migrations ok');
