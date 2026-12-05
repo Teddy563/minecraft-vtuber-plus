@@ -227,6 +227,12 @@ function buildPart(def, skin, opts) {
   const nv = buf.pos.length / 3;
   geo.setAttribute('bcen', new THREE.Float32BufferAttribute(Array.from({ length: nv * 3 }, (_, i) => P0[i % 3] + dims[i % 3] / 2), 3));
   const bcov = new Float32Array(nv); for (const v of covered) bcov.fill(1, v, v + 4);
+  for (let i = 0; i < nv; i++) {   // concave creases (next to another part): no glint
+    const q = [0, 1, 2].map((a) => buf.pos[i * 3 + a] + buf.nor[i * 3 + a] * 0.5);
+    let o = 0;
+    for (const b of aoBoxes) o += Math.max(0, 1 - distToBox(q, b) / 2.5);
+    bcov[i] = Math.max(bcov[i], Math.min(1, o * 1.5));
+  }
   geo.setAttribute('bcov', new THREE.BufferAttribute(bcov, 1));
   geo.setAttribute('bhalf', new THREE.Float32BufferAttribute(Array.from({ length: nv * 3 }, (_, i) => dims[i % 3] / 2), 3));
   geo.userData.outerCover = outerCover;
@@ -262,7 +268,7 @@ export class Avatar {
     this.look = {
       uSat: { value: 1 }, uContrast: { value: 1 }, uRimStrength: { value: 0 }, uRimPower: { value: 3 },
       uRimDir: { value: new THREE.Vector3(0, 0, -1) }, uRimColor: { value: new THREE.Color() },
-      uGlim: { value: 0 }, uGlimW: { value: 0.4 },
+      uGlim: { value: 0 }, uGlimAmb: { value: new THREE.Color() }, uGlimW: { value: 0.4 },
     };
     const hook = (mat, key, rim) => {
       mat.customProgramCacheKey = () => key;
@@ -270,9 +276,9 @@ export class Avatar {
         Object.assign(sh.uniforms, this.look);
         if (rim) sh.vertexShader = 'attribute vec3 bcen; attribute vec3 bhalf; attribute float bcov; varying float vCov; varying vec3 vLoc; varying vec3 vBC; varying vec3 vBH; varying vec3 vNl;\n' + sh.vertexShader
           .replace('#include <begin_vertex>', '#include <begin_vertex>\n vLoc = position; vBC = bcen; vBH = bhalf; vNl = normal; vCov = bcov;');
-        sh.fragmentShader = 'uniform float uSat; uniform float uContrast; uniform float uRimStrength; uniform float uRimPower; uniform vec3 uRimDir; uniform vec3 uRimColor; uniform float uGlim; uniform float uGlimW;\n' + (rim ? 'varying float vCov; varying vec3 vLoc; varying vec3 vBC; varying vec3 vBH; varying vec3 vNl;\n' : '') + sh.fragmentShader
+        sh.fragmentShader = 'uniform float uSat; uniform float uContrast; uniform float uRimStrength; uniform float uRimPower; uniform vec3 uRimDir; uniform vec3 uRimColor; uniform float uGlim; uniform vec3 uGlimAmb; uniform float uGlimW;\n' + (rim ? 'varying float vCov; varying vec3 vLoc; varying vec3 vBC; varying vec3 vBH; varying vec3 vNl;\n' : '') + sh.fragmentShader
           .replace('#include <opaque_fragment>', (rim ? `
-            if (uGlim > 0.0 && vBH.x > 0.0 && vCov < 0.5) {
+            if (uGlim > 0.0 && vBH.x > 0.0 && vCov < 0.95) {
               vec3 an = abs(vNl);
               vec3 ed = vBH - abs(vLoc - vBC);
               float outer = 1.0 - step(-0.015, dot(ed, an));            // outer layer sits outside the box
@@ -283,9 +289,10 @@ export class Avatar {
               float corner = 1.0 - smoothstep(0.0, 2.5, far);           // 1 at corners, 0 along mid-edges
               float aa = fwidth(edgeD);                                 // screen-space AA: crisp hairline at any zoom
               float w = max(uGlimW * (1.0 + 1.0 * corner) * mix(1.0, 0.6, outer), aa * 0.75);
-              float em = (1.0 - smoothstep(max(w - aa, 0.0), w + aa, edgeD)) * (1.0 + 0.6 * corner) * mix(1.0, 0.8, outer);
+              float t = 1.0 - clamp(edgeD / (w + aa), 0.0, 1.0);          // rounded-bevel gradient: brightest at the very edge
+              float em = t * t * (1.0 + 0.6 * corner) * mix(1.0, 0.8, outer) * (1.0 - smoothstep(0.3, 0.9, vCov));
               float dl = dot(reflectedLight.directDiffuse, vec3(0.3333));
-              outgoingLight += (reflectedLight.directDiffuse * 2.0 + vec3(dl * 0.6)) * em * uGlim;
+              outgoingLight += (reflectedLight.directDiffuse * 2.0 + vec3(dl * 0.6) + uGlimAmb * (0.5 + 0.5 * dot(vColor.rgb, vec3(0.3333)))) * em * uGlim;
             }
             float fr = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), uRimPower);
             outgoingLight += uRimColor * fr * saturate(dot(normal, uRimDir)) * uRimStrength * vColor.rgb;
@@ -382,7 +389,7 @@ export class Avatar {
     const L = settings.lighting, u = this.look;
     u.uSat.value = L.saturation; u.uContrast.value = L.contrast;
     u.uRimStrength.value = L.rimFresnel; u.uRimPower.value = L.rimPower;
-    u.uGlim.value = L.edgeGlimmer; u.uGlimW.value = L.edgeWidth;
+    u.uGlimAmb.value.set(L.edgeAmbientColor || L.skyColor).multiplyScalar(L.edgeAmbient * 2.0); u.uGlim.value = L.edgeGlimmer; u.uGlimW.value = L.edgeWidth;
   }
 
   /** Aim the fresnel rim at the strongest non-shadowing back light (view space). Called before each render. */
