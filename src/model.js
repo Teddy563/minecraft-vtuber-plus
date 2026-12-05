@@ -41,7 +41,7 @@ function srgb(r, g, b) { _c.setRGB(r / 255, g / 255, b / 255, THREE.SRGBColorSpa
 class GeoBuffer {
   constructor() { this.pos = []; this.nor = []; this.col = []; this.idx = []; }
   // One axis-aligned face of a box centred at c with half-sizes hs.
-  boxFace(c, hs, axis, sign, color, flip = false) {
+  boxFace(c, hs, axis, sign, color, flip = false, ao = null) {
     const a1 = (axis + 1) % 3, a2 = (axis + 2) % 3;
     const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
     if ((sign < 0) !== flip) corners.reverse();
@@ -54,7 +54,8 @@ class GeoBuffer {
       p[a2] += s2 * hs[a2];
       this.pos.push(p[0], p[1], p[2]);
       this.nor.push(n[0], n[1], n[2]);
-      this.col.push(color[0], color[1], color[2]);
+      const k = ao ? ao(p, n) : 1;
+      this.col.push(color[0] * k, color[1] * k, color[2] * k);
     }
     this.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
@@ -70,6 +71,10 @@ class GeoBuffer {
   }
 }
 
+function distToBox(q, b) {
+  return Math.hypot(Math.max(b.min[0] - q[0], 0, q[0] - b.max[0]), Math.max(b.min[1] - q[1], 0, q[1] - b.max[1]), Math.max(b.min[2] - q[2], 0, q[2] - b.max[2]));
+}
+
 /** Builds base + outer layer geometry for one body part. */
 function buildPart(def, skin, opts) {
   const s = skin.scale, e = 1 / s;               // texels per MC pixel, MC pixels per texel
@@ -81,6 +86,17 @@ function buildPart(def, skin, opts) {
   const vs = opts.voxelSize;
   const buf = new GeoBuffer();
   const specs = faceSpecs(W, H, D);
+  // Baked AO: contact darkening near the other body parts (boxes in this part's local space).
+  const aoBoxes = opts.aoBoxes || [];
+  const ao = opts.ao > 0 && aoBoxes.length ? (p, n) => {
+    const q = [p[0] + n[0] * 0.5, p[1] + n[1] * 0.5, p[2] + n[2] * 0.5];
+    let o = 0;
+    for (const b of aoBoxes) o += Math.max(0, 1 - distToBox(q, b) / 2.5);
+    return 1 - opts.ao * Math.min(1, o) * 0.6;
+  } : null;
+  const aoOuter = opts.showOuter ? opts.aoOuter || 0 : 0;
+  const [ou0, ov0] = def.outer.map((v) => v * s);
+  const outerOpaque = (x, y) => px(x, y)[3] >= 128;
 
   // ---- Base layer: one voxel per surface cell, each face coloured by its own texture pixel.
   const cells = new Map();
@@ -93,7 +109,17 @@ function buildPart(def, skin, opts) {
       const key = cell[0] + W * (cell[1] + H * cell[2]);
       let entry = cells.get(key);
       if (!entry) cells.set(key, (entry = { cell, faces: {} }));
-      entry.faces[f.axis * 2 + (f.sign > 0 ? 1 : 0)] = srgb(r, g, b);
+      const col = srgb(r, g, b);
+      if (aoOuter) {   // outer-layer pixels around this one shade the base layer
+        let count = 0;
+        for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+          const ni = i + di, nj = j + dj;
+          if ((di || dj) && ni >= 0 && ni < f.cols && nj >= 0 && nj < f.rows && outerOpaque(ou0 + f.su + ni, ov0 + f.sv + nj)) count++;
+        }
+        const k = 1 - aoOuter * 0.07 * count;
+        col[0] *= k; col[1] *= k; col[2] *= k;
+      }
+      entry.faces[f.axis * 2 + (f.sign > 0 ? 1 : 0)] = col;
       avg[0] += r; avg[1] += g; avg[2] += b; n++;
     }
   }
@@ -103,11 +129,11 @@ function buildPart(def, skin, opts) {
     const faceKeys = Object.keys(faces).map(Number);
     for (let axis = 0; axis < 3; axis++) for (const sign of [-1, 1]) {
       const fk = axis * 2 + (sign > 0 ? 1 : 0);
-      if (faces[fk]) { buf.boxFace(c, hsBase, axis, sign, faces[fk]); continue; }
+      if (faces[fk]) { buf.boxFace(c, hsBase, axis, sign, faces[fk], false, ao); continue; }
       if (vs > 0.999) continue;                                   // solid: no inner walls
       if (faceKeys.some((k) => (k >> 1) === axis)) continue;      // points into the part
       const other = faceKeys.find((k) => (k >> 1) !== axis) ?? faceKeys[0];
-      buf.boxFace(c, hsBase, axis, sign, faces[other]);
+      buf.boxFace(c, hsBase, axis, sign, faces[other], false, ao);
     }
   }
   // Dark core so gaps between voxels don't show through the part.
@@ -154,8 +180,9 @@ function buildPart(def, skin, opts) {
           hs[a1] = vs * e / 2 * k[a1]; hs[a2] = vs * e / 2 * k[a2];
           for (const ax of [a1, a2]) c[ax] = center[ax] + (c[ax] - center[ax]) * k[ax];
           c[f.axis] = surface + f.sign * inf;
-          buf.boxFace(c, hs, f.axis, f.sign, color);
-          buf.boxFace(c, hs, f.axis, f.sign, color, true);   // inside of the shell
+          buf.boxFace(c, hs, f.axis, f.sign, color, false, ao);
+          const dark = 1 - 0.3 * aoOuter;
+          buf.boxFace(c, hs, f.axis, f.sign, [color[0] * dark, color[1] * dark, color[2] * dark], true);   // inside of the shell
         }
       }
     }
@@ -191,6 +218,27 @@ export class Avatar {
     this.root = new THREE.Group();
     this.material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0 });
     this.unlitMaterial = new THREE.MeshBasicMaterial({ vertexColors: true });
+    // Shared uniforms for the render look: grading (all) and fresnel rim (lit only). No post-processing.
+    this.look = {
+      uSat: { value: 1 }, uContrast: { value: 1 }, uRimStrength: { value: 0 }, uRimPower: { value: 3 },
+      uRimDir: { value: new THREE.Vector3(0, 0, -1) }, uRimColor: { value: new THREE.Color() },
+    };
+    const hook = (mat, key, rim) => {
+      mat.customProgramCacheKey = () => key;
+      mat.onBeforeCompile = (sh) => {
+        Object.assign(sh.uniforms, this.look);
+        sh.fragmentShader = 'uniform float uSat; uniform float uContrast; uniform float uRimStrength; uniform float uRimPower; uniform vec3 uRimDir; uniform vec3 uRimColor;\n' + sh.fragmentShader
+          .replace('#include <opaque_fragment>', (rim ? `
+            float fr = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), uRimPower);
+            outgoingLight += uRimColor * fr * saturate(dot(normal, uRimDir)) * uRimStrength * vColor.rgb;
+          ` : '') + '#include <opaque_fragment>')
+          .replace('#include <colorspace_fragment>', `#include <colorspace_fragment>
+            float gradeL = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+            gl_FragColor.rgb = clamp((mix(vec3(gradeL), gl_FragColor.rgb, uSat) - 0.5) * uContrast + 0.5, 0.0, 1.0);`);
+      };
+    };
+    hook(this.material, 'mcvt-lit', true);
+    hook(this.unlitMaterial, 'mcvt-unlit', false);
     this.groups = {
       rightLeg: new THREE.Group(), leftLeg: new THREE.Group(), torso: new THREE.Group(),
       body: new THREE.Group(), rightArm: new THREE.Group(), leftArm: new THREE.Group(), head: new THREE.Group(),
@@ -216,7 +264,16 @@ export class Avatar {
     const aw = this.slim ? 3 : 4;
     this.groups.rightArm.position.set(-4 - aw / 2, 10, 0);
     this.groups.leftArm.position.set(4 + aw / 2, 10, 0);
-    this.opts = { voxelSize: m.voxelSize, showOuter: m.showOuter, outerStyle: m.outerStyle, outerThickness: m.outerThickness };
+    this.opts = { voxelSize: m.voxelSize, showOuter: m.showOuter, outerStyle: m.outerStyle, outerThickness: m.outerThickness, ao: m.ao, aoOuter: m.aoOuter };
+    // Rest-pose boxes (avatar space) of every part, for contact AO. Pivots first, then min/size from the defs.
+    const pivots = { head: [0, 24, 0], body: [0, 12, 0], rightArm: [-4 - aw / 2, 22, 0], leftArm: [4 + aw / 2, 22, 0], rightLeg: [-2, 12, 0], leftLeg: [2, 12, 0] };
+    const boxes = {};
+    for (const [name, d] of Object.entries(defs)) {
+      boxes[name] = { min: d.min.map((v, a) => v + pivots[name][a]), max: d.min.map((v, a) => v + d.size[a] + pivots[name][a]) };
+    }
+    const optsFor = (name) => ({ ...this.opts, aoBoxes: Object.entries(boxes).filter(([n]) => n !== name).map(([, b]) => ({
+      min: b.min.map((v, a) => v - pivots[name][a]), max: b.max.map((v, a) => v - pivots[name][a]) })) });
+    this.headOpts = optsFor('head');
     this.headDef = defs.head;
     this.invalidateFaces();
     // Elbow joint: the row (counted from the shoulder, 0 = top) that stretches.
@@ -230,7 +287,7 @@ export class Avatar {
       const isArm = name === 'leftArm' || name === 'rightArm';
       const jointed = isArm && m.elbows;
       const geo = name === 'head' ? new THREE.BufferGeometry()
-        : buildPart(def, skin, jointed ? { ...this.opts, splitY } : this.opts);
+        : buildPart(def, skin, jointed ? { ...optsFor(name), splitY } : optsFor(name));
       let mesh;
       if (jointed) {
         addElbowSkin(geo, splitY);
@@ -259,6 +316,24 @@ export class Avatar {
     this.root.scale.setScalar(m.scale);
   }
 
+  applyLook(settings) {
+    const L = settings.lighting, u = this.look;
+    u.uSat.value = L.saturation; u.uContrast.value = L.contrast;
+    u.uRimStrength.value = L.rimFresnel; u.uRimPower.value = L.rimPower;
+  }
+
+  /** Aim the fresnel rim at the strongest non-shadowing back light (view space). Called before each render. */
+  updateRim(camera, settings) {
+    const L = settings.lighting;
+    if (!L.rimFresnel) return;
+    let best = null;
+    for (const l of L.lights) if (l.type === 'directional' && l.enabled !== false && !l.castShadow && l.z < 0 && (!best || l.intensity > best.intensity)) best = l;
+    if (!best) { this.look.uRimStrength.value = 0; return; }
+    this.look.uRimStrength.value = L.rimFresnel;
+    this.look.uRimDir.value.set(best.x, best.y - 16, best.z).normalize().transformDirection(camera.matrixWorldInverse);
+    this.look.uRimColor.value.set(best.color).multiplyScalar(best.intensity);
+  }
+
   applyMaterial(settings) {
     const m = settings.model;
     this.material.roughness = m.roughness;
@@ -283,7 +358,7 @@ export class Avatar {
     let geo = this.faceCache.get(key);
     if (!geo) {
       const data = composeState(this.skin, this.settings, state);
-      geo = buildPart(this.headDef, { ...this.skin, data }, this.opts);
+      geo = buildPart(this.headDef, { ...this.skin, data }, this.headOpts);
       this.faceCache.set(key, geo);
     }
     this.meshes.head.geometry = geo;

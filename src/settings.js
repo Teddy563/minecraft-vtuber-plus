@@ -22,6 +22,8 @@ export const DEFAULTS = () => ({
     showLegs: true,
     scale: 1.0,
     elbows: true,            // bendable arms
+    ao: 0,                   // baked ambient occlusion between body parts (0 = off)
+    aoOuter: 0,              // baked darkening of the base layer under the outer layer
     elbowRow: 5,             // arm pixel row (0 = shoulder top) that stretches at the elbow
   },
   face: {
@@ -99,6 +101,9 @@ export const DEFAULTS = () => ({
   },
   lighting: {
     exposure: 1.0,
+    toneMapping: 'neutral',  // neutral | agx | aces
+    shadowRadius: 1, shadowIntensity: 1, fitShadow: true,
+    rimFresnel: 0, rimPower: 3, contrast: 1, saturation: 1,
     ambientColor: '#ffffff',
     ambientIntensity: 0.55,
     skyColor: '#cfe3ff', groundColor: '#3b2f2a', hemiIntensity: 0.6,

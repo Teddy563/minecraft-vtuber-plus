@@ -58,6 +58,7 @@ class App {
     if (!this.settings.face.patches) this.regenerateFaces(true);
     if (!OVERLAY) this.editor = new FaceEditor(this);
     this.rebuildModel();
+    this.stage.beforeRender = () => this.avatar.updateRim(this.stage.camera, this.settings);
     this.applyLighting();
     this.applyScene();
     this.stage.setCamera(this.settings.scene.camera || CAMERA_PRESETS.upper);
@@ -273,7 +274,18 @@ class App {
     this.save();
     return true;
   }
-  applyLighting() { this.stage.applyLighting(this.settings); }
+  applyLighting() { this.stage.applyLighting(this.settings); this.avatar.applyLook(this.settings); }
+  /** One click: Mine-imator style render look (filmic tone map, rim lights, soft self-shadows, AO). */
+  renderLookPreset() {
+    const s = this.settings, L = s.lighting;
+    Object.assign(L, { toneMapping: 'agx', exposure: 1.15, ambientIntensity: 0.15, hemiIntensity: 0.25, shadows: true, shadowRadius: 3, shadowIntensity: 0.85, fitShadow: true, contrast: 1.12, saturation: 1.2, rimFresnel: 0.5 });
+    Object.assign(s.model, { ao: 0.6, aoOuter: 0.6, outerStyle: 'flat' });
+    const light = (name, color, intensity, x, y, z, castShadow = false) => ({ name, type: 'directional', color, intensity, x, y, z, castShadow, range: 0, enabled: true });
+    L.lights = [light('Key light', '#ffd7a8', 2.6, 30, 42, 38, true), light('Fill light', '#7f9fd8', 0.35, -35, 15, 30),
+      light('Rim light (cool)', '#57e3ff', 3.2, -40, 30, -30), light('Rim light (warm)', '#ffb066', 1.8, 38, 22, -28)];
+    this.applyLighting(); this.rebuildModel(); this.renderLights?.(); this.refreshGui(); this.save();
+    this.toast('Render look applied');
+  }
   applyScene() {
     // In OBS the background is usually transparent so the model sits on top of your scene.
     const s = this.settings;

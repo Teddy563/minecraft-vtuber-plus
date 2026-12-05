@@ -8,6 +8,8 @@ export const CAMERA_PRESETS = {
   full:  { pos: [0, 18, 100], target: [0, 16, 0] },
 };
 
+const TONE_MAPS = { neutral: THREE.NeutralToneMapping, agx: THREE.AgXToneMapping, aces: THREE.ACESFilmicToneMapping };
+
 export class Stage {
   constructor(canvas) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -74,6 +76,7 @@ export class Stage {
   applyLighting(s) {
     const L = s.lighting;
     this.renderer.toneMappingExposure = L.exposure;
+    this.renderer.toneMapping = TONE_MAPS[L.toneMapping] ?? THREE.NeutralToneMapping;
     this.ambient.color.set(L.ambientColor); this.ambient.intensity = L.ambientIntensity;
     this.hemi.color.set(L.skyColor); this.hemi.groundColor.set(L.groundColor); this.hemi.intensity = L.hemiIntensity;
 
@@ -103,6 +106,9 @@ export class Stage {
       light.intensity = cfg.enabled === false ? 0 : cfg.intensity;
       light.position.set(cfg.x, cfg.y, cfg.z);
       light.castShadow = L.shadows && !!cfg.castShadow;
+      light.shadow.radius = L.shadowRadius;
+      light.shadow.intensity = L.shadowIntensity;
+      if (light.isDirectionalLight) this.fitShadow(light, L.fitShadow, s.model.scale);
       const size = s.perf.shadowSize;
       if (light.shadow.mapSize.x !== size) {
         light.shadow.mapSize.set(size, size);
@@ -116,7 +122,26 @@ export class Stage {
     this.helpers.visible = L.showHelpers;
   }
 
+  /** Fit a directional light's shadow frustum tightly around the model so the map is sharp. */
+  fitShadow(light, fit, scale) {
+    const cam = light.shadow.camera;
+    if (fit) {
+      const h = 22 * scale, dist = light.position.distanceTo(light.target.position.set(0, 16 * scale, 0));
+      light.target.updateMatrixWorld();
+      Object.assign(cam, { left: -h, right: h, top: h, bottom: -h, near: Math.max(1, dist - 3 * h), far: dist + 3 * h });
+      light.shadow.bias = -0.0002;
+      light.shadow.normalBias = 0.02 * scale;   // the outer layer sits only 0.25-0.5px above the base
+    } else {
+      light.target.position.set(0, 18, 0);
+      Object.assign(cam, { left: -30, right: 30, top: 40, bottom: -10, near: 1, far: 300 });
+      light.shadow.bias = -0.0004;
+      light.shadow.normalBias = 0.05;
+    }
+    cam.updateProjectionMatrix();
+  }
+
   render() {
+    this.beforeRender?.();
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
   }

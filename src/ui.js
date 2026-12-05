@@ -29,6 +29,8 @@ export function buildGui(app) {
   fModel.add(s.model, 'showLegs').name('Show legs').onChange(rebuild);
   fModel.add(s.model, 'elbows').name('Bendable elbows').onChange(rebuild);
   fModel.add(s.model, 'elbowRow', 1, 10, 1).name('Elbow joint row (0 = shoulder)').onChange(rebuild);
+  fModel.add(s.model, 'ao', 0, 1, 0.05).name('Contact AO between parts').onFinishChange(rebuild);
+  fModel.add(s.model, 'aoOuter', 0, 1, 0.05).name('AO under outer layer').onFinishChange(rebuild);
   fModel.add(s.model, 'scale', 0.3, 3, 0.01).name('Model scale').onChange(rebuild);
 
   // ---- Faces
@@ -115,6 +117,17 @@ export function buildGui(app) {
   fLight.addColor(s.lighting, 'groundColor').name('Ground bounce colour').onChange(relight);
   fLight.add(s.lighting, 'hemiIntensity', 0, 3, 0.01).name('Sky/ground intensity').onChange(relight);
   fLight.add(s.lighting, 'shadows').name('Shadows').onChange(relight);
+  fLight.add({ go: () => app.renderLookPreset() }, 'go').name('🎬 Render look (Mine-imator style)');
+  const fLook = fLight.addFolder('Render look');
+  fLook.add(s.lighting, 'toneMapping', { 'Neutral (default)': 'neutral', 'AgX (filmic)': 'agx', 'ACES': 'aces' }).name('Tone mapping').onChange(relight);
+  fLook.add(s.lighting, 'contrast', 0.6, 1.6, 0.01).name('Contrast').onChange(relight);
+  fLook.add(s.lighting, 'saturation', 0, 2, 0.01).name('Saturation').onChange(relight);
+  fLook.add(s.lighting, 'rimFresnel', 0, 2, 0.01).name('Rim light on edges').onChange(relight);
+  fLook.add(s.lighting, 'rimPower', 1, 6, 0.1).name('Rim tightness').onChange(relight);
+  fLook.add(s.lighting, 'shadowRadius', 0, 8, 0.1).name('Shadow softness').onChange(relight);
+  fLook.add(s.lighting, 'shadowIntensity', 0, 1, 0.01).name('Shadow strength').onChange(relight);
+  fLook.add(s.lighting, 'fitShadow').name('Fit shadows to model').onChange(relight);
+  fLook.close();
   fLight.add(s.lighting, 'showHelpers').name('Show light positions').onChange(relight);
   fLight.add({ add: () => addLight('directional') }, 'add').name('＋ Add directional light');
   fLight.add({ add: () => addLight('point') }, 'add').name('＋ Add point light');
