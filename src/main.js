@@ -362,12 +362,16 @@ class App {
   roomLook() {
     const L = this.settings.lighting;
     const light = (name, color, intensity, x, y, z, castShadow = false) => ({ name, type: 'directional', color, intensity, x, y, z, castShadow, range: 0, enabled: true });
-    Object.assign(L, { toneMapping: 'agx', exposure: 1.15, contrast: 1.08, saturation: 1.18, ambientColor: '#c9d6ff', ambientIntensity: 0.22,
-      skyColor: '#9cc0ff', groundColor: '#3a2a1e', hemiIntensity: 0.6, shadows: true, shadowRadius: 4, shadowIntensity: 0.75, fitShadow: true,
-      edgeGlimmer: 0.5, rimFresnel: 0, bounce: 0.7 });
-    L.lights = [light('Key (warm, front-left)', '#ffe2b8', 2.8, 40, 42, 30, true), light('Sun through window (back)', '#ffd7a0', 2.2, -15, 40, -55),
-      light('Sky fill (cool)', '#a9c4ff', 0.35, -35, 15, 30)];
-    Object.assign(this.settings.scene, { ao: 0.9, bloom: 0.35 });
+    // Night room, studio-lit from the front: big soft key + strong fill keep contrast low, moonlight rims from the window.
+    // Mine-imator style night interior: shadows filled with soft blue sky light (never black), warm lamp pools,
+    // cool moonlight rim from the window, strong AO, gentle bloom. Front studio lights stay soft so the face is clean.
+    Object.assign(L, { toneMapping: 'agx', exposure: 1.1, contrast: 1.03, saturation: 1.15, ambientColor: '#a9b8e6', ambientIntensity: 0.3,
+      skyColor: '#8b9bd0', groundColor: '#3e2c20', hemiIntensity: 0.45, shadows: true, shadowRadius: 5, shadowIntensity: 0.55, fitShadow: true,
+      edgeGlimmer: 0.45, rimFresnel: 0, bounce: 0.6 });
+    const point = (name, color, intensity, x, y, z, range) => ({ name, type: 'point', color, intensity, x, y, z, castShadow: false, range, enabled: true });
+    L.lights = [light('Studio key (softbox, front-left)', '#ffe8cf', 1.5, 35, 40, 55, true), light('Studio fill (front-right, cool)', '#d4defc', 0.55, -40, 28, 50),
+      point('Ring light (face)', '#fff3e6', 0.7, 0, 30, 34, 70), light('Moonlight rim (window)', '#86a4ff', 1.3, -20, 45, -60)];
+    Object.assign(this.settings.scene, { ao: 1.0, bloom: 0.4, sky: 'night' });
     this.applyScene();
     this.applyLighting(); this.renderLights?.(); this.refreshGui(); this.save();
     this.toast('Soft room lighting applied (Lighting folder to tweak)');

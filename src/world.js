@@ -133,6 +133,7 @@ function plants(list, mats) {
 
 const SKIES = {   // day: bright saturated blue like a sunny game screenshot
   day: { top: '#2f7fe0', mid: '#5fa8f0', horizon: '#b4dcff', ground: '#8fb3d6', sun: '#fff4d6', sunDir: [0.55, 0.62, -0.56], cloud: '#ffffff', cloudShade: '#c9d9ef', fog: '#b4dcff' },
+  night: { top: '#04070f', mid: '#0a1026', horizon: '#18244a', ground: '#070b16', sun: '#dfe6ff', sunDir: [-0.35, 0.45, -0.82], cloud: '#2c3452', cloudShade: '#161b30', fog: '#0b1124', stars: 1 },
   sunset: { top: '#3a3f8f', mid: '#c46a9a', horizon: '#ffb36b', ground: '#6a4a6a', sun: '#ffd28a', sunDir: [-0.35, 0.12, -0.93], cloud: '#ffd0b8', cloudShade: '#8a6aa8', fog: '#e8a58a' },
 };
 
@@ -141,16 +142,20 @@ function makeSky() {
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: {
       top: { value: new THREE.Color() }, mid: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, ground: { value: new THREE.Color() },
-      sun: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3() },
+      sun: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3() }, stars: { value: 0 },
     },
     vertexShader: `varying vec3 vDir; void main() { vDir = normalize(position); vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }`,
     fragmentShader: `
-      uniform vec3 top, mid, horizon, ground, sun, sunDir; varying vec3 vDir;
+      uniform vec3 top, mid, horizon, ground, sun, sunDir; uniform float stars; varying vec3 vDir;
       void main() {
         vec3 d = normalize(vDir); float h = d.y;
         vec3 c = h > 0.0 ? mix(mix(horizon, mid, smoothstep(0.0, 0.22, h)), top, smoothstep(0.18, 0.85, h)) : mix(horizon, ground, smoothstep(0.0, -0.25, h));
         float s = max(dot(d, normalize(sunDir)), 0.0);
         c += sun * (pow(s, 900.0) * 6.0 + pow(s, 24.0) * 0.35 + pow(s, 4.0) * 0.12);
+        // Blocky Minecraft-style stars: hashed cells on a grid, only above the horizon
+        vec3 cell = floor(d * 220.0);
+        float st = step(0.9975, fract(sin(dot(cell, vec3(12.9898, 78.233, 45.164))) * 43758.5453));
+        c += vec3(0.9, 0.93, 1.0) * st * stars * smoothstep(0.04, 0.3, h) * (0.6 + 0.4 * fract(cell.x * 0.37));
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -386,6 +391,7 @@ export class World {
     const M = { wood: L(T.planks), log: L(T.logSide), black: L(T.black), gray: L(T.gray), red: L(T.redWool), rug: L(T.grayWool), pot: L(T.pot),
       leaves: lit(T.leaves, { alphaTest: 0.5 }), books: L(T.bookshelf),
       glow: lit(T.glowstone, { emissive: '#ffcf8a', emissiveIntensity: 1.6, emissiveMap: T.glowstone }),
+      lantern: new THREE.MeshStandardMaterial({ color: '#ffcf7a', emissive: '#ffa23d', emissiveIntensity: 2.4 }),
       led: new THREE.MeshStandardMaterial({ color: '#4fd8ff', emissive: '#4fd8ff', emissiveIntensity: 2.5 }),
       rgb: new THREE.MeshStandardMaterial({ color: '#b86bff', emissive: '#b86bff', emissiveIntensity: 2.5 }) };
     this.screenMat = new THREE.MeshStandardMaterial({ color: '#000', emissive: '#ffffff', emissiveIntensity: 1, emissiveMap: this.screenTex(), roughness: 0.4 });
@@ -442,8 +448,21 @@ export class World {
     // Glowstone ceiling lights + warm light
     for (const [x, z] of [[-48, -40], [48, -40], [0, 24]]) {
       box(M.glow, x - 8, 94, z - 8, x + 8, 96, z + 8, false);
-      const p = new THREE.PointLight('#ffc98a', 0.55, 150, 0); p.position.set(x, 88, z); g.add(p);
+      const p = new THREE.PointLight('#ffc98a', 0.45, 130, 0); p.position.set(x, 88, z); g.add(p);
     }
+    // Hanging lanterns either side of the window (warm pools of light on the wall)
+    for (const x of [-46, 46]) {
+      box(M.black, x - 0.5, 72, wall + 7.5, x + 0.5, 96, wall + 8.5, false);                 // chain
+      box(M.black, x - 3.5, 64, wall + 4.5, x + 3.5, 65, wall + 11.5);                       // cap
+      box(M.lantern, x - 3, 57, wall + 5, x + 3, 64, wall + 11, false);                      // glowing body
+      box(M.black, x - 3.5, 56, wall + 4.5, x + 3.5, 57, wall + 11.5);                       // base
+      const p = new THREE.PointLight('#ffb560', 0.9, 90, 0); p.position.set(x, 58, wall + 14); g.add(p);
+    }
+    // Wall shelf right of the window with pots and books
+    box(M.wood, 54, 58, wall, 94, 60, wall + 8);
+    box(M.pot, 57, 60, wall + 1, 63, 65, wall + 7); box(M.leaves, 56, 65, wall, 64, 72, wall + 8);
+    box(M.books, 68, 60, wall + 1, 80, 70, wall + 7);
+    box(M.red, 83, 60, wall + 2, 87, 68, wall + 6); box(M.gray, 88, 60, wall + 2, 92, 66, wall + 6);
     // LED strip along the top of the back wall
     box(M.led, -96, 90, wall, 96, 91, wall + 0.6, false);
     return g;
@@ -509,6 +528,7 @@ export class World {
       oakPlanks: lit(T.oakPlanks), concrete: lit(T.concrete),
     };
     this.T = T;
+    if (scene.sky === 'night') for (const k of ['grass', 'dirt', 'leaves', 'oakLog', 'poppy', 'dandelion', 'tallGrass']) [].concat(mats[k]).forEach((m) => m.color.set('#2c3655'));   // moonlit outside
     if (world === 'studio') { this.group.add(studioRoom()); return; }   // no sky / clouds: a closed backdrop
     this.group.add(grassField(mats, world === 'house' ? { x0: -6, x1: 5, z0: -4, z1: 3, floor: 'planks' } : world === 'room' ? MC_ROOM : false));
     if (world === 'house') this.group.add(darkOakRoom(mats));
@@ -516,6 +536,7 @@ export class World {
     const S = SKIES[scene.sky] || SKIES.day, u = (this.sky = makeSky()).material.uniforms;
     for (const k of ['top', 'mid', 'horizon', 'ground', 'sun']) u[k].value.set(S[k]);
     u.sunDir.value.fromArray(S.sunDir).normalize();
+    u.stars.value = S.stars || 0;
     this.clouds = makeClouds(cloudMask(this.mc?.clouds));
     this.clouds.material.color.set(S.cloud); this.clouds.material.emissive.set(S.cloudShade);
     this.group.add(this.sky, this.clouds);
