@@ -9,7 +9,14 @@
 // When the arm is fairly straight the whole arm turns with the hand; as the elbow bends,
 // the bend decides the upper arm's turn and the hand only twists the forearm.
 // Without elbows: the rigid arm points at the wrist (or elbow) and turns with the hand.
+//
+// Robustness: every landmark has a visibility flag with hysteresis and a One-Euro filter. A landmark
+// that drops out is held and extrapolated for a moment (decaying velocity). Hands that vanish next to
+// the head are read as "hands behind the head" (wrists at the back of the head, elbows out and up).
+// The elbow bend comes from the full-depth 3D angle, snaps to straight above ~170 degrees, and
+// shoulder / elbow joint limits keep guessed poses plausible. Only a long timeout falls back to idle.
 import * as THREE from 'three';
+import { OneEuro, minCutoff } from './tracking.js';
 
 // MediaPipe pose landmark indices (subject's own left/right).
 const IDX = {
@@ -32,57 +39,165 @@ const smoothstep = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) /
 /** v with its component along unit axis removed, normalised; false if too small. */
 const perpTo = (v, axis, out) => { out.copy(v).addScaledVector(axis, -v.dot(axis)); const l = out.length(); if (l < 1e-4) return false; out.divideScalar(l); return true; };
 
+const rad = THREE.MathUtils.degToRad;
+const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
+const _r = new THREE.Vector3(), _prev = new THREE.Vector3(), _Sd = new THREE.Vector3(), _Ed = new THREE.Vector3(), _Wd = new THREE.Vector3();
+const _ax = new THREE.Vector3(), _ud = new THREE.Vector3(), _fd = new THREE.Vector3();
+const BETA = 5, MAX_BEND = rad(150), SNAP_LO = rad(10), SNAP_HI = rad(24), INWARD = -0.35;
+
+/** Keep an upper-arm direction (unit) from pointing too far across the body. side: +1 avatar left (+x), -1 right. */
+function limitUpper(n, side) {
+  if (n.x * side < INWARD) {
+    n.x = INWARD * side;
+    const k = Math.sqrt(1 - INWARD * INWARD) / (Math.hypot(n.y, n.z) || 1);
+    n.y *= k; n.z *= k;
+  }
+  return n;
+}
+
+const lmState = () => ({
+  p: new THREE.Vector3(), v: new THREE.Vector3(), vis: false, init: false, lost: 0, oof: false,
+  eu: [new OneEuro(), new OneEuro(), new OneEuro()], img: null, goodImg: null,
+});
+
 export class ArmFilter {
   constructor() {
     // q: upper-arm rotation in avatar (root) space; qe: elbow rotation relative to the upper arm;
     // w: 0 = idle pose, 1 = fully tracked; hand: last seen knuckle direction (avatar space).
     const arm = () => ({
-      q: new THREE.Quaternion(), qe: new THREE.Quaternion(), w: 0, seen: false,
+      q: new THREE.Quaternion(), qe: new THREE.Quaternion(), w: 0, seen: false, held: false,
       bendDir: new THREE.Vector3(0, 0, 1), hand: new THREE.Vector3(0, 0, 1), handSeen: false,
+      handEu: [new OneEuro(), new OneEuro(), new OneEuro()],
+      lm: { S: lmState(), E: lmState(), W: lmState() }, upperLen: 0.28, foreLen: 0.25,
+      behind: false, behindT: 0, tw: 0, twInit: false, twEu: new OneEuro(), bend: 0, bendEu: new OneEuro(), bendInit: false, axis: new THREE.Vector3(1, 0, 0),
     });
     this.arms = { left: arm(), right: arm() };
+    this.img = undefined; this.acc = 0;
   }
 
   reset() {
     for (const a of Object.values(this.arms)) {
-      a.w = 0; a.seen = false; a.q.identity(); a.qe.identity(); a.bendDir.set(0, 0, 1); a.hand.set(0, 0, 1); a.handSeen = false;
+      a.w = 0; a.seen = false; a.q.identity(); a.qe.identity(); a.bendDir.set(0, 0, 1); a.hand.set(0, 0, 1); this.forget(a);
     }
+  }
+
+  forget(a) {
+    a.handSeen = false; a.twInit = false; a.bendInit = false; a.behind = false; a.behindT = 0; a.held = false;
+    for (const e of a.handEu) e.reset();
+    for (const L of Object.values(a.lm)) { L.init = false; L.vis = false; L.lost = 0; L.goodImg = null; for (const e of L.eu) e.reset(); }
+  }
+
+  /** One-Euro filtered, unwrapped twist angle (no flips when the hand passes +-180 degrees). */
+  twist(a, ang, dtF, mc) {
+    if (!a.twInit) { a.tw = ang; a.twInit = true; a.twEu.x = ang; a.twEu.dx = 0; return ang; }
+    ang += 2 * Math.PI * Math.round((a.tw - ang) / (2 * Math.PI));
+    return (a.tw = a.twEu.step(ang, dtF, mc * 0.7, 1));
   }
 
   /** image: normalised landmarks (for visibility), world: 3D landmarks in metres. */
   update(image, world, settings, dt) {
     const s = settings.arms, mirror = settings.tracking.mirror, elbows = settings.model.elbows;
-    const alpha = 1 - Math.pow(Math.min(0.97, s.smoothing), dt * 60 * 0.5 + 1e-4);
     const offsetDeg = THREE.MathUtils.degToRad(s.twistOffset || 0);
-    // MediaPipe world space: x right (in the image), y down, z away from camera.
-    // Avatar space: y up, z towards the camera. Mirroring flips x and swaps sides.
-    // Arm reach uses damped depth (it's the noisiest axis); hand rotation uses true depth.
-    const vec = (lm, out, depth = s.depth) => out.set(lm.x * (mirror ? -1 : 1), -lm.y, -lm.z * depth);
+    const hold = s.holdSeconds ?? 3, hi = s.minVisibility, lo = hi * 0.55;
+    // New camera data (or none at all) -> filter step; render frames in between only fade the weights.
+    this.acc += dt;
+    const fresh = !image || image !== this.img;
+    this.img = image;
+    const dtF = fresh ? Math.min(0.2, this.acc) : 0;
+    if (fresh) this.acc = 0;
+    const mc = minCutoff(s.smoothing);
+    const vec = (lm, out, depth = 1) => out.set(lm.x * (mirror ? -1 : 1), -lm.y, -lm.z * depth);
     const vis = (i) => image?.[i]?.visibility ?? 0;
     const inFrame = (i) => { const p = image?.[i]; return p && p.x > -0.05 && p.x < 1.05 && p.y > -0.05 && p.y < 1.05; };
+    const ok = !!(world && image && s.enabled);
+    // Head, for the hands-behind-head prior.
+    const nose = image?.[0], headOK = ok && nose && vis(0) > 0.3;
+    const headW = clampN(image?.[7] && image?.[8] ? Math.hypot(image[7].x - image[8].x, image[7].y - image[8].y) : 0.15, 0.08, 0.4);
+    const nearHead = (pt) => !!(headOK && pt && Math.hypot(pt.x - nose.x, pt.y - nose.y) < 1.5 * headW);
 
     for (const side of ['left', 'right']) {
-      const arm = this.arms[side];
+      const arm = this.arms[side], A = arm.lm, sg = side === 'left' ? 1 : -1;
       const offset = side === 'left' ? offsetDeg : -offsetDeg;   // mirrored, so one setting fixes both hands
       const src = IDX[mirror ? (side === 'left' ? 'right' : 'left') : side];
-      const needEnd = elbows ? src.wrist : (s.aim === 'elbow' ? src.elbow : src.wrist);
-      arm.seen = !!(world && image && s.enabled &&
-        Math.min(vis(src.shoulder), vis(src.elbow), vis(needEnd)) >= s.minVisibility && inFrame(needEnd));
+      const needKey = elbows ? 'W' : (s.aim === 'elbow' ? 'E' : 'W');
 
-      if (arm.seen) {
-        vec(world[src.shoulder], S); vec(world[src.elbow], E); vec(world[src.wrist], W);
+      if (fresh) {
+        // 1) per-landmark measurement (hysteresis on visibility), or hold + short decaying prediction
+        for (const [k, i] of [['S', src.shoulder], ['E', src.elbow], ['W', src.wrist]]) {
+          const L = A[k], inF = ok && inFrame(i);
+          L.oof = ok && !inF;
+          L.img = ok ? image[i] : null;
+          if (ok && inF && vis(i) >= (L.vis ? lo : hi)) {
+            vec(world[i], _r);
+            if (!L.init) { L.p.copy(_r); L.v.set(0, 0, 0); L.init = true; for (const e of L.eu) e.reset(); }
+            else if (!L.vis) for (let c = 0; c < 3; c++) { L.eu[c].x = L.p.getComponent(c); L.eu[c].dx = 0; }   // resume from the held point, no snap
+            _prev.copy(L.p);
+            L.p.set(L.eu[0].step(_r.x, dtF, mc, BETA), L.eu[1].step(_r.y, dtF, mc, BETA), L.eu[2].step(_r.z, dtF, mc, BETA));
+            if (dtF > 0) { _a.subVectors(L.p, _prev).divideScalar(dtF); if (_a.length() > 2) _a.setLength(2); L.v.lerp(_a, 0.4); }
+            L.lost = 0; L.vis = true; L.goodImg = { x: image[i].x, y: image[i].y };
+          } else if (L.init) {
+            L.vis = false; L.lost += dtF;
+            L.p.addScaledVector(L.v, dtF); L.v.multiplyScalar(Math.exp(-dtF * 6));   // brief extrapolation, dies out in ~0.2 s
+          }
+        }
+        const { S, E, W } = A;
+        if (S.vis && E.vis) arm.upperLen += (clampN(_a.subVectors(E.p, S.p).length(), 0.15, 0.45) - arm.upperLen) * 0.05;
+        if (E.vis && W.vis) arm.foreLen += (clampN(_a.subVectors(W.p, E.p).length(), 0.12, 0.45) - arm.foreLen) * 0.05;
+
+        // 2) wrist lost next to the head: hands behind the head (wrists at the back of the head, elbows out and up)
+        const cand = W.init && !W.vis && !W.oof && (nearHead(W.img) || nearHead(W.goodImg));
+        arm.behindT = cand ? arm.behindT + dtF : 0;
+        arm.behind = cand && arm.behindT < hold * 4;
+        if (arm.behind && S.init) {
+          const kk = 1 - Math.exp(-dtF * 6);
+          vec(world[0], _r); _r.y += 0.02; _r.z -= 0.09;               // back of the head (z towards the camera is +)
+          W.p.lerp(_r, kk); W.v.set(0, 0, 0);
+          if (!E.vis) {
+            _r.set(sg, 0.25, 0.1).normalize().multiplyScalar(arm.upperLen).add(S.p);
+            if (!E.init) { E.p.copy(_r); E.init = true; } else E.p.lerp(_r, kk);
+            E.v.set(0, 0, 0);
+          }
+        }
+        arm.held = !(S.vis && E.vis && W.vis);
+      }
+
+      const avail = (k) => { const L = A[k]; return L.init && (L.vis || L.lost < (L.oof ? 0.5 : hold) || (arm.behind && k !== 'S')); };
+      arm.seen = !!(s.enabled && avail('S') && avail('E') && avail(needKey));
+
+      if (arm.seen && fresh) {
         // Hand direction: the hand points are less certain than the wrist, so accept a lower
         // visibility, and keep the last direction while they drop out.
-        if (Math.min(vis(src.index), vis(src.pinky)) >= Math.min(s.minVisibility, 0.4)) {
-          vec(world[src.index], _a, 1).sub(vec(world[src.pinky], _b, 1));
-          if (_a.lengthSq() > 1e-8) { arm.hand.copy(_a.normalize()); arm.handSeen = true; }
+        if (ok && Math.min(vis(src.index), vis(src.pinky)) >= Math.min(hi, 0.4)) {
+          vec(world[src.index], _a).sub(vec(world[src.pinky], _b));
+          if (_a.lengthSq() > 1e-8) {
+            _a.normalize();
+            if (!arm.handSeen) { arm.handEu.forEach((e, c) => { e.x = _a.getComponent(c); e.dx = 0; }); arm.hand.copy(_a); }
+            else arm.hand.set(arm.handEu[0].step(_a.x, dtF, mc, 2), arm.handEu[1].step(_a.y, dtF, mc, 2), arm.handEu[2].step(_a.z, dtF, mc, 2)).normalize();
+            arm.handSeen = true;
+          }
         }
         const useHand = s.handTwist && arm.handSeen;
+        // Reach uses damped depth (it's the noisiest axis); the bend angle uses true depth.
+        const damp = (p, out) => out.set(p.x, p.y, p.z * s.depth);
+        damp(A.S.p, _Sd); damp(A.E.p, _Ed); damp(A.W.p, _Wd);
 
         if (elbows) {
-          _u.subVectors(E, S); _f.subVectors(W, E);
+          // True 3D elbow angle (shoulder-elbow-wrist), snapped to straight near 170 deg, limited to 150 deg of bend.
+          _u.subVectors(A.E.p, A.S.p); _f.subVectors(A.W.p, A.E.p);
           if (_u.lengthSq() < 1e-6 || _f.lengthSq() < 1e-6) continue;
-          _u.normalize(); _f.normalize();
+          let theta = Math.acos(clampN(_u.normalize().dot(_f.normalize()), -1, 1));
+          theta = arm.bendInit ? arm.bendEu.step(theta, dtF, mc * 0.6, 1.5) : ((arm.bendInit = true), (arm.bendEu.x = theta), (arm.bendEu.dx = 0), theta);   // extra calm at rest, quick when moving
+          const bend = Math.min(MAX_BEND, theta * smoothstep(SNAP_LO, SNAP_HI, theta));
+          arm.bend = bend;
+          // Directions in the damped space; the forearm is the upper arm turned by the true bend about the bend axis.
+          _ud.subVectors(_Ed, _Sd); _fd.subVectors(_Wd, _Ed);
+          if (_ud.lengthSq() < 1e-6) continue;
+          limitUpper(_ud.normalize(), sg);
+          _ax.crossVectors(_ud, _fd.lengthSq() > 1e-8 ? _fd.normalize() : _ud);
+          if (_ax.length() > 0.05) arm.axis.copy(_ax.normalize());
+          else if (!perpTo(arm.axis, _ud, arm.axis) && !perpTo(FORWARD, _ud, arm.axis)) arm.axis.set(1, 0, 0);
+          _u.copy(_ud);
+          _f.copy(_ud).applyAxisAngle(arm.axis, bend);
           // Upper arm's front: the bend direction when the elbow is bent, the hand's when straight.
           _z.copy(_f).addScaledVector(_u, -_f.dot(_u));
           const bentness = smoothstep(0.15, 0.5, _z.length());
@@ -103,9 +218,7 @@ export class ArmFilter {
           _x.crossVectors(_y, _z).normalize();
           _z.crossVectors(_x, _y);
           _qU.setFromRotationMatrix(_m.makeBasis(_x, _y, _z));
-          // Elbow: aim the forearm at the wrist from inside the upper arm's frame. When the
-          // upper arm's front follows the bend this is a pure hinge; while it's blending
-          // towards the hand it may lean slightly sideways so the forearm still hits the wrist.
+          // Elbow: aim the forearm from inside the upper arm's frame (a pure hinge about the bend axis).
           _b.copy(_f).applyQuaternion(_qW.copy(_qU).invert());
           _qE.setFromUnitVectors(DOWN, _b);
           // Remaining hand turn twists the forearm around its own length.
@@ -113,35 +226,99 @@ export class ArmFilter {
           if (useHand && perpTo(arm.hand, _f, _a)) {
             _a.applyAxisAngle(_f, -offset);
             if (perpTo(_b.copy(FORWARD).applyQuaternion(_qW), _f, _b)) {
-              _qT.setFromAxisAngle(Y_AXIS, -signedAngle(_b, _a, _f) * s.twistAmount);   // local +Y points back up the forearm
+              _qT.setFromAxisAngle(Y_AXIS, this.twist(arm, -signedAngle(_b, _a, _f) * s.twistAmount, dtF, mc));   // local +Y points back up the forearm
               _qE.multiply(_qT);
             }
           }
         } else {
-          _f.subVectors(s.aim === 'elbow' ? E : W, S);
+          _f.subVectors(needKey === 'E' ? _Ed : _Wd, _Sd);
           if (_f.lengthSq() < 1e-6) continue;
-          _f.normalize();
+          limitUpper(_f.normalize(), sg);
           _qU.setFromUnitVectors(DOWN, _f);
           if (useHand && perpTo(arm.hand, _f, _a)) {
             _a.applyAxisAngle(_f, -offset);
             if (perpTo(_b.copy(FORWARD).applyQuaternion(_qU), _f, _b)) {
-              _qT.setFromAxisAngle(_f, signedAngle(_b, _a, _f) * s.twistAmount);
+              _qT.setFromAxisAngle(_f, this.twist(arm, signedAngle(_b, _a, _f) * s.twistAmount, dtF, mc));
               _qU.premultiply(_qT);
             }
           }
           _qE.identity();
         }
-
-        if (arm.w < 0.01) { arm.q.copy(_qU); arm.qe.copy(_qE); }   // first sight: no swing-in from an old pose
-        arm.q.slerp(_qU, alpha);
-        arm.qe.slerp(_qE, alpha);
-      } else {
-        arm.handSeen = false;
+        if (_qU.dot(arm.q) < 0) _qU.set(-_qU.x, -_qU.y, -_qU.z, -_qU.w);   // stay on one side of the quaternion double cover
+        if (_qE.dot(arm.qe) < 0) _qE.set(-_qE.x, -_qE.y, -_qE.z, -_qE.w);
+        arm.q.copy(_qU); arm.qe.copy(_qE);
       }
       // Fade between idle and tracked so arms entering/leaving the frame don't pop.
+      if (!arm.seen && arm.w < 0.01) this.forget(arm);
       const target = arm.seen ? 1 : 0;
       arm.w += (target - arm.w) * Math.min(1, dt * (arm.seen ? 8 : 3));
     }
     return this.arms;
+  }
+}
+
+/**
+ * Torso from the shoulders (and hips when visible): roll = shoulder line tilt, yaw = shoulder depth
+ * difference, lean / shift = shoulder midpoint offset from the calibrated neutral, forward = torso pitch
+ * (hips) or shoulder width growth. Outputs are in avatar space, already scaled by the body settings.
+ */
+export class BodyFilter {
+  constructor() {
+    this.out = { roll: 0, yaw: 0, lean: 0, fwd: 0, shift: 0, w: 0 };
+    this.raw = { valid: false, roll: 0, yaw: 0, sx: 0.5, fwd: 0, width: 0 };   // unfiltered-ish measurement, for calibrate()
+    this.eu = { roll: new OneEuro(), yaw: new OneEuro(), sx: new OneEuro(), fwd: new OneEuro() };
+    this.vis = false; this.lost = 0; this.img = undefined; this.acc = 0; this.m = { roll: 0, yaw: 0, sx: 0.5, fwd: 0, width: 0 };
+  }
+
+  reset() { this.vis = false; this.out.w = 0; for (const e of Object.values(this.eu)) e.reset(); this.raw.valid = false; }
+
+  update(image, world, settings, dt) {
+    const b = settings.body, tr = settings.tracking, n = tr.neutral, mirror = tr.mirror, o = this.out;
+    this.acc += dt;
+    const fresh = !image || image !== this.img;
+    this.img = image;
+    const dtF = fresh ? Math.min(0.2, this.acc) : 0;
+    if (fresh) this.acc = 0;
+    const on = !!(b.trackShoulders && settings.arms.enabled && world && image);
+    if (fresh) {
+      const vis = (i) => image?.[i]?.visibility ?? 0, fr = (i) => { const p = image?.[i]; return p && p.x > -0.05 && p.x < 1.05 && p.y > -0.05 && p.y < 1.05; };
+      const th = this.vis ? 0.3 : 0.5;
+      this.vis = on && vis(11) >= th && vis(12) >= th && fr(11) && fr(12);
+      if (this.vis) {
+        const sgn = mirror ? -1 : 1, mc = minCutoff(tr.smoothing);
+        // avatar-left shoulder is the subject's right one when mirrored
+        const L = mirror ? 12 : 11, R = mirror ? 11 : 12, f = this.eu;
+        const dx = (world[L].x - world[R].x) * sgn, dy = -(world[L].y - world[R].y), dz = -(world[L].z - world[R].z);
+        const m = this.m;
+        if (Math.abs(dx) > 0.05) { m.roll = Math.atan2(dy, dx); m.yaw = -Math.atan2(dz, dx); }
+        const sx = ((image[11].x + image[12].x) / 2) * sgn;   // image midpoint, avatar-x orientation (offset cancels vs neutral below)
+        m.width = Math.hypot(image[11].x - image[12].x, image[11].y - image[12].y);
+        if (vis(23) >= 0.5 && vis(24) >= 0.5) {
+          const hy = (world[23].y + world[24].y) / 2, hz = (world[23].z + world[24].z) / 2, sy = (world[11].y + world[12].y) / 2, sz = (world[11].z + world[12].z) / 2;
+          m.fwd = Math.atan2(-(sz - hz), -(sy - hy));
+        } else m.fwd = null;
+        m.sx = sx;
+        this.raw = { valid: true, roll: m.roll, yaw: m.yaw, sx: (image[11].x + image[12].x) / 2, fwd: m.fwd, width: m.width };
+        this.t = {
+          roll: f.roll.step(m.roll, dtF, mc, 2), yaw: f.yaw.step(m.yaw, dtF, mc * 0.7, 1),
+          sx: f.sx.step(sx, dtF, mc, 2),
+          fwd: m.fwd == null ? (n.shW > 0 ? (m.width / n.shW - 1) * 0.8 : 0) + (n.shFwd || 0) : f.fwd.step(m.fwd, dtF, mc, 2),
+        };
+        this.lost = 0;
+      } else this.lost += dtF;
+    }
+    // Hold briefly after a dropout, then ease back to the idle body.
+    const live = this.vis || this.lost < 0.5;
+    o.w += ((live && on && this.t ? 1 : 0) - o.w) * Math.min(1, dt * (live ? 6 : 2));
+    if (this.t && o.w > 0.001) {
+      const t = this.t, sgn = mirror ? -1 : 1, ex = (t.sx - (n.shoulderX ?? 0.5) * sgn);   // avatar-x offset
+      const w = o.w;
+      o.roll = clampN((t.roll - (n.shRoll || 0)) * b.roll, -0.5, 0.5) * w;
+      o.yaw = clampN((t.yaw - (n.shYaw || 0)) * b.yaw, -0.6, 0.6) * w;
+      o.lean = clampN(-ex * b.lean * 1.5, -0.35, 0.35) * w;
+      o.shift = clampN(ex * b.shift * 30, -6, 6) * w;
+      o.fwd = clampN((t.fwd - (n.shFwd || 0)) * b.forward, -0.2, 0.4) * w;
+    } else { o.roll = o.yaw = o.lean = o.shift = o.fwd = 0; }
+    return o;
   }
 }

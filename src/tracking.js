@@ -211,7 +211,7 @@ function irisGaze(L) {
 }
 
 /** One-Euro filter: heavy smoothing while still, little lag while moving fast. */
-class OneEuro {
+export class OneEuro {
   constructor() { this.x = null; this.dx = 0; }
   reset() { this.x = null; this.dx = 0; }
   step(v, dt, minCut, beta) {
@@ -223,7 +223,7 @@ class OneEuro {
   }
 }
 /** Motion smoothing slider (0 = raw .. 0.95 = very smooth) -> minimum cutoff in Hz. */
-const minCutoff = (s) => 0.3 + 5 * (1 - s) * (1 - s);
+export const minCutoff = (s) => 0.3 + 5 * (1 - s) * (1 - s);
 
 /** Turns raw tracker output into a smoothed avatar pose. */
 export class PoseFilter {
