@@ -6,6 +6,7 @@ export const CAMERA_PRESETS = {
   head:  { pos: [0, 28, 40],  target: [0, 28, 0] },
   upper: { pos: [0, 23, 62],  target: [0, 21, 0] },
   full:  { pos: [0, 18, 100], target: [0, 16, 0] },
+  pfp:   { pos: [-9, 19, 42],  target: [0, 27, 0] },   // head and shoulders from slightly below, sky behind
 };
 
 const TONE_MAPS = { neutral: THREE.NeutralToneMapping, agx: THREE.AgXToneMapping, aces: THREE.ACESFilmicToneMapping };
@@ -20,7 +21,7 @@ export class Stage {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(30, 1, 0.5, 1000);
+    this.camera = new THREE.PerspectiveCamera(30, 1, 0.5, 2500);
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
 

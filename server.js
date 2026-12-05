@@ -82,6 +82,66 @@ function handleBackground(req, res) {
   send(res, 405, 'Method not allowed');
 }
 
+// ---- Minecraft textures from the user's own installed game (read from the client jar, cached in data/mc) ----
+// Nothing from the game ships with this app: if no jar is found the page falls back to its own drawn textures.
+const zlib = require('zlib');
+const os = require('os');
+const MC_CACHE = path.join(DATA, 'mc');
+function findMcJar() {
+  if (process.env.MCVT_MC_JAR && fs.existsSync(process.env.MCVT_MC_JAR)) return process.env.MCVT_MC_JAR;
+  const roots = [path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), '.minecraft', 'versions'),
+    path.join(os.homedir(), '.minecraft', 'versions'), path.join(os.homedir(), 'Library', 'Application Support', 'minecraft', 'versions'),
+    'D:\ModrinthApp\meta\versions', path.join(process.env.APPDATA || '', 'ModrinthApp', 'meta', 'versions')];
+  let best = null;
+  for (const root of roots) {
+    let dirs = [];
+    try { dirs = fs.readdirSync(root); } catch { continue; }
+    for (const d of dirs) {
+      const jar = path.join(root, d, d + '.jar');
+      try { const st = fs.statSync(jar); if (st.size > 15e6 && (!best || st.mtimeMs > best.t)) best = { jar, t: st.mtimeMs }; } catch {}
+    }
+  }
+  return best?.jar || null;
+}
+let mcZip;   // { buf, entries: Map(name -> { method, csize, off }) } | null
+function openMcZip() {
+  if (mcZip !== undefined) return mcZip;
+  mcZip = null;
+  const jar = findMcJar();
+  if (!jar) return null;
+  try {
+    const buf = fs.readFileSync(jar);
+    let e = buf.length - 22;
+    while (e >= 0 && buf.readUInt32LE(e) !== 0x06054b50) e--;   // end of central directory
+    const n = buf.readUInt16LE(e + 10);
+    let p = buf.readUInt32LE(e + 16);
+    const entries = new Map();
+    for (let i = 0; i < n; i++) {
+      const method = buf.readUInt16LE(p + 10), csize = buf.readUInt32LE(p + 20), nl = buf.readUInt16LE(p + 28), xl = buf.readUInt16LE(p + 30), cl = buf.readUInt16LE(p + 32);
+      const off = buf.readUInt32LE(p + 42), name = buf.toString('utf8', p + 46, p + 46 + nl);
+      if (name.startsWith('assets/minecraft/textures/')) entries.set(name, { method, csize, off });
+      p += 46 + nl + xl + cl;
+    }
+    mcZip = { buf, entries };
+    console.log(`  Minecraft textures from ${jar}`);
+  } catch (err) { console.warn('Could not read the Minecraft jar:', err.message); }
+  return mcZip;
+}
+function handleMcTexture(name, res) {
+  name = name.replace(/\.png$/, '');
+  if (!/^(block|environment)\/[a-z0-9_]+$/.test(name)) return send(res, 404, 'Not found');
+  const cached = path.join(MC_CACHE, name + '.png');
+  if (fs.existsSync(cached)) return serveFile(res, cached, 'image/png');
+  const z = openMcZip(), ent = z?.entries.get(`assets/minecraft/textures/${name}.png`);
+  if (!ent) return send(res, 404, 'Not found');
+  const h = ent.off, start = h + 30 + z.buf.readUInt16LE(h + 26) + z.buf.readUInt16LE(h + 28);
+  const raw = z.buf.subarray(start, start + ent.csize);
+  const png = ent.method === 8 ? zlib.inflateRawSync(raw) : Buffer.from(raw);
+  fs.mkdirSync(path.dirname(cached), { recursive: true });
+  fs.writeFileSync(cached, png);
+  serveFile(res, cached, 'image/png');
+}
+
 const server = http.createServer((req, res) => {
   let urlPath = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   // Writes only from our own pages (blocks other websites from changing your setup).
@@ -91,6 +151,7 @@ const server = http.createServer((req, res) => {
     return serveFile(res, STATE_FILE, 'application/json');
   }
   if (urlPath === '/api/background') return handleBackground(req, res);
+  if (urlPath.startsWith('/api/mc/')) return handleMcTexture(urlPath.slice(8), res);
   if (urlPath === '/' || urlPath === '/overlay' || urlPath === '/overlay/') urlPath = '/index.html';
   if (urlPath.startsWith('/data/')) return send(res, 404, 'Not found');
   const file = path.normalize(path.join(ROOT, urlPath));

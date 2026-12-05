@@ -121,8 +121,8 @@ function plants(list, mats) {
   return g;
 }
 
-const SKIES = {
-  day: { top: '#3f78d8', mid: '#86b6f0', horizon: '#d9ecff', ground: '#9fb8cf', sun: '#fff4d6', sunDir: [0.55, 0.62, -0.56], cloud: '#ffffff', cloudShade: '#b9cbe6', fog: '#cfe3f7' },
+const SKIES = {   // day: bright saturated blue like a sunny game screenshot
+  day: { top: '#2f7fe0', mid: '#5fa8f0', horizon: '#b4dcff', ground: '#8fb3d6', sun: '#fff4d6', sunDir: [0.55, 0.62, -0.56], cloud: '#ffffff', cloudShade: '#c9d9ef', fog: '#b4dcff' },
   sunset: { top: '#3a3f8f', mid: '#c46a9a', horizon: '#ffb36b', ground: '#6a4a6a', sun: '#ffd28a', sunDir: [-0.35, 0.12, -0.93], cloud: '#ffd0b8', cloudShade: '#8a6aa8', fog: '#e8a58a' },
 };
 
@@ -152,23 +152,74 @@ function makeSky() {
   return sky;
 }
 
-/** Puffy rounded clouds (shader-pack style): clusters of soft spheres far behind the player. */
-function makeClouds() {
-  const r = rng(77), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), sc = new THREE.Vector3();
-  const puffs = [];
-  for (let c = 0; c < 24; c++) {
-    const ang = -Math.PI / 2 + (r() - 0.5) * Math.PI * 1.4, dist = 330 + r() * 230, cy = 55 + r() * 85;
-    const cx = Math.cos(ang) * dist, cz = Math.sin(ang) * dist, R = 16 + r() * 16, n = 5 + Math.floor(r() * 6);
-    for (let i = 0; i < n; i++) {
-      const pr = R * (0.55 + r() * 0.55);
-      puffs.push([cx + (r() - 0.5) * R * 3.4, cy + r() * R * 0.45 + pr * 0.2, cz + (r() - 0.5) * R * 1.4, pr]);
-    }
+/** Minecraft clouds: the cloud map (the game's own clouds.png when available) as a layer of flat blocks, drifting. */
+const CLOUD_CELL = 24, CLOUD_H = 8, CLOUD_Y = 118, CLOUD_N = 48;   // cells across; one cell = one cloud pixel
+function cloudMask(img) {
+  const n = CLOUD_N, mask = [];
+  if (img) {
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0);
+    const d = ctx.getImageData(0, 0, n, n).data;
+    for (let i = 0; i < n * n; i++) mask.push(d[i * 4 + 3] > 128);
+  } else {
+    const r = rng(41);
+    const blobs = Array.from({ length: 40 }, () => [r() * n, r() * n, 1.5 + r() * 3.5]);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) mask.push(blobs.some(([bx, by, br]) => (x - bx) ** 2 + ((y - by) * 1.6) ** 2 < br * br));
   }
-  const mat = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#b9cbe6', emissiveIntensity: 0.7, roughness: 1, fog: false });
-  const mesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 18, 12), mat, puffs.length);
-  puffs.forEach(([x, y, z, pr], i) => mesh.setMatrixAt(i, m4.compose(v.set(x, y, z), q, sc.set(pr * 1.25, pr * 0.8, pr))));
+  return mask;
+}
+function makeClouds(mask) {
+  const n = CLOUD_N, cells = [];
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (mask[y * n + x]) cells.push([x, y]);
+  const mat = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: '#c9d9ef', emissiveIntensity: 0.75, roughness: 1, transparent: true, opacity: 0.92, fog: false });
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(CLOUD_CELL, CLOUD_H, CLOUD_CELL), mat, cells.length * 2);
+  const m4 = new THREE.Matrix4(), W = n * CLOUD_CELL;
+  // Two copies side by side so the layer can wrap while drifting along +x.
+  cells.forEach(([x, y], i) => {
+    for (let k = 0; k < 2; k++) mesh.setMatrixAt(i * 2 + k, m4.makeTranslation((x + 0.5) * CLOUD_CELL - W + k * W, CLOUD_Y, (y + 0.5) * CLOUD_CELL - W * 0.85));
+  });
   mesh.frustumCulled = false;
+  mesh.userData.width = W;
   return mesh;
+}
+
+/** The game's own block textures (from the installed Minecraft, via the local server), tinted like a plains biome. */
+const GRASS_TINT = '#91bd59', FOLIAGE_TINT = '#77ab2f';
+async function loadMcTextures() {
+  const img = (name) => new Promise((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = fail; i.src = `/api/mc/${name}.png`; });
+  const toTex = (canvas) => {
+    const t = new THREE.CanvasTexture(canvas);
+    t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  // First 16x16 frame (some textures are animation strips), optional tint, optional overlay drawn tinted on top.
+  const draw = (base, tint, over, overTint) => {
+    const c = document.createElement('canvas'); c.width = c.height = 16;
+    const ctx = c.getContext('2d');
+    const layer = (im, t) => {
+      const l = document.createElement('canvas'); l.width = l.height = 16;
+      const lc = l.getContext('2d'); lc.drawImage(im, 0, 0, 16, 16, 0, 0, 16, 16);
+      if (t) { lc.globalCompositeOperation = 'multiply'; lc.fillStyle = t; lc.fillRect(0, 0, 16, 16); lc.globalCompositeOperation = 'destination-in'; lc.drawImage(im, 0, 0, 16, 16, 0, 0, 16, 16); }
+      ctx.drawImage(l, 0, 0);
+    };
+    layer(base, tint);
+    if (over) layer(over, overTint);
+    return toTex(c);
+  };
+  const names = ['grass_block_top', 'grass_block_side', 'grass_block_side_overlay', 'dirt', 'dark_oak_planks', 'dark_oak_log', 'dark_oak_log_top',
+    'glass', 'bookshelf', 'oak_log', 'oak_log_top', 'oak_leaves', 'poppy', 'dandelion'];
+  const I = Object.fromEntries(await Promise.all(names.map(async (n) => [n, await img(`block/${n}`)])));
+  const grassPlant = await img('block/short_grass').catch(() => img('block/grass'));
+  const clouds = await img('environment/clouds').catch(() => null);
+  return {
+    T: {
+      grassTop: draw(I.grass_block_top, GRASS_TINT), grassSide: draw(I.grass_block_side, null, I.grass_block_side_overlay, GRASS_TINT), dirt: draw(I.dirt),
+      planks: draw(I.dark_oak_planks), logSide: draw(I.dark_oak_log), logTop: draw(I.dark_oak_log_top), glass: draw(I.glass), bookshelf: draw(I.bookshelf),
+      oakLog: draw(I.oak_log), oakLogTop: draw(I.oak_log_top), leaves: draw(I.oak_leaves, FOLIAGE_TINT), poppy: draw(I.poppy), dandelion: draw(I.dandelion),
+      tallGrass: draw(grassPlant, GRASS_TINT),
+    },
+    clouds,
+  };
 }
 
 function grassField(mats, room) {
@@ -223,80 +274,59 @@ function darkOakRoom(mats) {
   return g;
 }
 
-/** Gaming chair facing the camera (+z). Seat top at y = SEAT_TOP. */
-export const SEAT_TOP = 6;
-function gamingChair() {
-  const g = new THREE.Group();
-  const black = new THREE.MeshStandardMaterial({ color: '#1c1d22', roughness: 0.75 });
-  const red = new THREE.MeshStandardMaterial({ color: '#c8202e', roughness: 0.7 });
-  const metal = new THREE.MeshStandardMaterial({ color: '#4a4d55', roughness: 0.4, metalness: 0.6 });
-  const box = (mat, w, h, d, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y + h / 2, z); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
-  box(black, 14, 2.5, 13, 0, SEAT_TOP - 2.5, 0.5);             // seat
-  box(red, 2, 3, 13, -7.5, SEAT_TOP - 2.5, 0.5); box(red, 2, 3, 13, 7.5, SEAT_TOP - 2.5, 0.5);   // seat bolsters
-  box(metal, 2, SEAT_TOP - 3.5, 2, 0, 1, 0);                     // gas lift
-  for (let i = 0; i < 5; i++) {                                  // star base + wheels
-    const a = (i / 5) * Math.PI * 2, leg = box(metal, 1.6, 1, 9, Math.sin(a) * 4.5, 0.8, Math.cos(a) * 4.5);
-    leg.rotation.y = a;
-    box(black, 1.6, 1.4, 1.6, Math.sin(a) * 9, 0, Math.cos(a) * 9);
-  }
-  box(black, 14, 21, 2.5, 0, SEAT_TOP, -4);                      // backrest
-  box(red, 2.5, 19, 3.5, -7.4, SEAT_TOP + 1, -3.8); box(red, 2.5, 19, 3.5, 7.4, SEAT_TOP + 1, -3.8);   // side wings
-  box(red, 8, 3, 1, 0, SEAT_TOP + 17, -2.6);                     // neck pillow
-  box(black, 10, 4, 2.5, 0, SEAT_TOP + 21, -4);                  // headrest
-  for (const s of [-1, 1]) {                                     // armrests
-    box(metal, 1.2, 6, 1.2, s * 9.6, SEAT_TOP - 1.5, 0);
-    box(black, 2.4, 1.2, 8, s * 9.6, SEAT_TOP + 4.5, 0.5);
-  }
-  return g;
-}
-
 export class World {
   constructor(stage) {
     this.stage = stage;
     this.group = new THREE.Group();
     stage.scene.add(this.group);
     this.key = null;
+    this.onChange = null;   // called once the game's textures arrive, to rebuild with them
   }
 
   /** scene: settings.scene. showSky: false when the background is transparent / green / an image. */
   apply(scene, modelScale, showSky) {
-    const key = `${scene.world}|${scene.sky}|${scene.sit}|${modelScale}`;
-    if (key !== this.key) this.build(scene, modelScale);
-    this.key = key;
     const has = scene.world !== 'none';
+    if (has && !this.loading) {   // try the installed game's textures once; fall back to the drawn ones
+      this.loading = loadMcTextures().then((r) => { this.mc = r; this.T = r.T; this.key = null; this.onChange?.(); })
+        .catch(() => console.info('Minecraft textures not found: using the built-in drawn textures'));
+    }
+    const key = `${scene.world}|${scene.sky}|${!!this.mc}`;
+    if (key !== this.key) this.build(scene);
+    this.key = key;
     if (this.sky) this.sky.visible = this.clouds.visible = has && showSky;
     const S = SKIES[scene.sky] || SKIES.day;
-    this.stage.scene.fog = has && scene.world === 'grass' && showSky ? new THREE.Fog(S.fog, 180, 520) : null;
+    this.stage.scene.fog = has && scene.world === 'grass' && showSky ? new THREE.Fog(S.fog, 240, 640) : null;
     return has;
   }
 
-  build(scene, modelScale) {
+  build(scene) {
     for (const o of [...this.group.children]) { this.group.remove(o); o.traverse((n) => { n.geometry?.dispose(); }); }
     this.sky = this.clouds = null;
     const world = scene.world;
-    if (world !== 'none') {
-      const T = (this.T ||= makeTextures());
-      const glass = lit(T.glass, { transparent: true, depthWrite: false });
-      const cut = (map) => lit(map, { alphaTest: 0.5, side: THREE.DoubleSide });
-      const six = (side, top, bottom = top) => [lit(side), lit(side), lit(top), lit(bottom), lit(side), lit(side)];
-      const mats = {
-        grass: six(T.grassSide, T.grassTop, T.dirt), dirt: lit(T.dirt), planks: lit(T.planks), log: six(T.logSide, T.logTop),
-        glass, bookshelf: six(T.bookshelf, T.planks), oakLog: six(T.oakLog, T.logTop), leaves: cut(T.leaves),
-        poppy: cut(T.poppy), dandelion: cut(T.dandelion), tallGrass: cut(T.tallGrass),
-      };
-      mats.grass[2].color = new THREE.Color('#ffffff');
-      this.group.add(grassField(mats, world === 'house'));
-      if (world === 'house') this.group.add(darkOakRoom(mats));
-      const S = SKIES[scene.sky] || SKIES.day, u = (this.sky = makeSky()).material.uniforms;
-      for (const k of ['top', 'mid', 'horizon', 'ground', 'sun']) u[k].value.set(S[k]);
-      u.sunDir.value.fromArray(S.sunDir).normalize();
-      this.clouds = makeClouds();
-      this.clouds.material.color.set(S.cloud); this.clouds.material.emissive.set(S.cloudShade);
-      this.group.add(this.sky, this.clouds);
-    }
-    if (scene.sit) { const c = gamingChair(); c.scale.setScalar(modelScale); this.group.add(c); }
+    if (world === 'none') return;
+    const T = (this.T ||= makeTextures());
+    const glass = lit(T.glass, { transparent: true, depthWrite: false });
+    const cut = (map) => lit(map, { alphaTest: 0.5, side: THREE.DoubleSide });
+    const six = (side, top, bottom = top) => [lit(side), lit(side), lit(top), lit(bottom), lit(side), lit(side)];
+    const mats = {
+      grass: six(T.grassSide, T.grassTop, T.dirt), dirt: lit(T.dirt), planks: lit(T.planks), log: six(T.logSide, T.logTop),
+      glass, bookshelf: six(T.bookshelf, T.planks), oakLog: six(T.oakLog, T.oakLogTop || T.logTop), leaves: cut(T.leaves),
+      poppy: cut(T.poppy), dandelion: cut(T.dandelion), tallGrass: cut(T.tallGrass),
+    };
+    this.group.add(grassField(mats, world === 'house'));
+    if (world === 'house') this.group.add(darkOakRoom(mats));
+    const S = SKIES[scene.sky] || SKIES.day, u = (this.sky = makeSky()).material.uniforms;
+    for (const k of ['top', 'mid', 'horizon', 'ground', 'sun']) u[k].value.set(S[k]);
+    u.sunDir.value.fromArray(S.sunDir).normalize();
+    this.clouds = makeClouds(cloudMask(this.mc?.clouds));
+    this.clouds.material.color.set(S.cloud); this.clouds.material.emissive.set(S.cloudShade);
+    this.group.add(this.sky, this.clouds);
   }
 
-  /** Slow cloud drift. */
-  tick(dt) { if (this.clouds?.visible) this.clouds.rotation.y += dt * 0.004; }
+  /** Clouds drift slowly along +x and wrap, like in game. */
+  tick(dt) {
+    const c = this.clouds;
+    if (!c?.visible) return;
+    c.position.x = (c.position.x + dt * 3) % c.userData.width;
+  }
 }

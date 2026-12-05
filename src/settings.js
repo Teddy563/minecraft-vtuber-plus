@@ -173,7 +173,6 @@ export const DEFAULTS = () => ({
     camera: null,            // { pos:[x,y,z], target:[x,y,z] } saved from orbit
     world: 'none',           // none | grass | house  (block scenes around the player)
     sky: 'day',              // day | sunset  (shader sky + rounded clouds, shown with the 'Solid colour' background)
-    sit: false,              // sit on a gaming chair
     frame: 'window',         // window | 16:9 | 9:16  (letterboxed output frame)
     simple: false,           // simple view: no settings panel, just a small bar
   },

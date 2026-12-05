@@ -39,6 +39,7 @@ class App {
     this.avatar = new Avatar();
     this.stage.scene.add(this.avatar.root);
     this.world = new World(this.stage);
+    this.world.onChange = () => this.applyScene();
     this.tracker = new FaceTracker($('video'));
     this.tracker.onEnded = () => this.reconnectCamera();
     this.filter = new PoseFilter();
@@ -221,8 +222,7 @@ class App {
   applyInputPose(pose, now) {
     const k = this.keys ||= new Set(), on = this.settings.animation.walkKeys && k.size;
     const shift = this.shiftDown;
-    const walkOn = on && !this.settings.scene.sit;
-    pose.walk = { x: walkOn ? +k.has('KeyD') - +k.has('KeyA') : 0, z: walkOn ? +k.has('KeyW') - +k.has('KeyS') : 0, run: !!shift };
+    pose.walk = { x: on ? +k.has('KeyD') - +k.has('KeyA') : 0, z: on ? +k.has('KeyW') - +k.has('KeyS') : 0, run: !!shift };
     pose.mood = this.forcedMood || pose.mood || '';
     const E = this.emote, dur = { wave: 2.5, nod: 1.2, headbang: 3 }[E?.id];
     if (E && dur && now - E.t0 > dur * 1000) this.emote = null;

@@ -539,17 +539,6 @@ export class Avatar {
     const kIdleR = rad(8) * Math.max(0, shift), kIdleL = rad(8) * Math.max(0, -shift);
     if (jk) { kR += kIdleR; kL += kIdleL; } else { g.rightLeg.rotation.x -= 0.4 * kIdleR; g.leftLeg.rotation.x -= 0.4 * kIdleL; }
     this.root.position.set((0.3 * shift + (B?.shift || 0) + Math.sin(t * 0.45) * 0.25 * bs) * m.scale, -walkBob * m.scale, 0);
-    // Sitting (gaming chair): thighs forward, shins down, hips lowered onto the seat (world.js SEAT_TOP = hip - 2).
-    const sitT = settings.scene?.sit ? 1 : 0;
-    const sw = (this.sitW = (this.sitW ?? sitT) + (sitT - (this.sitW ?? sitT)) * Math.min(1, dt * 5));
-    if (sw > 0.001) {
-      for (const leg of [g.rightLeg, g.leftLeg]) leg.rotation.x += (-Math.PI / 2 - leg.rotation.x) * sw;
-      g.rightLeg.rotation.z += -0.06 * sw; g.leftLeg.rotation.z += 0.06 * sw;
-      if (jk) { kR += (Math.PI / 2 - kR) * sw; kL += (Math.PI / 2 - kL) * sw; }
-      this.root.position.x *= 1 - 0.8 * sw;
-      this.root.position.y -= 4 * sw * m.scale;
-      g.torso.rotation.x -= 0.05 * sw;
-    }
 
     // Tracked arms: blend from the idle pose towards the tracked rotation.
     // Arm rotations come in avatar space; the arms hang off the torso, so undo its rotation.
