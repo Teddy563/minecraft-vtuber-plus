@@ -305,7 +305,7 @@ export class PoseFilter {
       if (tr.mirror) { [L, R] = [R, L]; [lL, lR] = [lR, lL]; }
       const bsrc = settings.face.blinkSource;   // random blinks come from IdleGaze
       if (bsrc === 'random') { p.blinkL = p.blinkR = false; p.lidL = p.lidR = 0; }
-      else { p.blinkL = L; p.blinkR = R; p.lidL = L ? 1 : lL; p.lidR = R ? 1 : lR; }
+      else { p.blinkL = L; p.blinkR = R; p.lidL = L ? 1 : settings.face.trackOpenness ? lL : 0; p.lidR = R ? 1 : settings.face.trackOpenness ? lR : 0; }
       // Eyes and brows move continuously: a dead zone, then a linear ramp up to full deflection.
       const fe = settings.face, ease = (cur, v) => cur + (v - cur) * (1 - Math.exp(-dt * 20));
       if (fe.eyeLook && !L && !R) {   // while blinking the gaze is held (lids make it unreliable)

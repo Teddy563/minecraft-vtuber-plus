@@ -37,7 +37,7 @@ export class EyeLayer {
       const cy = top - h / 2, h2 = h * (settings.face.eyeHeight ?? 1), top2 = cy + h2 / 2, ps = settings.face.pupilSize ?? 1, qw = pw * ps, qh = ph * ps;
       const pcx = -4 + (e.p.c0 + e.p.c1 + 1) / 2, pcy = 8 - (e.p.r0 + e.p.r1 + 1) / 2;
       const pupil = mk(quad(qw, qh, e.pupil), pcx, pcy, z + 0.05);
-      const lid = mk(quad(w, h2, layout.lid, true), cx, top2, z + 0.075);
+      const lid = mk(quad(w, h2, e.lid || layout.lid, true), cx, top2, z + 0.075);
       lid.visible = false;
       return {
         e, w, h: h2, close: 0, cxe: cx, left: e.side === 'left', innerDownSign: e.side === 'right' ? -1 : 1,
@@ -64,7 +64,9 @@ export class EyeLayer {
       E.pupil.scale.y = (1 - 0.5 * Math.max(0, ly)) * (1 - (md.pupil || 0));
       E.pupil.scale.x = 1 - (md.pupil || 0);
       const lid = Math.max(E.left ? pose.lidL || 0 : pose.lidR || 0, (E.left ? pose.blinkL : pose.blinkR) ? 1 : 0);
-      const target = Math.max(lid, (pose.squint || 0) * 0.5, (Math.max(0, -ly) * 0.5) / E.h, md.lid || 0);
+      // Resting eyes are fully open: openness tracking (squint, looking down) is opt-in and needs a strong squint.
+      const open = settings.face.trackOpenness ? Math.max(Math.max(0, (pose.squint || 0) - 0.5) * 0.5, (Math.max(0, -ly) * 0.5) / E.h) : 0;
+      const target = Math.max(lid, open, md.lid || 0);
       E.close += (target - E.close) * Math.min(1, dt * 60);
       E.lid.visible = E.close > 0.01;
       E.lid.scale.y = Math.max(E.close, 0.0001);

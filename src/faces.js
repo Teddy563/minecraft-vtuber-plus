@@ -141,7 +141,7 @@ function eyesPatch(g, look, showBrows) {
   const { skinTone, rows, cols } = detectEyes(g);
   const patch = emptyPatch();
   const hex = (rgb) => rgbToHex(...rgb);
-  const lid = skinTone.map((v) => v * 0.82);
+  const lid = skinTone;
   for (const eye of cols) {
     if (!eye.length) continue;
     // Pupils = the darker cells of the eye, whites = the lighter ones.
@@ -202,7 +202,9 @@ export function eyeLayout(skin, settings) {
   const data = new ImageData(new Uint8ClampedArray(skin.data.data), skin.data.width, skin.data.height);
   applyPatch(data, skin.data, s, (settings.face.patches || {}).neutral, showOuter);
   const g = faceGrid(skin, showOuter, data);
-  const { skinTone, rows, cols } = detectEyes(g);
+  const { skinTone, isSkin, rows, cols } = detectEyes(g);
+  // Lid colour = the actual face pixel just above this eye (falls back to the dominant skin tone).
+  const lidAbove = (r, cs) => { const px = g[Math.max(0, r - 1)][cs[0]]; return isSkin(px) ? px : skinTone; };
   const eyes = [];
   for (const [side, cs] of [['right', cols[0]], ['left', cols[1]]]) {
     if (!cs.length) continue;
@@ -223,12 +225,12 @@ export function eyeLayout(skin, settings) {
       side, c0: Math.min(...cs), c1: Math.max(...cs), r0, r1: eRows[eRows.length - 1],
       white: cells.find((x) => x.l > mid).rgb, pupil: dark.reduce((a, b) => (b.l < a.l ? b : a)).rgb,
       p: { c0: Math.min(...dark.map((x) => x.c)), c1: Math.max(...dark.map((x) => x.c)), r0: Math.min(...dark.map((x) => x.r)), r1: Math.max(...dark.map((x) => x.r)) },
-      covered, browRow: Math.max(0, r0 - 2),
+      lid: lidAbove(r0, cs), covered, browRow: Math.max(0, r0 - 2),
       browCovered: covered || browRows.some((r) => cs.some((c) => outerCovers(skin.data, s, c, r, showOuter))),
     });
   }
   const hair = mostCommon(g.slice(0, 2).flat());
-  return { eyes, lid: skinTone.map((v) => v * 0.82), brow: hair.map((v) => v * 0.6) };
+  return { eyes, lid: skinTone, brow: hair.map((v) => v * 0.6) };
 }
 
 /** Distinct colours on the face, most common first (for the editor palette). */
@@ -258,7 +260,7 @@ export function autoPatches(skin, showOuter) {
   if (mouthCols.length < 2) mouthCols = [3, 4];
   const row2 = mouthRow < 7 ? mouthRow + 1 : mouthRow - 1;
 
-  const lid = rgbToHex(...skinTone.map((v) => v * 0.82));
+  const lid = rgbToHex(...skinTone);
   const blink = emptyPatch(), quiet = emptyPatch(), loud = emptyPatch();
   for (const r of eyeRows) for (const c of eyeCols) blink[r * 8 + c] = lid;
   for (const c of mouthCols) { quiet[mouthRow * 8 + c] = '#3a1418'; loud[mouthRow * 8 + c] = '#3a1418'; loud[row2 * 8 + c] = '#7a2530'; }

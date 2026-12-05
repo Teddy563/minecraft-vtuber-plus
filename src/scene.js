@@ -106,7 +106,7 @@ export class Stage {
       light.intensity = cfg.enabled === false ? 0 : cfg.intensity;
       light.position.set(cfg.x, cfg.y, cfg.z);
       light.castShadow = L.shadows && !!cfg.castShadow;
-      light.shadow.radius = L.shadowRadius;
+      light.shadow.radius = L.shadowRadius * s.perf.shadowSize / 2048;   // radius is in texels: keep the same soft look at higher resolution
       light.shadow.intensity = L.shadowIntensity;
       if (light.isDirectionalLight) this.fitShadow(light, L.fitShadow, s.model.scale);
       const size = s.perf.shadowSize;

@@ -41,6 +41,7 @@ export function buildGui(app) {
   const fFace = gui.addFolder('Expressions (faces)');
   fFace.add({ open: () => app.editor.toggle(true) }, 'open').name('✏️ Open face editor');
   const reFace = () => { app.avatar.invalidateFaces(); save(); };
+  fFace.add(s.face, 'trackOpenness').name('Squint lowers lids (off = open)');
   fFace.add(s.face, 'eyeLayer').name('3D eye layer (smooth eyes)').onChange(() => { app.avatar.invalidateFaces(); save(); });
   fFace.add(s.face, 'eyeHeight', 1, 1.6, 0.05).name('Eye height').onChange(reFace);
   fFace.add(s.face, 'pupilSize', 0.3, 1, 0.05).name('Pupil size').onChange(reFace);
@@ -164,8 +165,9 @@ export function buildGui(app) {
   fLook.add(s.lighting, 'saturation', 0, 2, 0.01).name('Saturation').onChange(relight);
   fLook.add(s.lighting, 'rimFresnel', 0, 2, 0.01).name('Rim light on edges').onChange(relight);
   fLook.add(s.lighting, 'edgeGlimmer', 0, 1.5, 0.01).name('Edge glimmer').onChange(relight);
-  fLook.add(s.lighting, 'edgeWidth', 0.03, 0.5, 0.01).name('Edge glimmer width').onChange(relight);
+  fLook.add(s.lighting, 'edgeWidth', 0.01, 0.1, 0.005).name('Edge line width (max)').onChange(relight);
   fLook.add(s.lighting, 'edgeAmbient', 0, 1, 0.01).name('Edge glint from sky').onChange(relight);
+  fLook.add(s.lighting, 'edgeShadow', 0, 1, 0.01).name('Edge shadow line (away from light)').onChange(relight);
   fLook.add(s.lighting, 'rimPower', 1, 6, 0.1).name('Rim tightness').onChange(relight);
   fLook.add(s.lighting, 'shadowRadius', 0, 8, 0.1).name('Shadow softness').onChange(relight);
   fLook.add(s.lighting, 'shadowIntensity', 0, 1, 0.01).name('Shadow strength').onChange(relight);

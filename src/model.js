@@ -264,7 +264,7 @@ export class Avatar {
     this.look = {
       uSat: { value: 1 }, uContrast: { value: 1 }, uRimStrength: { value: 0 }, uRimPower: { value: 3 },
       uRimDir: { value: new THREE.Vector3(0, 0, -1) }, uRimColor: { value: new THREE.Color() },
-      uGlim: { value: 0 }, uGlimAmb: { value: new THREE.Color() }, uGlimW: { value: 0.4 },
+      uGlim: { value: 0 }, uGlimAmb: { value: new THREE.Color() }, uGlimW: { value: 0.06 }, uEdgeShadow: { value: 0 },
     };
     const hook = (mat, key, rim) => {
       mat.customProgramCacheKey = () => key;
@@ -272,23 +272,21 @@ export class Avatar {
         Object.assign(sh.uniforms, this.look);
         if (rim) sh.vertexShader = 'attribute vec3 bcen; attribute vec3 bhalf; attribute float bcov; varying float vCov; varying vec3 vLoc; varying vec3 vBC; varying vec3 vBH; varying vec3 vNl;\n' + sh.vertexShader
           .replace('#include <begin_vertex>', '#include <begin_vertex>\n vLoc = position; vBC = bcen; vBH = bhalf; vNl = normal; vCov = bcov;');
-        sh.fragmentShader = 'uniform float uSat; uniform float uContrast; uniform float uRimStrength; uniform float uRimPower; uniform vec3 uRimDir; uniform vec3 uRimColor; uniform float uGlim; uniform vec3 uGlimAmb; uniform float uGlimW;\n' + (rim ? 'varying float vCov; varying vec3 vLoc; varying vec3 vBC; varying vec3 vBH; varying vec3 vNl;\n' : '') + sh.fragmentShader
+        sh.fragmentShader = 'uniform float uSat; uniform float uContrast; uniform float uRimStrength; uniform float uRimPower; uniform vec3 uRimDir; uniform vec3 uRimColor; uniform float uGlim; uniform vec3 uGlimAmb; uniform float uGlimW; uniform float uEdgeShadow;\n' + (rim ? 'varying float vCov; varying vec3 vLoc; varying vec3 vBC; varying vec3 vBH; varying vec3 vNl;\n' : '') + sh.fragmentShader
           .replace('#include <opaque_fragment>', (rim ? `
             if (uGlim > 0.0 && vBH.x > 0.0 && vCov < 0.95) {
               vec3 an = abs(vNl);
               vec3 ed = vBH - abs(vLoc - vBC);
-              float outer = 1.0 - step(-0.015, dot(ed, an));            // outer layer sits outside the box
+              float outer = 1.0 - step(-0.015, dot(ed, an));            // outer layer sits outside the box: no edge line
               vec3 lat = ed + 100.0 * an;
               float edgeD = max(min(lat.x, min(lat.y, lat.z)), 0.0);
-              vec3 lat2 = ed - 200.0 * an;
-              float far = max(max(lat2.x, max(lat2.y, lat2.z)), 0.0);   // distance to the second-nearest edge
-              float corner = 1.0 - smoothstep(0.0, 2.5, far);           // 1 at corners, 0 along mid-edges
-              float aa = fwidth(edgeD);                                 // screen-space AA: crisp hairline at any zoom
-              float w = max(uGlimW * (1.0 + 1.0 * corner) * mix(1.0, 0.6, outer), aa * 0.75);
-              float t = 1.0 - clamp(edgeD / (w + aa), 0.0, 1.0);          // rounded-bevel gradient: brightest at the very edge
-              float em = t * t * (1.0 + 0.6 * corner) * mix(1.0, 0.8, outer) * (1.0 - smoothstep(0.3, 0.9, vCov));
+              float aa = fwidth(edgeD);                                 // never wider than ~1 screen px
+              float lw = max(uGlimW, aa);
+              float line = (1.0 - smoothstep(lw - aa, lw, edgeD)) * (1.0 - outer) * (1.0 - smoothstep(0.3, 0.9, vCov));
               float dl = dot(reflectedLight.directDiffuse, vec3(0.3333));
-              outgoingLight += (reflectedLight.directDiffuse * 2.0 + vec3(dl * 0.6) + uGlimAmb * (0.5 + 0.5 * dot(vColor.rgb, vec3(0.3333)))) * em * uGlim;
+              float lit = smoothstep(0.1, 0.45, dl / max(dot(diffuseColor.rgb, vec3(0.3333)), 0.08));   // N.L and shadow map of this face
+              outgoingLight += (reflectedLight.directDiffuse * 1.5 + vec3(dl * 0.5) + uGlimAmb * 0.25) * line * lit * uGlim;
+              outgoingLight *= 1.0 - line * (1.0 - lit) * uEdgeShadow;
             }
             float fr = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), uRimPower);
             outgoingLight += uRimColor * fr * saturate(dot(normal, uRimDir)) * uRimStrength * vColor.rgb;
@@ -385,7 +383,7 @@ export class Avatar {
     const L = settings.lighting, u = this.look;
     u.uSat.value = L.saturation; u.uContrast.value = L.contrast;
     u.uRimStrength.value = L.rimFresnel; u.uRimPower.value = L.rimPower;
-    u.uGlimAmb.value.set(L.edgeAmbientColor || L.skyColor).multiplyScalar(L.edgeAmbient * 2.0); u.uGlim.value = L.edgeGlimmer; u.uGlimW.value = L.edgeWidth;
+    u.uGlimAmb.value.set(L.edgeAmbientColor || L.skyColor).multiplyScalar(L.edgeAmbient * 2.0); u.uGlim.value = L.edgeGlimmer; u.uGlimW.value = L.edgeWidth; u.uEdgeShadow.value = L.edgeShadow ?? 0;
   }
 
   /** Aim the fresnel rim at the strongest non-shadowing back light (view space). Called before each render. */
@@ -537,8 +535,8 @@ export class Avatar {
 
     // ---- Moods (eyes + body, never the mouth) and body emotes. Applied after tracking so emotes win.
     const MOODS = {
-      happy: { lid: 0.35, bob: 0.03 }, sad: { tilt: 1, pitch: 0.15, arm: 0.05 },
-      angry: { brow: -1, lid: 0.25, pitch: 0.08, torso: 0.05 }, surprised: { brow: 1, pupil: 0.3, pitch: -0.1 },
+      happy: { lid: 0.2, bob: 0.03 }, sad: { tilt: 1, pitch: 0.15, arm: 0.05 },
+      angry: { brow: -1, lid: 0.12, pitch: 0.08, torso: 0.05 }, surprised: { brow: 1, pupil: 0.3, pitch: -0.1 },
     };
     const mt = MOODS[pose.mood] || {}, mv = (this.mv ||= { lid: 0, brow: 0, tilt: 0, pupil: 0, pitch: 0, bob: 0, arm: 0, torso: 0 });
     for (const k in mv) mv[k] += ((mt[k] || 0) - mv[k]) * Math.min(1, dt * 6);
