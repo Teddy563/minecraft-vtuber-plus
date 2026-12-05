@@ -169,18 +169,28 @@ export const DEFAULTS = () => ({
   },
 });
 
-// One-time migration: settings saved by an older version get the new look defaults
-// (3D outer layer, smooth centred pupils, no brows, calmer smoothing) instead of the old ones.
+// Migrations: each step drops the keys whose defaults changed in that version, so those users get the new
+// default once, and nothing else they chose is touched. Steps run in order from the saved version.
+const drop = (o, ...ks) => { if (o) for (const k of ks) delete o[k]; };
+const STEPS = {
+  // v4: 3D outer layer, smooth centred pupils, no brows, calmer smoothing.
+  4: (o) => {
+    drop(o.model, 'outerStyle', 'outerThickness', 'outerThicknessHead', 'outerGap');
+    drop(o.face, 'lookStep', 'browThreshold', 'browTracking', 'showBrows', 'autoBlink', 'blinkSource', 'pupilSize', 'eyeHeight', 'idleIntensity');
+    drop(o.tracking, 'smoothing');
+    drop(o.emotes, 'smileTh', 'frownTh', 'wideTh', 'angryTh');
+  },
+  5: (o) => drop(o.face, 'eyeHeight'),   // eyes exactly as the skin draws them (1.25 -> 1)
+  6: (o) => {                            // eyes open at rest, hairline edge glint, 4096 shadow map
+    drop(o.face, 'trackOpenness');
+    drop(o.lighting, 'edgeWidth', 'edgeAmbient');
+    drop(o.perf, 'shadowSize');
+  },
+};
 function migrate(saved) {
   if (!saved || typeof saved !== 'object' || (saved.version || 0) >= SETTINGS_VERSION) return saved;
   const out = JSON.parse(JSON.stringify(saved));
-  const drop = (o, ...ks) => { if (o) for (const k of ks) delete o[k]; };
-  drop(out.model, 'outerStyle', 'outerThickness', 'outerThicknessHead', 'outerGap');
-  drop(out.face, 'lookStep', 'browThreshold', 'browTracking', 'showBrows', 'autoBlink', 'blinkSource', 'pupilSize', 'eyeHeight', 'idleIntensity', 'trackOpenness');
-  drop(out.tracking, 'smoothing');
-  drop(out.lighting, 'edgeWidth', 'edgeAmbient');
-  drop(out.perf, 'shadowSize');
-  drop(out.emotes, 'smileTh', 'frownTh', 'wideTh', 'angryTh');
+  for (let v = (saved.version || 0) + 1; v <= SETTINGS_VERSION; v++) STEPS[v]?.(out);
   out.version = SETTINGS_VERSION;
   return out;
 }
