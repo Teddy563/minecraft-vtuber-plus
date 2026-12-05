@@ -192,32 +192,28 @@ function buildPart(def, skin, opts) {
         }
       }
     }
-    // 3D-skin-layers style: ONE cube per cell. A cell on an edge/corner with several outer pixels
-    // becomes a single cube extended outward along each of those faces (no double edges, no notches).
-    const lim = [W, H, D], dimTx = lim.map((n) => n * e);
-    for (const { cell, faces, main } of vox.values()) {
-      const lo = [0, 0, 0], hi = [0, 0, 0], ext = [];
-      for (let a = 0; a < 3; a++) {
-        const cl = P0[a] + cell[a] * e, gap = (1 - vs) * e / 2;
-        lo[a] = cl + gap; hi[a] = cl + e - gap;
-        if (faces.has(a * 2 + 1)) { hi[a] = P0[a] + dimTx[a] + t; ext.push(a); }
-        if (faces.has(a * 2)) { lo[a] = P0[a] - t; if (!ext.includes(a)) ext.push(a); }
-      }
-      if (ext.length === 1) {                      // plain face pixel: start just inside the base surface
-        const a = ext[0];
-        if (faces.has(a * 2 + 1)) lo[a] = P0[a] + dimTx[a] - SINK; else hi[a] = P0[a] + SINK;
-      }
+    // 3D-skin-layers style: the outer layer is the part's box inflated by t on every side with the
+    // outer texture mapped onto it, so each opaque pixel is one FULL cell of that inflated grid
+    // (cell = (size + 2t) / n texels), extruded inward by t onto the base surface. Pixels that meet at an
+    // edge / corner share cells exactly, so ears, cheeks and sleeves close with no gaps, notches or slivers.
+    const lim = [W, H, D];
+    const cellLo = (a, i) => P0[a] - t + i * (dims[a] + 2 * t) / lim[a], cellSz = (a) => (dims[a] + 2 * t) / lim[a];
+    const emit = (lo, hi, skip, color) => {
       const c = lo.map((v, a) => (v + hi[a]) / 2), hs = lo.map((v, a) => (hi[a] - v) / 2);
-      for (let a = 0; a < 3; a++) for (const sg of [-1, 1]) {
-        const fk = a * 2 + (sg > 0 ? 1 : 0);
-        if (faces.has(fk)) { buf.boxFace(c, hs, a, sg, faces.get(fk)); continue; }
-        if (faces.has(a * 2 + (sg > 0 ? 0 : 1))) continue;                      // faces the base
-        if (cell[a] === (sg > 0 ? lim[a] - 1 : 0)) continue;                    // flush with the base face
-        if (ext.length === 1) {                                                  // wall between two extruded pixels: hidden
-          const nb = cell.slice(); nb[a] += sg;
-          if (vox.get(nb[0] + W * (nb[1] + H * nb[2]))?.faces.has(faces.keys().next().value)) continue;
-        }
-        buf.boxFace(c, hs, a, sg, main);
+      for (let a = 0; a < 3; a++) for (const sg of [-1, 1]) if (!skip(a, sg)) buf.boxFace(c, hs, a, sg, color);
+    };
+    for (const { cell, faces } of vox.values()) {
+      const has = (a, sg) => faces.has(a * 2 + (sg > 0 ? 1 : 0));
+      for (const [fk, color] of faces) {
+        const a = fk >> 1, sg = fk & 1 ? 1 : -1;
+        const g = (x) => (1 - vs) * cellSz(x) / 2, lo = [0, 1, 2].map((x) => cellLo(x, cell[x]) + g(x)), hi = [0, 1, 2].map((x) => cellLo(x, cell[x]) + cellSz(x) - g(x));
+        if (sg > 0) { hi[a] = P0[a] + dims[a] + t; lo[a] = P0[a] + dims[a]; } else { lo[a] = P0[a] - t; hi[a] = P0[a]; }
+        emit(lo, hi, (b, sb) => {
+          if (b === a) return sb === -sg;                                          // face against the base: hidden
+          if (has(b, sb)) return true;                                             // closed by the pixel on that edge
+          const nb = cell.slice(); nb[b] += sb;
+          return !!vox.get(nb[0] + W * (nb[1] + H * nb[2]))?.faces.has(fk);        // wall between two neighbours
+        }, color);
       }
     }
     outerCover = total ? opaque / total : 0;
