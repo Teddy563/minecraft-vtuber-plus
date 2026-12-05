@@ -1,6 +1,11 @@
 // Renderer, camera, background, floor and the configurable light rig.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 export const CAMERA_PRESETS = {
   head:  { pos: [0, 28, 40],  target: [0, 28, 0] },
@@ -44,14 +49,14 @@ export class Stage {
   /** scale: 0.25..1 of the display's pixel density (capped at 2x). */
   setRenderScale(scale) {
     const ratio = Math.min(window.devicePixelRatio, 2) * scale;
-    if (ratio !== this.renderer.getPixelRatio()) this.renderer.setPixelRatio(ratio);
+    if (ratio !== this.renderer.getPixelRatio()) { this.renderer.setPixelRatio(ratio); this.sizeComposer(); }
   }
 
   /** Recording: render at a fixed pixel size (e.g. [1920, 1080], ratio 1) regardless of the window; null = back to the window. */
   setFixedSize(size) {
     this.fixed = size;
     this.renderer.domElement.style.objectFit = size ? 'contain' : '';   // preview letterboxes instead of stretching
-    if (size) this.renderer.setPixelRatio(1);
+    if (size) this.renderer.setPixelRatio(1);   // resize() below re-sizes the post passes too
     this.resize();
   }
 
@@ -66,6 +71,7 @@ export class Stage {
       Object.assign(st, { width: `${w}px`, height: `${h}px`, left: `calc(50% - ${w / 2}px)`, top: `calc(50% - ${h / 2}px)` });
     } else Object.assign(st, { width: '', height: '', left: '', top: '' });
     this.renderer.setSize(w, h, false);
+    this.sizeComposer();
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
   }
@@ -158,9 +164,39 @@ export class Stage {
     cam.updateProjectionMatrix();
   }
 
+  /** Thumbnail look for block scenes: depth-of-field (background soft, the character sharp) + a little bloom.
+   *  opts: { dof: 0..1, bloom: 0..1 } or null for plain rendering (transparent / green / image backgrounds). */
+  setPost(opts) {
+    this.postOpts = opts && (opts.dof > 0 || opts.bloom > 0) ? opts : null;
+    if (!this.postOpts) return;
+    if (!this.composer) {
+      this.composer = new EffectComposer(this.renderer);
+      this.composer.addPass(new RenderPass(this.scene, this.camera));
+      this.bokeh = new BokehPass(this.scene, this.camera, { focus: 100, aperture: 0, maxblur: 0 });
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0, 0.5, 0.92);
+      this.composer.addPass(this.bokeh); this.composer.addPass(this.bloom); this.composer.addPass(new OutputPass());
+      this.sizeComposer();
+    }
+    const { dof, bloom } = this.postOpts;
+    this.bokeh.enabled = dof > 0;
+    this.bokeh.uniforms.aperture.value = dof * 0.00008;
+    this.bokeh.uniforms.maxblur.value = dof * 0.012;
+    this.bloom.enabled = bloom > 0;
+    this.bloom.strength = bloom * 0.6;
+  }
+  sizeComposer() {
+    if (!this.composer) return;
+    const size = this.renderer.getDrawingBufferSize(new THREE.Vector2());
+    this.composer.setPixelRatio(1);
+    this.composer.setSize(size.x, size.y);
+  }
+
   render() {
     this.beforeRender?.();
     this.controls.update();
-    this.renderer.render(this.scene, this.camera);
+    if (this.postOpts) {
+      this.bokeh.uniforms.focus.value = this.camera.position.distanceTo(this.controls.target);
+      this.composer.render();
+    } else this.renderer.render(this.scene, this.camera);
   }
 }

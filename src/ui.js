@@ -1,6 +1,8 @@
 // Settings panel (lil-gui). Every change writes into app.settings and calls back into the app.
 import GUI from 'lil-gui';
 
+const THREE_DEG = Math.PI / 180;
+
 export function buildGui(app) {
   const s = app.settings;
   const gui = new GUI({ title: 'Minecraft VTuber  ·  H to hide', width: 320 });
@@ -133,6 +135,7 @@ export function buildGui(app) {
   const fAnim = gui.addFolder('Idle animation');
   fAnim.add(s.animation, 'breathing', 0, 3, 0.05).name('Breathing').onChange(save);
   fAnim.add(s.animation, 'bodySway', 0, 3, 0.05).name('Body tilt & sway').onChange(save);
+  fAnim.add(s.animation, 'bodySteps', 0, 2, 0.05).name('Steps when your body moves').onChange(save);
   fAnim.add(s.animation, 'idleArms', { 'At the desk': 'desk', Hanging: 'down' }).name('Idle arms').onChange(save);
   fAnim.add(s.animation, 'idleSway', 0, 3, 0.05).name('Arm sway').onChange(save);
   fAnim.add(s.animation, 'talkBob', 0, 3, 0.05).name('Talking head bob').onChange(save);
@@ -181,12 +184,27 @@ export function buildGui(app) {
   fLook.add(s.lighting, 'fitShadow').name('Fit shadows to model').onChange(relight);
   fLook.close();
   fLight.add(s.lighting, 'showHelpers').name('Show light positions').onChange(relight);
+  fLight.add({ add: () => addLight('directional', 'Key light', '#ffe2b8', 2.5, 35, 40) }, 'add').name('＋ Add key light (front side)');
+  fLight.add({ add: () => addLight('directional', 'Rim light', '#ffffff', 1.5, 160, 30) }, 'add').name('＋ Add rim light (behind)');
+  fLight.add({ add: () => addLight('directional', 'Fill light', '#a9c4ff', 0.5, -45, 15) }, 'add').name('＋ Add fill light (other side)');
   fLight.add({ add: () => addLight('directional') }, 'add').name('＋ Add directional light');
   fLight.add({ add: () => addLight('point') }, 'add').name('＋ Add point light');
   const lightFolders = [];
-  function addLight(type) {
-    s.lighting.lights.push({ name: `${type === 'point' ? 'Point' : 'Directional'} light ${s.lighting.lights.length + 1}`, type, color: '#ffffff', intensity: type === 'point' ? 1.5 : 1, x: 20, y: 30, z: 30, castShadow: false, range: 0 });
+  function addLight(type, name, color = '#ffffff', intensity = type === 'point' ? 1.5 : 1, dir = 30, height = 30) {
+    const l = { name: `${name || (type === 'point' ? 'Point' : 'Directional') + ' light'} ${s.lighting.lights.length + 1}`, type, color, intensity, x: 0, y: 0, z: 0, castShadow: false, range: 0, enabled: true };
+    setPolar(l, dir, height, type === 'point' ? 40 : 60);
+    s.lighting.lights.push(l);
     relight(); renderLights();
+  }
+  // Lights are placed around the character: direction 0 = in front (camera side), 90 = your left on screen's right, 180 = behind.
+  const CY = 16;
+  function setPolar(l, dir, height, dist) {
+    const a = THREE_DEG * dir, e = THREE_DEG * height;
+    l.x = +(Math.sin(a) * Math.cos(e) * dist).toFixed(1); l.z = +(Math.cos(a) * Math.cos(e) * dist).toFixed(1); l.y = +(CY + Math.sin(e) * dist).toFixed(1);
+  }
+  function polar(l) {
+    const dx = l.x, dy = l.y - CY, dz = l.z, dist = Math.hypot(dx, dy, dz) || 1;
+    return { dir: Math.round(Math.atan2(dx, dz) / THREE_DEG), height: Math.round(Math.asin(dy / dist) / THREE_DEG), dist: Math.round(dist) };
   }
   function renderLights() {
     while (lightFolders.length) lightFolders.pop().destroy();
@@ -197,9 +215,16 @@ export function buildGui(app) {
       f.add(l, 'enabled').name('On').onChange(relight);
       f.addColor(l, 'color').name('Colour').onChange(relight);
       f.add(l, 'intensity', 0, 6, 0.01).name('Intensity').onChange(relight);
-      f.add(l, 'x', -100, 100, 0.5).name('Position X (left/right)').onChange(relight);
-      f.add(l, 'y', -20, 120, 0.5).name('Position Y (height)').onChange(relight);
-      f.add(l, 'z', -100, 100, 0.5).name('Position Z (front/back)').onChange(relight);
+      const p = polar(l), place = () => { setPolar(l, p.dir, p.height, p.dist); relight(); exact.controllersRecursive().forEach((c) => c.updateDisplay()); };
+      f.add(p, 'dir', -180, 180, 1).name('Direction (0 front, 180 behind)').onChange(place);
+      f.add(p, 'height', -30, 89, 1).name('Height (degrees up)').onChange(place);
+      f.add(p, 'dist', 10, 150, 1).name('Distance').onChange(place);
+      const exact = f.addFolder('Exact position');
+      const sync = () => { Object.assign(p, polar(l)); f.controllers.forEach((c) => c.updateDisplay()); relight(); };
+      exact.add(l, 'x', -150, 150, 0.5).name('X (left/right)').onChange(sync);
+      exact.add(l, 'y', -20, 160, 0.5).name('Y (height)').onChange(sync);
+      exact.add(l, 'z', -150, 150, 0.5).name('Z (front/back)').onChange(sync);
+      exact.close();
       f.add(l, 'castShadow').name('Casts shadows').onChange(relight);
       if (l.type === 'point') f.add(l, 'range', 0, 200, 1).name('Range (0 = infinite)').onChange(relight);
       f.add({ rm: () => { s.lighting.lights.splice(i, 1); relight(); renderLights(); } }, 'rm').name('🗑 Remove light');
@@ -231,6 +256,8 @@ export function buildGui(app) {
   const rescene2 = () => { rescene(); app.refreshGui(); };
   fScene.add(s.scene, 'world', { 'None': 'none', '🌿 Grass field': 'grass', '🏠 Dark oak house': 'house' }).name('Block scene').onChange(rescene2);
   fScene.add(s.scene, 'sky', { '☀ Day': 'day', '🌇 Sunset': 'sunset' }).name('Sky (solid-colour background)').onChange(rescene2);
+  fScene.add(s.scene, 'dof', 0, 1, 0.05).name('Background blur (scenes)').onChange(rescene);
+  fScene.add(s.scene, 'bloom', 0, 1, 0.05).name('Glow (scenes)').onChange(rescene);
   fScene.add(s.scene, 'frame', { 'Whole window': 'window', '16:9': '16:9', '9:16 (vertical)': '9:16' }).name('Output frame').onChange(rescene2);
   fScene.add({ go: () => { s.scene.simple = true; rescene2(); } }, 'go').name('✨ Simple view (hide settings)');
   fScene.close();
@@ -303,6 +330,12 @@ export function buildSimpleBar(app) {
   const world = sel([['none', 'No scene'], ['grass', '🌿 Grass field'], ['house', '🏠 Dark oak house']], 'world', 'Block scene');
   const sky = sel([['day', '☀ Day'], ['sunset', '🌇 Sunset']], 'sky', 'Sky');
   const clear = btn('◻ Transparent', 'Transparent background (sky hidden), for OBS', () => set('background', s().background === 'transparent' ? 'color' : 'transparent'));
+  const green = btn('🟩 Green screen', 'Green screen, full body, no scene: key it out in OBS / your editor', () => {
+    const on = s().background !== 'green';
+    s().background = on ? 'green' : 'color';
+    if (on) { s().world = 'none'; app.setView('full'); }
+    set('background', s().background);
+  });
   sep();
   const view = sel([['', '📷 View…'], ['head', 'Head'], ['upper', 'Upper body'], ['full', 'Full body'], ['pfp', 'Profile picture']], '_view', 'Camera view');
   view.onchange = () => { if (view.value) app.setView(view.value); view.value = ''; };
@@ -314,7 +347,7 @@ export function buildSimpleBar(app) {
       cam.textContent = app.tracker?.running ? '■ Stop webcam' : '📷 Start webcam';
       frames.forEach((b, i) => b.classList.toggle('on', ['window', '16:9', '9:16'][i] === sc.frame));
       world.value = sc.world; sky.value = sc.sky; sky.disabled = sc.world === 'none';
-      clear.classList.toggle('on', sc.background === 'transparent');
+      clear.classList.toggle('on', sc.background === 'transparent'); green.classList.toggle('on', sc.background === 'green');
     },
   };
   return api;

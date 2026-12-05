@@ -525,7 +525,14 @@ export class Avatar {
 
     // ---- Locomotion: walk / strafe / run (Fresh-Moves-like), plus a weight shift when standing.
     // Works with bendable knees (shin bones) and with rigid legs (whole-limb swing).
-    const w = pose.walk, wx = w?.x || 0, wz = w?.z || 0, mag = Math.min(1, Math.hypot(wx, wz));
+    // Body steps: when your real body shifts sideways or turns, the feet take steps that way (instead of sliding).
+    const St = (this.steps ||= { sh: B?.shift || 0, yw: B?.yaw || 0, v: 0, turn: 0 });
+    const shNow = B?.shift || 0, ywNow = B?.yaw || 0, inv = dt > 0 ? 1 / dt : 0;
+    St.v += ((shNow - St.sh) * inv - St.v) * Math.min(1, dt * 6); St.turn += ((ywNow - St.yw) * inv - St.turn) * Math.min(1, dt * 6);
+    St.sh = shNow; St.yw = ywNow;
+    const stepAmt = a.bodySteps ?? 1, dead = (v, d, k) => Math.sign(v) * Math.min(1, Math.max(0, Math.abs(v) - d) * k);
+    const bodyX = stepAmt * (dead(St.v, 1.5, 0.25) + 0.5 * dead(St.turn, 0.25, 1.5));
+    const w = pose.walk, wx = Math.max(-1, Math.min(1, (w?.x || 0) + bodyX)), wz = w?.z || 0, mag = Math.min(1, Math.hypot(wx, wz));
     const L = (this.loco ||= { speed: 0, run: 0, dirX: 0, dirZ: 1, phase: 0 });
     L.speed += (mag - L.speed) * Math.min(1, dt * 6);
     L.run += ((w?.run && mag > 0.01 ? 1 : 0) - L.run) * Math.min(1, dt * 4);

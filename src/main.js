@@ -339,7 +339,9 @@ class App {
     const eff = (this.overlay && s.obs.transparent) || this.recording && s.record.transparent ? { ...s, scene: { ...s.scene, background: 'transparent' } } : s;
     this.stage.applyScene(eff);
     // Block scenes: the shader sky only replaces a solid-colour background (transparent / green / image keep theirs).
-    if (this.world.apply(s.scene, s.model.scale, eff.scene.background === 'color')) this.stage.floor.visible = false;
+    const skyOn = eff.scene.background === 'color', hasWorld = this.world.apply(s.scene, s.model.scale, skyOn);
+    if (hasWorld) this.stage.floor.visible = false;
+    this.stage.setPost(hasWorld && skyOn ? { dof: s.scene.dof, bloom: s.scene.bloom } : null);
     if (!this.overlay) {
       this.stage.setFrame({ '16:9': 16 / 9, '9:16': 9 / 16 }[s.scene.frame] || null);
       document.body.classList.toggle('simple', !!s.scene.simple);

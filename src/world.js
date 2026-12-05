@@ -222,28 +222,52 @@ async function loadMcTextures() {
   };
 }
 
+// Smooth value noise for patches (grass clumps, flower beds) and hills, so the field reads as composed, not scattered.
+function noise2(seed) {
+  const r = rng(seed), g = Array.from({ length: 64 * 64 }, r), at = (x, z) => g[((z & 63) << 6) | (x & 63)];
+  const sm = (t) => t * t * (3 - 2 * t);
+  return (x, z) => {
+    const x0 = Math.floor(x), z0 = Math.floor(z), fx = sm(x - x0), fz = sm(z - z0);
+    const a = at(x0, z0) + (at(x0 + 1, z0) - at(x0, z0)) * fx, b = at(x0, z0 + 1) + (at(x0 + 1, z0 + 1) - at(x0, z0 + 1)) * fx;
+    return a + (b - a) * fz;
+  };
+}
+
+/** Vanilla-shaped oak: trunk, two 5x5 leaf layers with random corners, a 3x3 layer and a plus on top. */
+function oakTree(list, r, tx, ty, tz, h) {
+  for (let y = 0; y < h; y++) list.push({ type: 'oakLog', x: tx, y: ty + y, z: tz });
+  for (let y = h - 3; y <= h; y++) {
+    const rad = y >= h - 1 ? 1 : 2;
+    for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
+      if (dx === 0 && dz === 0 && y < h) continue;                                  // trunk
+      const corner = Math.abs(dx) === rad && Math.abs(dz) === rad;
+      if (corner && (y === h || r() < 0.5)) continue;                                 // round the corners like the game
+      list.push({ type: 'leaves', x: tx + dx, y: ty + y, z: tz + dz });
+    }
+  }
+}
+
 function grassField(mats, room) {
-  const r = rng(5), list = [], flora = [];
-  for (let x = -16; x < 16; x++) for (let z = -22; z < 8; z++) {
+  const r = rng(5), list = [], flora = [], clump = noise2(11), bed = noise2(23);
+  for (let x = -20; x < 20; x++) for (let z = -30; z < 8; z++) {
     const inRoom = room && x >= -6 && x <= 5 && z >= -4 && z <= 3;
     list.push({ type: inRoom ? 'planks' : 'grass', x, y: -1, z });
-    if (!inRoom && z < -13) {   // rolling hills at the back
-      const h = Math.max(0, Math.round(Math.sin(x * 0.35 + 1) * 1.3 + Math.sin(x * 0.17 + z * 0.4) * 1.2 + (-13 - z) * 0.25));
-      for (let y = 0; y < h; y++) list.push({ type: y === h - 1 ? 'grass' : 'dirt', x, y, z });
-      if (h) continue;
-    }
-    if (inRoom || (Math.abs(x + 0.5) < 2 && Math.abs(z + 0.5) < 2)) continue;
-    const p = r();
-    if (p < 0.05) flora.push({ type: 'poppy', x, z }); else if (p < 0.09) flora.push({ type: 'dandelion', x, z }); else if (p < 0.2) flora.push({ type: 'tallGrass', x, z });
+    if (inRoom) continue;
+    // Flat plains to the fogged horizon: stepped hills read as dirt walls behind the character.
+    if (Math.abs(x + 0.5) < 2.5 && Math.abs(z + 0.5) < 2.5) continue;               // clear spot where you stand
+    const c = clump(x * 0.35, z * 0.35), f = bed(x * 0.3 + 7, z * 0.3);
+    const front = z > 2 ? 0.45 : 1;                                                   // keep the foreground light
+    if (f > 0.78 && r() < 0.5 * front) flora.push({ type: (x + z) % 3 ? 'poppy' : 'dandelion', x, z });
+    else if (c > 0.6 && r() < 0.75 * front) flora.push({ type: 'tallGrass', x, z });
+    else if (r() < 0.03 * front) flora.push({ type: 'tallGrass', x, z });
   }
-  if (!room) for (const [tx, tz, th] of [[-9, -15, 5], [7, -17, 6], [-15, -10, 5], [14, -12, 4]]) {   // oak trees
-    for (let y = 0; y < th; y++) list.push({ type: 'oakLog', x: tx, y, z: tz });
-    for (let y = th - 2; y <= th + 1; y++) {
-      const rad = y >= th ? 1 : 2;
-      for (let dx = -rad; dx <= rad; dx++) for (let dz = -rad; dz <= rad; dz++) {
-        if ((dx === 0 && dz === 0 && y < th) || (Math.abs(dx) === rad && Math.abs(dz) === rad && (y === th + 1 || r() < 0.5))) continue;
-        list.push({ type: 'leaves', x: tx + dx, y, z: tz + dz });
-      }
+  if (!room) {
+    // Two trees framing the shot, then a loose tree line on the hills behind.
+    for (const [tx, tz, th] of [[-10, -9, 5], [10, -12, 6], [-16, -15, 5], [16, -17, 5]]) oakTree(list, r, tx, 0, tz, th);
+    for (let i = 0; i < 9; i++) {
+      const tx = -19 + i * 4.6 + Math.floor(r() * 3), tz = -22 - Math.floor(r() * 6);
+      if (Math.abs(tx) < 3) continue;
+      oakTree(list, r, tx, 0, tz, 4 + Math.floor(r() * 3));
     }
   }
   const g = new THREE.Group();
@@ -295,7 +319,7 @@ export class World {
     this.key = key;
     if (this.sky) this.sky.visible = this.clouds.visible = has && showSky;
     const S = SKIES[scene.sky] || SKIES.day;
-    this.stage.scene.fog = has && scene.world === 'grass' && showSky ? new THREE.Fog(S.fog, 240, 640) : null;
+    this.stage.scene.fog = has && scene.world === 'grass' && showSky ? new THREE.Fog(S.fog, 420, 1400) : null;
     return has;
   }
 

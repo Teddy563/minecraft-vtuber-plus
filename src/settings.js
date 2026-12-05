@@ -147,6 +147,7 @@ export const DEFAULTS = () => ({
     stride: 1,               // leg swing multiplier
     walkKeys: true,          // W A S D walk / strafe, Shift to run
     bodySway: 1,             // subtle idle body tilt and sway
+    bodySteps: 1,            // feet step when your real body shifts sideways or turns (0 = off)
     elbowBend: 10,           // degrees of elbow bend when the arms aren't tracked
     idleArms: 'desk',        // untracked arms: 'desk' (forearms forward, typing / mouse) | 'down' (hanging)
   },
@@ -175,6 +176,8 @@ export const DEFAULTS = () => ({
     camera: null,            // { pos:[x,y,z], target:[x,y,z] } saved from orbit
     world: 'none',           // none | grass | house  (block scenes around the player)
     sky: 'day',              // day | sunset  (shader sky + rounded clouds, shown with the 'Solid colour' background)
+    dof: 0.6,                // background blur in block scenes (0 = off), Mine-imator thumbnail style
+    bloom: 0.2,              // soft glow on bright sky / highlights in block scenes
     frame: 'window',         // window | 16:9 | 9:16  (letterboxed output frame)
     simple: false,           // simple view: no settings panel, just a small bar
   },
