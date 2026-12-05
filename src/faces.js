@@ -52,6 +52,10 @@ export function composeState(skin, settings, state) {
   const out = new ImageData(new Uint8ClampedArray(src.data), src.width, src.height);
   const P = settings.face.patches || {};
   applyPatch(out, src, s, P.neutral, showOuter);
+  const look = { x: state.lookX | 0, y: state.lookY | 0, brow: state.brow | 0 };
+  if (look.x || look.y || look.brow || settings.face.showBrows) {
+    applyPatch(out, src, s, eyesPatch(faceGrid(skin, showOuter, out), look, settings.face.showBrows), showOuter);
+  }
   if (state.eyeR) applyPatch(out, src, s, P.blink, showOuter, (c) => c < 4);
   if (state.eyeL) applyPatch(out, src, s, P.blink, showOuter, (c) => c >= 4);
   if (state.mouth) {
@@ -75,16 +79,110 @@ export function visibleFace(data, s, showOuter) {
 }
 
 /** 8×8 grid of visible face colours as [r,g,b] (top-left texel of each pixel). */
-function faceGrid(skin, showOuter) {
+function faceGrid(skin, showOuter, data = skin.data) {
   const s = skin.scale, g = [];
   for (let r = 0; r < 8; r++) {
     g.push([]);
     for (let c = 0; c < 8; c++) {
-      const o = texel(skin.data, (40 + c) * s, (8 + r) * s);
-      g[r].push((showOuter && o[3] >= 128 ? o : texel(skin.data, (8 + c) * s, (8 + r) * s)).slice(0, 3));
+      const o = texel(data, (40 + c) * s, (8 + r) * s);
+      g[r].push((showOuter && o[3] >= 128 ? o : texel(data, (8 + c) * s, (8 + r) * s)).slice(0, 3));
     }
   }
   return g;
+}
+
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+const luma = (c) => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
+const whiteish = (rgb) => Math.min(...rgb) > 170 && Math.max(...rgb) - Math.min(...rgb) < 60;
+
+/**
+ * Find the eyes on a face grid. Returns { skinTone, rows: [top..bottom], cols: [[right eye cols], [left eye cols]] }.
+ * Eyes can be several rows tall (e.g. 2×2 eyes); every row uses the columns found on the main eye row.
+ */
+function detectEyes(g) {
+  // Skin tone = most common colour in the lower 6 rows.
+  const counts = new Map();
+  for (let r = 2; r < 8; r++) for (let c = 0; c < 8; c++) {
+    const k = g[r][c].join(',');
+    counts.set(k, (counts.get(k) || 0) + 1);
+  }
+  const skinTone = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0].split(',').map(Number);
+  const isSkin = (rgb) => dist(rgb, skinTone) < 45;
+
+  // Main eye row: has white-ish pixels and/or features on both halves; prefer row 4.
+  let eyeRow = 4, best = -Infinity;
+  for (let r = 2; r <= 5; r++) {
+    const feats = [1, 2, 3, 4, 5, 6].filter((c) => !isSkin(g[r][c]));
+    const whites = feats.filter((c) => whiteish(g[r][c])).length;
+    const both = feats.some((c) => c < 4) && feats.some((c) => c >= 4);
+    const score = whites * 3 + (both ? 2 : 0) - Math.abs(r - 4) * 0.75;
+    if (feats.length && score > best) { best = score; eyeRow = r; }
+  }
+  let eyeCols = [1, 2, 3, 4, 5, 6].filter((c) => !isSkin(g[eyeRow][c]));
+  if (!eyeCols.length) eyeCols = [1, 2, 5, 6];
+  // Grow up/down while the neighbouring row is non-skin in all the eye columns.
+  const full = (r) => r >= 1 && r <= 7 && eyeCols.every((c) => !isSkin(g[r][c]));
+  let top = eyeRow, bottom = eyeRow;
+  while (bottom - top < 2 && full(top - 1)) top--;
+  while (bottom - top < 2 && full(bottom + 1)) bottom++;
+  const rows = [];
+  for (let r = top; r <= bottom; r++) rows.push(r);
+  return { skinTone, isSkin, rows, cols: [eyeCols.filter((c) => c < 4), eyeCols.filter((c) => c >= 4)] };
+}
+
+/**
+ * Patch that moves the pupils and brows, Fresh-Moves style, one pixel at a time.
+ * look.x: -1 = towards the character's right (grid col 0), +1 = its left. look.y: +1 up, -1 down.
+ * look.brow: -1 frown, 0 neutral, +1 raised. showBrows: draw brows even when neutral.
+ */
+function eyesPatch(g, look, showBrows) {
+  const { skinTone, rows, cols } = detectEyes(g);
+  const patch = emptyPatch();
+  const hex = (rgb) => rgbToHex(...rgb);
+  const lid = skinTone.map((v) => v * 0.82);
+  for (const eye of cols) {
+    if (!eye.length) continue;
+    // Pupils = the darker cells of the eye, whites = the lighter ones.
+    const cells = rows.flatMap((r) => eye.map((c) => g[r][c]));
+    const lo = Math.min(...cells.map(luma)), hi = Math.max(...cells.map(luma));
+    if (hi - lo > 40) {
+      const mid = (lo + hi) / 2;
+      const white = cells.find((c) => luma(c) > mid);
+      rows.forEach((r, ri) => {
+        const row = eye.map((c) => g[r][c]);
+        const pupils = row.filter((c) => luma(c) <= mid);
+        const out = row.map((c) => (luma(c) > mid ? c : white));
+        if (look.x && pupils.length && pupils.length < row.length) {
+          // Pack the pupils against the side the character looks towards.
+          const start = look.x > 0 ? row.length - pupils.length : 0;
+          pupils.forEach((p, k) => (out[start + k] = p));
+        } else {
+          row.forEach((c, k) => { if (luma(c) <= mid) out[k] = c; });
+        }
+        // Tall eyes: look up = pupils leave the bottom row, look down = upper lid drops.
+        if (rows.length > 1 && look.y > 0 && ri === rows.length - 1) out.fill(white);
+        if (rows.length > 1 && look.y < 0 && ri === 0) out.fill(lid);
+        eye.forEach((c, k) => { if (dist(out[k], g[r][c]) > 1) patch[r * 8 + c] = hex(out[k]); });
+      });
+    }
+    // Brows: one row above the eye (two above when raised); a frown drops the inner end.
+    if (!look.brow && !showBrows) continue;
+    const hairCounts = new Map();
+    for (let r = 0; r < 2; r++) for (let c = 0; c < 8; c++) { const k = g[r][c].join(','); hairCounts.set(k, (hairCounts.get(k) || 0) + 1); }
+    const hair = [...hairCounts.entries()].sort((a, b) => b[1] - a[1])[0][0].split(',').map(Number);
+    const brow = hex(hair.map((v) => v * 0.6));
+    const top = rows[0];
+    const inner = eye[0] < 4 ? Math.max(...eye) : Math.min(...eye);
+    for (const c of eye) {
+      // Neutral brows sit 2 rows up; raised goes 1 higher, but only when brows are always shown
+      // (otherwise the brow just appearing is the raise, and row top-3 is often hair).
+      let r = top - 2;
+      if (look.brow > 0 && showBrows) r = top - 3;
+      if (look.brow < 0 && c === inner) r = top - 1;
+      if (r >= 0) patch[r * 8 + c] = brow;
+    }
+  }
+  return patch;
 }
 
 /** Distinct colours on the face, most common first (for the editor palette). */
@@ -100,32 +198,12 @@ export function facePalette(skin, showOuter) {
 /** Guess where the eyes and mouth are and make starter expression faces. */
 export function autoPatches(skin, showOuter) {
   const g = faceGrid(skin, showOuter);
-  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-  // Skin tone = most common colour in the lower 6 rows.
-  const counts = new Map();
-  for (let r = 2; r < 8; r++) for (let c = 0; c < 8; c++) {
-    const k = g[r][c].join(',');
-    counts.set(k, (counts.get(k) || 0) + 1);
-  }
-  const skinTone = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0].split(',').map(Number);
-  const isSkin = (rgb) => dist(rgb, skinTone) < 45;
-  const whiteish = (rgb) => Math.min(...rgb) > 170 && Math.max(...rgb) - Math.min(...rgb) < 60;
-
-  // Eye row: has white-ish pixels and/or features on both halves; prefer row 4.
-  let eyeRow = 4, best = -Infinity;
-  for (let r = 2; r <= 5; r++) {
-    const feats = [1, 2, 3, 4, 5, 6].filter((c) => !isSkin(g[r][c]));
-    const whites = feats.filter((c) => whiteish(g[r][c])).length;
-    const both = feats.some((c) => c < 4) && feats.some((c) => c >= 4);
-    const score = whites * 3 + (both ? 2 : 0) - Math.abs(r - 4) * 0.75;
-    if (feats.length && score > best) { best = score; eyeRow = r; }
-  }
-  let eyeCols = [1, 2, 3, 4, 5, 6].filter((c) => !isSkin(g[eyeRow][c]));
-  if (!eyeCols.length) eyeCols = [1, 2, 5, 6];
+  const { skinTone, isSkin, rows: eyeRows, cols } = detectEyes(g);
+  const eyeCols = cols.flat();
 
   // Mouth row: features in the middle columns below the eyes; prefer row 6.
   let mouthRow = 6, mBest = -Infinity;
-  for (let r = eyeRow + 1; r <= 7; r++) {
+  for (let r = eyeRows[eyeRows.length - 1] + 1; r <= 7; r++) {
     const n = [2, 3, 4, 5].filter((c) => !isSkin(g[r][c])).length;
     const score = n + (r === 6 ? 1.5 : 0);
     if (n && score > mBest) { mBest = score; mouthRow = r; }
@@ -136,7 +214,7 @@ export function autoPatches(skin, showOuter) {
 
   const lid = rgbToHex(...skinTone.map((v) => v * 0.82));
   const blink = emptyPatch(), quiet = emptyPatch(), loud = emptyPatch();
-  for (const c of eyeCols) blink[eyeRow * 8 + c] = lid;
+  for (const r of eyeRows) for (const c of eyeCols) blink[r * 8 + c] = lid;
   for (const c of mouthCols) { quiet[mouthRow * 8 + c] = '#3a1418'; loud[mouthRow * 8 + c] = '#3a1418'; loud[row2 * 8 + c] = '#7a2530'; }
   return { neutral: emptyPatch(), blink, mouthQuiet: quiet, mouthLoud: loud };
 }

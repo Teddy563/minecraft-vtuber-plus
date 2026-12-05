@@ -188,7 +188,7 @@ class App {
     }
     this.updateMouth(pose, now, dt);
     const forced = this.editor.previewState();
-    if (forced) pose = { ...pose, blinkR: forced.eyeR, blinkL: forced.eyeL, mouthLevel: forced.mouth, talk: 0 };
+    if (forced) pose = { ...pose, blinkR: forced.eyeR, blinkL: forced.eyeL, mouthLevel: forced.mouth, talk: 0, lookX: 0, lookY: 0, brow: 0 };
     // Stream the pose to OBS overlays (at most ~60 times a second).
     if (this.overlays && now - this.lastPoseSent > 15) { this.lastPoseSent = now; this.link.send(packPose(pose)); }
     if (hidden) return;   // nobody can see this window: skip drawing, keep tracking
@@ -203,12 +203,12 @@ class App {
     this.last = now;
     const r = this.remotePose;
     const p = (this._rp ||= {
-      headYaw: 0, headPitch: 0, headRoll: 0, lean: 0, blinkL: false, blinkR: false, mouthLevel: 0, talk: 0, t: 0,
+      headYaw: 0, headPitch: 0, headRoll: 0, lean: 0, blinkL: false, blinkR: false, mouthLevel: 0, talk: 0, t: 0, lookX: 0, lookY: 0, brow: 0,
       arms: { left: { q: new THREE.Quaternion(), qe: new THREE.Quaternion(), w: 0, seen: false }, right: { q: new THREE.Quaternion(), qe: new THREE.Quaternion(), w: 0, seen: false } },
     });
     p.t += dt;
     if (r) {
-      for (const k of ['headYaw', 'headPitch', 'headRoll', 'lean', 'blinkL', 'blinkR', 'mouthLevel', 'talk']) p[k] = r[k];
+      for (const k of ['headYaw', 'headPitch', 'headRoll', 'lean', 'blinkL', 'blinkR', 'mouthLevel', 'talk', 'lookX', 'lookY', 'brow']) p[k] = r[k] ?? 0;
       for (const side of ['left', 'right']) {
         const src = r.arms?.[side], dst = p.arms[side];
         if (!src) { dst.w = 0; continue; }
@@ -510,7 +510,7 @@ class App {
   calibrate() {
     const r = this.tracker.raw;
     if (!r) return this.toast('Start the webcam and face the camera first', true);
-    this.settings.tracking.neutral = { yaw: r.yaw, pitch: r.pitch, roll: r.roll, x: r.x, y: r.y };
+    this.settings.tracking.neutral = { yaw: r.yaw, pitch: r.pitch, roll: r.roll, x: r.x, y: r.y, gazeX: r.gazeX, gazeY: r.gazeY, browUp: r.browUp, browDown: r.browDown };
     this.save();
     this.toast('Calibrated: this is now your neutral pose');
   }

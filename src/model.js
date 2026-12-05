@@ -271,7 +271,7 @@ export class Avatar {
   }
 
   setFace(state) {
-    const key = `${+!!state.eyeR}${+!!state.eyeL}${state.mouth | 0}`;
+    const key = `${+!!state.eyeR}${+!!state.eyeL}${state.mouth | 0}${state.lookX | 0}${state.lookY | 0}${state.brow | 0}`;
     if (key === this.faceKey || !this.meshes.head) return;
     let geo = this.faceCache.get(key);
     if (!geo) {
@@ -327,6 +327,6 @@ export class Avatar {
       if (arm && arm.w > 0.001 && arm.qe) bone.quaternion.slerp(arm.qe, arm.w);
     }
 
-    this.setFace({ eyeR: pose.blinkR, eyeL: pose.blinkL, mouth: pose.mouthLevel });
+    this.setFace({ eyeR: pose.blinkR, eyeL: pose.blinkL, mouth: pose.mouthLevel, lookX: pose.lookX, lookY: pose.lookY, brow: pose.brow });
   }
 }

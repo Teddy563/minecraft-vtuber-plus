@@ -173,6 +173,11 @@ export class FaceTracker {
       x: this._p.x, y: this._p.y, z: this._p.z,            // centimetres-ish, camera space
       blinkL: bs.eyeBlinkLeft ?? 0, blinkR: bs.eyeBlinkRight ?? 0,  // subject's own left/right
       jaw: bs.jawOpen ?? 0,
+      // Eye direction, subject's own frame: gazeX > 0 = looking to their left, gazeY > 0 = up.
+      gazeX: ((bs.eyeLookOutLeft ?? 0) + (bs.eyeLookInRight ?? 0) - (bs.eyeLookInLeft ?? 0) - (bs.eyeLookOutRight ?? 0)) / 2,
+      gazeY: ((bs.eyeLookUpLeft ?? 0) + (bs.eyeLookUpRight ?? 0) - (bs.eyeLookDownLeft ?? 0) - (bs.eyeLookDownRight ?? 0)) / 2,
+      browUp: Math.max(bs.browInnerUp ?? 0, ((bs.browOuterUpLeft ?? 0) + (bs.browOuterUpRight ?? 0)) / 2),
+      browDown: ((bs.browDownLeft ?? 0) + (bs.browDownRight ?? 0)) / 2,
     };
     this.lastSeen = now;
     return true;
@@ -182,7 +187,7 @@ export class FaceTracker {
 /** Turns raw tracker output into a smoothed avatar pose. */
 export class PoseFilter {
   constructor() {
-    this.pose = { headYaw: 0, headPitch: 0, headRoll: 0, lean: 0, blinkL: false, blinkR: false, mouthLevel: 0, talk: 0, t: 0, lost: false };
+    this.pose = { headYaw: 0, headPitch: 0, headRoll: 0, lean: 0, blinkL: false, blinkR: false, mouthLevel: 0, talk: 0, t: 0, lost: false, lookX: 0, lookY: 0, brow: 0 };
     this.reset();
   }
 
@@ -229,11 +234,26 @@ export class PoseFilter {
       if (!tr.winks) L = R = (good.blinkL + good.blinkR) / 2 > th;
       if (tr.mirror) [L, R] = [R, L];
       p.blinkL = L; p.blinkR = R;
+      // Eyes and brows move in whole pixels. Hysteresis (leave at 60% of the threshold) stops flicker.
+      const fe = settings.face;
+      const step = (cur, v, th) => (Math.abs(v) > (cur && Math.sign(v) === cur ? th * 0.6 : th) ? Math.sign(v) : 0);
+      if (fe.eyeLook && !L && !R) {
+        const gx = (good.gazeX - (n.gazeX || 0)) * m * (fe.lookInvertX ? -1 : 1);
+        p.lookX = step(p.lookX, gx, fe.lookThreshold);
+        p.lookY = step(p.lookY, good.gazeY - (n.gazeY || 0), fe.lookThresholdY);
+      } else if (!fe.eyeLook) p.lookX = p.lookY = 0;
+      if (fe.browTracking) {
+        const up = good.browUp - (n.browUp || 0), down = good.browDown - (n.browDown || 0);
+        const b = up > fe.browThreshold ? 1 : down > fe.browThreshold ? -1 : 0;
+        const keep = p.brow && (p.brow > 0 ? up : down) > fe.browThreshold * 0.6;
+        p.brow = keep ? p.brow : b;
+      } else p.brow = 0;
     } else {
       // Face lost: stay where we were (optionally drift back to centre after a while).
       if (!this.lostSince) this.lostSince = now;
       p.lost = !!this.held;
       p.blinkL = p.blinkR = false;
+      p.lookX = p.lookY = p.brow = 0;
       const ret = tr.returnAfter;
       if (this.held && (ret <= 0 || now - this.lostSince < ret * 1000)) target = this.held;
       else { target = { headYaw: 0, headPitch: 0, headRoll: 0, lean: 0 }; returning = !!this.held; }

@@ -33,6 +33,14 @@ export function buildGui(app) {
   // ---- Faces
   const fFace = gui.addFolder('Expressions (faces)');
   fFace.add({ open: () => app.editor.toggle(true) }, 'open').name('✏️ Open face editor');
+  const reFace = () => { app.avatar.invalidateFaces(); save(); };
+  fFace.add(s.face, 'eyeLook').name('👀 Eyes follow your gaze').onChange(save);
+  fFace.add(s.face, 'lookThreshold', 0.05, 0.7, 0.01).name('Look left/right threshold').onChange(save);
+  fFace.add(s.face, 'lookThresholdY', 0.05, 0.7, 0.01).name('Look up/down threshold').onChange(save);
+  fFace.add(s.face, 'lookInvertX').name('Flip eye left/right').onChange(save);
+  fFace.add(s.face, 'browTracking').name('Eyebrows follow yours').onChange(save);
+  fFace.add(s.face, 'browThreshold', 0.05, 0.8, 0.01).name('Eyebrow threshold').onChange(save);
+  fFace.add(s.face, 'showBrows').name('Always show eyebrows').onChange(reFace);
 
   // ---- Microphone
   const fMic = gui.addFolder('Mouth (mic + face)');
