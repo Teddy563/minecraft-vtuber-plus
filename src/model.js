@@ -23,7 +23,7 @@ export function faceSpecs(W, H, D) {
 
 // Part layout: size in MC pixels, base/outer texture origins, and the box's
 // min corner relative to its pivot group. Arms get their width at build time.
-function partDefs(slim) {
+export function partDefs(slim) {
   const aw = slim ? 3 : 4;
   return {
     head:     { size: [8, 8, 8],   uv: [0, 0],   outer: [32, 0],  min: [-4, 0, -4],      inflate: 0.5 },
@@ -202,25 +202,27 @@ function buildPart(def, skin, opts) {
       const c = lo.map((v, a) => (v + hi[a]) / 2), hs = lo.map((v, a) => (hi[a] - v) / 2);
       for (let a = 0; a < 3; a++) for (const sg of [-1, 1]) if (!skip(a, sg)) buf.boxFace(c, hs, a, sg, color);
     };
-    // Limbs tuck under the torso: no cap above the joint, and the side facing the other limb / torso stays flush
-    // with the base, so swinging legs and arms never poke through or z-fight with the jacket and each other.
+    // Limbs keep their full outer layer up to the joint (it hides inside the jacket); the side facing the other limb / torso
+    // stays flush with the base, so legs and arms never z-fight with each other or the jacket.
     const limb = /Arm$|Leg$/.test(opts.part || '');
     const innerSg = opts.part === 'rightArm' || opts.part === 'rightLeg' ? 1 : -1;
-    const topY = P0[1] + dims[1];
     for (const { cell, faces, ex } of vox.values()) {
       const has = (a, sg) => faces.has(a * 2 + (sg > 0 ? 1 : 0));
       for (const [fk, color] of faces) {
         const a = fk >> 1, sg = fk & 1 ? 1 : -1;
-        if (limb && ((a === 1 && sg > 0) || (a === 0 && sg === innerSg))) continue;
+        if (limb && a === 0 && sg === innerSg) continue;
         const g = (x) => (1 - vs) * cellSz(x) / 2, lo = [0, 1, 2].map((x) => cellLo(x, cell[x]) + g(x)), hi = [0, 1, 2].map((x) => cellLo(x, cell[x]) + cellSz(x) - g(x));
         if (sg > 0) { hi[a] = P0[a] + dims[a] + t; lo[a] = P0[a] + dims[a]; } else { lo[a] = P0[a] - t; hi[a] = P0[a]; }
         if (a === 2 && sg < 0) lo[2] -= ex;
+        if (opts.part !== 'head') for (const b of [0, 1, 2]) if (b !== a) {   // no overhang past the part's edge where the pixel round the corner is empty (a pocket would hang off the leg)
+          if (cell[b] === 0 && !has(b, -1)) lo[b] = Math.max(lo[b], P0[b]);
+          if (cell[b] === lim[b] - 1 && !has(b, 1)) hi[b] = Math.min(hi[b], P0[b] + dims[b]);
+        }
         if (limb) {
-          hi[1] = Math.min(hi[1], topY);
           if (innerSg > 0) hi[0] = Math.min(hi[0], P0[0] + dims[0]); else lo[0] = Math.max(lo[0], P0[0]);
         }
         emit(lo, hi, (b, sb) => {
-          if (b === a) return sb === -sg;                                          // face against the base: hidden
+          if (b === a) return false;                                               // inner face too: backface-culled where it meets the base, but closes the slab where it overhangs a corner
           if (has(b, sb)) return true;                                             // closed by the pixel on that edge
           const nb = cell.slice(); nb[b] += sb;
           const n = vox.get(nb[0] + W * (nb[1] + H * nb[2]));
@@ -271,7 +273,6 @@ function addElbowSkin(geo, splitY) {
 
 const X_AXIS = new THREE.Vector3(1, 0, 0);
 const _elbowIdle = new THREE.Quaternion(), _emoQ = new THREE.Quaternion(), _emoE = new THREE.Euler();
-const _hem = new THREE.Plane(), _hemN = new THREE.Vector3();
 const MOODS = {
   happy: { lid: 0.2, bob: 0.03 }, sad: { tilt: 1, pitch: 0.15, arm: 0.05 },
   angry: { brow: -1, lid: 0.12, pitch: 0.08, torso: 0.05 }, surprised: { brow: 1, pupil: 0.3, pitch: -0.1 },
@@ -287,21 +288,15 @@ export class Avatar {
     this.look = {
       uSat: { value: 1 }, uContrast: { value: 1 }, uRimStrength: { value: 0 }, uRimPower: { value: 3 },
       uRimDir: { value: new THREE.Vector3(0, 0, -1) }, uRimColor: { value: new THREE.Color() },
-      uGlim: { value: 0 }, uGlimAmb: { value: new THREE.Color() }, uGlimW: { value: 0.06 }, uEdgeShadow: { value: 0 },
-      uHem: { value: new THREE.Vector4(0, -1, 0, 1e4) },   // world-space plane of the jacket hem (legs only)
+      uGlim: { value: 0 }, uGlimAmb: { value: new THREE.Color() }, uGlimW: { value: 0.06 },
     };
-    // hem: leg vertices above the jacket's bottom edge are pressed down onto it, so a swinging thigh tucks under
-    // the hem instead of poking through the jacket (no holes: the voxel faces just shear by under a pixel).
-    const hook = (mat, key, rim, hem = false) => {
+    const hook = (mat, key, rim) => {
       mat.customProgramCacheKey = () => key;
       mat.onBeforeCompile = (sh) => {
         Object.assign(sh.uniforms, this.look);
-        if (hem) sh.vertexShader = 'uniform vec4 uHem;\n' + sh.vertexShader.replace('#include <skinning_vertex>', `#include <skinning_vertex>
-          { vec4 hw = modelMatrix * vec4(transformed, 1.0); float hd = dot(uHem.xyz, hw.xyz) + uHem.w;
-            if (hd < 0.0) { hw.xyz -= uHem.xyz * hd; transformed = (inverse(modelMatrix) * hw).xyz; } }`);
         if (rim) sh.vertexShader = 'attribute vec3 bcen; attribute vec3 bhalf; attribute float bcov; varying float vCov; varying vec3 vLoc; varying vec3 vBC; varying vec3 vBH; varying vec3 vNl;\n' + sh.vertexShader
           .replace('#include <begin_vertex>', '#include <begin_vertex>\n vLoc = position; vBC = bcen; vBH = bhalf; vNl = normal; vCov = bcov;');
-        sh.fragmentShader = 'uniform float uSat; uniform float uContrast; uniform float uRimStrength; uniform float uRimPower; uniform vec3 uRimDir; uniform vec3 uRimColor; uniform float uGlim; uniform vec3 uGlimAmb; uniform float uGlimW; uniform float uEdgeShadow;\n' + (rim ? 'varying float vCov; varying vec3 vLoc; varying vec3 vBC; varying vec3 vBH; varying vec3 vNl;\n' : '') + sh.fragmentShader
+        sh.fragmentShader = 'uniform float uSat; uniform float uContrast; uniform float uRimStrength; uniform float uRimPower; uniform vec3 uRimDir; uniform vec3 uRimColor; uniform float uGlim; uniform vec3 uGlimAmb; uniform float uGlimW;\n' + (rim ? 'varying float vCov; varying vec3 vLoc; varying vec3 vBC; varying vec3 vBH; varying vec3 vNl;\n' : '') + sh.fragmentShader
           .replace('#include <opaque_fragment>', (rim ? `
             if (uGlim > 0.0 && vBH.x > 0.0 && vCov < 0.95) {
               vec3 an = abs(vNl);
@@ -310,12 +305,13 @@ export class Avatar {
               vec3 lat = ed + 100.0 * an;
               float edgeD = max(min(lat.x, min(lat.y, lat.z)), 0.0);
               float aa = fwidth(edgeD);                                 // never wider than ~1 screen px
-              float lw = max(uGlimW, aa);
-              float line = (1.0 - smoothstep(lw - aa, lw, edgeD)) * (1.0 - outer) * (1.0 - smoothstep(0.3, 0.9, vCov));
               float dl = dot(reflectedLight.directDiffuse, vec3(0.3333));
               float lit = smoothstep(0.1, 0.45, dl / max(dot(diffuseColor.rgb, vec3(0.3333)), 0.08));   // N.L and shadow map of this face
+              float e2 = max(max(min(lat.x, lat.y), min(lat.x, lat.z)), min(lat.y, lat.z));   // distance to the next edge: small at corners
+              float corner = 1.0 - smoothstep(0.0, uGlimW * 4.0, e2);
+              float lw = max(uGlimW * (0.3 + 0.7 * max(corner, lit * lit * 0.6)), aa);   // hairline mid-edge, a bit thicker at corners / in strong light
+              float line = (1.0 - smoothstep(lw - aa, lw, edgeD)) * (1.0 - outer) * (1.0 - smoothstep(0.3, 0.9, vCov));
               outgoingLight += (reflectedLight.directDiffuse * 1.5 + vec3(dl * 0.5) + uGlimAmb * 0.25) * line * lit * uGlim;
-              outgoingLight *= 1.0 - line * (1.0 - lit) * uEdgeShadow;
             }
             float fr = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), uRimPower);
             outgoingLight += uRimColor * fr * saturate(dot(normal, uRimDir)) * uRimStrength * vColor.rgb;
@@ -329,8 +325,8 @@ export class Avatar {
     this.legUnlitMaterial = this.unlitMaterial.clone();
     hook(this.material, 'mcvt-lit', true);
     hook(this.unlitMaterial, 'mcvt-unlit', false);
-    hook(this.legMaterial, 'mcvt-lit-hem', true, true);
-    hook(this.legUnlitMaterial, 'mcvt-unlit-hem', false, true);
+    hook(this.legMaterial, 'mcvt-lit-leg', true);
+    hook(this.legUnlitMaterial, 'mcvt-unlit-leg', false);
     this.groups = {
       rightLeg: new THREE.Group(), leftLeg: new THREE.Group(), torso: new THREE.Group(),
       body: new THREE.Group(), rightArm: new THREE.Group(), leftArm: new THREE.Group(), head: new THREE.Group(),
@@ -365,8 +361,6 @@ export class Avatar {
     }
     const optsFor = (name) => ({ ...this.opts, outerThickness: m.outerThickness * defs[name].inflate, part: name, hood3d: m.hood3d, aoBoxes: Object.entries(boxes).filter(([n]) => n !== name).map(([, b]) => ({
       min: b.min.map((v, a) => v - pivots[name][a]), max: b.max.map((v, a) => v - pivots[name][a]) })) });
-    const bi = defs.body.inflate;   // how far the jacket hangs below the torso (same as the outer layer builders below)
-    this.hemT = !m.showOuter ? 0 : m.outerStyle === 'voxel' ? m.outerThickness * bi : Math.max(MIN_GAP, bi * m.outerGap);
     this.headOpts = optsFor('head');
     this.headDef = defs.head;
     this.invalidateFaces();
@@ -418,7 +412,7 @@ export class Avatar {
     const L = settings.lighting, u = this.look;
     u.uSat.value = L.saturation; u.uContrast.value = L.contrast;
     u.uRimStrength.value = L.rimFresnel; u.uRimPower.value = L.rimPower;
-    u.uGlimAmb.value.set(L.edgeAmbientColor || L.skyColor).multiplyScalar(L.edgeAmbient * 2.0); u.uGlim.value = L.edgeGlimmer; u.uGlimW.value = L.edgeWidth; u.uEdgeShadow.value = L.edgeShadow ?? 0;
+    u.uGlimAmb.value.set(L.edgeAmbientColor || L.skyColor).multiplyScalar(L.edgeAmbient * 2.0); u.uGlim.value = L.edgeGlimmer; u.uGlimW.value = L.edgeWidth;
   }
 
   /** Aim the fresnel rim at the strongest non-shadowing back light (view space). Called before each render. */
@@ -606,11 +600,6 @@ export class Avatar {
         } else { g.rightLeg.rotation.x += 0.15 * o * ew; g.leftLeg.rotation.x -= 0.15 * o * ew; }
       }
     }
-
-    // Jacket hem plane (torso space y = -hem thickness, keep below) in world space, for the legs' tuck-under.
-    this.root.updateMatrixWorld();
-    _hem.set(_hemN.set(0, -1, 0), -this.hemT).applyMatrix4(g.torso.matrixWorld);
-    this.look.uHem.value.set(_hem.normal.x, _hem.normal.y, _hem.normal.z, _hem.constant);
 
     // Eyes handled by the 3D eye layer don't need texture patches; the rest fall back to the texture.
     const E = pose.noEyeLayer ? null : this.eyes;

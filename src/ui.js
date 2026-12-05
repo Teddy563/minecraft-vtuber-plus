@@ -168,7 +168,6 @@ export function buildGui(app) {
   fLook.add(s.lighting, 'edgeGlimmer', 0, 1.5, 0.01).name('Edge glimmer').onChange(relight);
   fLook.add(s.lighting, 'edgeWidth', 0.01, 0.1, 0.005).name('Edge line width (max)').onChange(relight);
   fLook.add(s.lighting, 'edgeAmbient', 0, 1, 0.01).name('Edge glint from sky').onChange(relight);
-  fLook.add(s.lighting, 'edgeShadow', 0, 1, 0.01).name('Edge shadow line (away from light)').onChange(relight);
   fLook.add(s.lighting, 'rimPower', 1, 6, 0.1).name('Rim tightness').onChange(relight);
   fLook.add(s.lighting, 'shadowRadius', 0, 8, 0.1).name('Shadow softness').onChange(relight);
   fLook.add(s.lighting, 'shadowIntensity', 0, 1, 0.01).name('Shadow strength').onChange(relight);

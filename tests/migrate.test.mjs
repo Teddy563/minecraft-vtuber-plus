@@ -14,4 +14,6 @@ assert(old.model.outerStyle === 'voxel' && old.model.scale === 2 && old.face.eye
 const again = mergeImported(a);
 assert(JSON.stringify(again) === JSON.stringify(a), 'idempotent');
 assert(mergeImported(DEFAULTS()).version === DEFAULTS().version, 'current untouched');
+assert(mergeImported({ version: 6, lighting: { edgeShadow: 0.3, edgeGlimmer: 0.9 } }).lighting.edgeShadow === 0, 'v7 zeroes edgeShadow');
+assert(mergeImported({ version: 6, lighting: { edgeGlimmer: 0.9 } }).lighting.edgeGlimmer === 0.9, 'v7 keeps glimmer');
 console.log('migrations ok');
