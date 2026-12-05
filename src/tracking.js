@@ -279,9 +279,11 @@ export class PoseFilter {
     if (raw && seq !== this.lastSeq) {
       this.lastSeq = seq;
       const prev = this.lastRaw;
-      const jump = prev && now - this.lastRawT < 400 &&
-        Math.max(Math.abs(raw.yaw - prev.yaw), Math.abs(raw.pitch - prev.pitch), Math.abs(raw.roll - prev.roll)) > 0.6;
-      if (jump && this.suspect < 3) { this.suspect++; this.rejected = true; }
+      // A hand over the face corrupts the mesh: much stricter, and for longer.
+      const cov = !!this.handNearFace;
+      const jump = prev && now - this.lastRawT < (cov ? 1500 : 400) &&
+        Math.max(Math.abs(raw.yaw - prev.yaw), Math.abs(raw.pitch - prev.pitch), Math.abs(raw.roll - prev.roll)) > (cov ? 0.25 : 0.6);
+      if (jump && this.suspect < (cov ? 15 : 3)) { this.suspect++; this.rejected = true; }
       else { this.suspect = 0; this.rejected = false; this.lastRaw = raw; this.lastRawT = now; }
     }
     const good = raw && !this.rejected ? raw : null;

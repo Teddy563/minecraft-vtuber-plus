@@ -48,7 +48,7 @@ export function buildGui(app) {
   fFace.add(s.face, 'pupilSize', 0.3, 1, 0.05).name('Pupil size').onChange(reFace);
   fFace.add(s.face, 'lookStep', { 'Whole pixels': 1, 'Half pixels': 0.5, 'Smooth': 0 }).name('Pupil movement step').onChange(save);
   fFace.add(s.face, 'eyeLook').name('👀 Eyes follow your gaze').onChange(save);
-  fFace.add(s.face, 'lookDeadzone', 0, 0.7, 0.01).name('Eyes stay on camera (dead zone)').onChange(save);
+  fFace.add(s.face, 'lookDeadzone', 0, 0.8, 0.01).name('Eyes stay on camera (dead zone)').onChange(save);
   fFace.add(s.face, 'idleGlances').name('Idle eye glances + head-turn follow').onChange(save);
   fFace.add(s.face, 'idleIntensity', 0, 1.5, 0.05).name('Idle glance strength').onChange(save);
   fFace.add(s.face, 'blinkSource', { 'Random (natural)': 'random', 'Follow my blinks': 'tracked', 'Both': 'both' }).name('Blinks').onChange(save);
@@ -123,6 +123,7 @@ export function buildGui(app) {
   fBody.add(s.body, 'trackShoulders').name('Torso follows shoulders').onChange(save);
   fBody.add(s.body, 'roll', 0, 2, 0.05).name('Roll (shoulder tilt)').onChange(save);
   fBody.add(s.body, 'yaw', 0, 2, 0.05).name('Turn (shoulder depth)').onChange(save);
+  fBody.add(s.body, 'maxTilt', 0, 15, 0.5).name('Max sideways tilt (°)').onChange(save);
   fBody.add(s.body, 'lean', 0, 3, 0.05).name('Sideways lean').onChange(save);
   fBody.add(s.body, 'shift', 0, 3, 0.05).name('Sideways shift').onChange(save);
   fBody.add(s.body, 'forward', 0, 2, 0.05).name('Forward lean').onChange(save);
@@ -132,6 +133,7 @@ export function buildGui(app) {
   const fAnim = gui.addFolder('Idle animation');
   fAnim.add(s.animation, 'breathing', 0, 3, 0.05).name('Breathing').onChange(save);
   fAnim.add(s.animation, 'bodySway', 0, 3, 0.05).name('Body tilt & sway').onChange(save);
+  fAnim.add(s.animation, 'idleArms', { 'At the desk': 'desk', Hanging: 'down' }).name('Idle arms').onChange(save);
   fAnim.add(s.animation, 'idleSway', 0, 3, 0.05).name('Arm sway').onChange(save);
   fAnim.add(s.animation, 'talkBob', 0, 3, 0.05).name('Talking head bob').onChange(save);
   fAnim.add(s.animation, 'talkScale', 0, 0.05, 0.001).name('Talking head swell').onChange(save);

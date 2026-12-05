@@ -184,6 +184,7 @@ class App {
     this.last = now;
     const fresh = this.freshTrack;
     this.freshTrack = false;
+    this.filter.handNearFace = this.armFilter.nearFace;   // from last frame: a hand over the face makes head jumps suspect
     let pose = this.filter.update(this.tracker.running ? this.tracker.raw : null, this.settings, dt, now, this.tracker.seq);
     pose.arms = this.armFilter.update(this.tracker.running ? this.tracker.poseImage : null, this.tracker.poseWorld, this.settings, dt);
     pose.body = this.bodyFilter.update(this.tracker.running ? this.tracker.poseImage : null, this.tracker.poseWorld, this.settings, dt);

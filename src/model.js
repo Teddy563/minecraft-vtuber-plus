@@ -345,6 +345,7 @@ export class Avatar {
     this.meshes = {};
     this.faceCache = new Map();
     this.faceKey = null;
+    this.desk = 0;
   }
 
   build(skin, settings) {
@@ -488,10 +489,13 @@ export class Avatar {
     // torso adds so it still looks where the real head looks.
     const B = pose.body, bw = B?.w || 0, bY = B?.yaw || 0, bX = B?.fwd || 0, bZ = (B?.roll || 0) + (B?.lean || 0);
     const bs = a.bodySway ?? 1;
+    // Sideways tilt from head follow + shoulders is soft-clamped (tanh) to settings.body.maxTilt degrees; the head cancels what remains.
+    const tiltLim = THREE.MathUtils.degToRad(Math.max(0.5, settings.body.maxTilt ?? 5));
+    const tilt = tiltLim * Math.tanh((pose.lean * (1 - 0.5 * bw) + pose.headRoll * 0.15 * follow + bZ - pose.headYaw * follow * 0.05 * bs) / tiltLim);
     g.torso.rotation.set(
       bX + Math.sin(t * 0.55 + 0.7) * 0.012 * bs + pose.headPitch * 0.1 * follow * bs,
       pose.headYaw * follow + bY,
-      pose.lean * (1 - 0.5 * bw) + pose.headRoll * 0.15 * follow + bZ + Math.sin(t * 0.7) * 0.014 * bs - pose.headYaw * follow * 0.05 * bs,
+      tilt + Math.sin(t * 0.7) * 0.014 * bs,
     );
     g.torso.position.y = 12 + breath * 0.35;
     // Talking without painted mouths: the head tilts, bobs and swells slightly.
@@ -499,13 +503,23 @@ export class Avatar {
     g.head.rotation.set(
       pose.headPitch - bX - pose.headPitch * 0.1 * follow * bs + talk * (0.04 + Math.sin(t * 14) * 0.03) * a.talkBob,
       pose.headYaw * (1 - follow) - bY,
-      pose.headRoll * (1 - 0.15 * follow) - bZ + Math.sin(t * 5.3) * 0.03 * this.talkS * a.talkBob,
+      pose.headRoll - tilt + Math.sin(t * 5.3) * 0.03 * this.talkS * a.talkBob,
       'YXZ',
     );
     g.head.scale.setScalar(1 + a.talkScale * this.talkS);
     const sway = a.idleSway, m = settings.model, rad = THREE.MathUtils.degToRad;
+    // Idle arms: hanging, or "at the desk" (forearms forward, hands on keyboard / mouse with tiny typing motion).
+    this.desk += ((a.idleArms === 'desk' ? 1 : 0) - this.desk) * Math.min(1, dt * 3);
+    const dk = this.desk, ty = Math.sin(t * 17) * Math.sin(t * 2.3 + 1) ** 2, mo = Math.sin(t * 0.6);   // typing flutter in bursts, slow mouse drift
     g.rightArm.rotation.set(Math.sin(t * 0.9) * 0.05 * sway, 0, -0.06 - (Math.sin(t * 1.3) * 0.03 + breath * 0.1) * sway);
     g.leftArm.rotation.set(-Math.sin(t * 0.9) * 0.05 * sway, 0, 0.06 + (Math.sin(t * 1.3 + 1) * 0.03 + breath * 0.1) * sway);
+    if (dk > 0.001) {
+      const e = this.elbows?.right ? 0 : 0.45;   // rigid arms can't bend: reach further forward instead
+      g.rightArm.rotation.x += dk * (-0.45 - e + mo * 0.03 * sway);
+      g.leftArm.rotation.x += dk * (-0.45 - e + ty * 0.012 * sway);
+      g.rightArm.rotation.z += dk * (-0.08 + mo * 0.02 * sway);
+      g.leftArm.rotation.z += dk * 0.05;
+    }
     g.rightLeg.rotation.set(0, 0, 0);
     g.leftLeg.rotation.set(0, 0, 0);
 
@@ -557,7 +571,8 @@ export class Avatar {
     for (const side of ['left', 'right']) {
       const bone = this.elbows?.[side];
       if (!bone) continue;
-      const idle = THREE.MathUtils.degToRad(a.elbowBend) + Math.sin(t * 1.1 + (side === 'left' ? 1 : 0)) * 0.04 * sway + rad(15) * s;
+      const idle = THREE.MathUtils.degToRad(a.elbowBend) + Math.sin(t * 1.1 + (side === 'left' ? 1 : 0)) * 0.04 * sway + rad(15) * s
+        + dk * (rad(50) + (side === 'left' ? ty * 0.05 : mo * 0.03) * sway);
       _elbowIdle.setFromAxisAngle(X_AXIS, -idle);
       const arm = pose.arms?.[side];
       bone.quaternion.copy(_elbowIdle);
