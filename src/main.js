@@ -198,6 +198,8 @@ class App {
     }
     this.updateMouth(pose, now, dt);
     this.applyInputPose(pose, now);
+    // From here on the pose is a per-frame copy: idle glances / debug values must not feed back into the filter's own state.
+    pose = { ...pose };
     this.idle.update(pose, this.settings.face, dt, this.tracker.running && !!this.tracker.raw);
     if (this.debugPose) Object.assign(pose, this.debugPose);
     const forced = this.editor.previewState();
