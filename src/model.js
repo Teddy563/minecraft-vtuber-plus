@@ -124,16 +124,20 @@ function buildPart(def, skin, opts) {
   }
 
   // ---- Outer layer (hat / jacket / sleeves / trousers).
+  let outerCover = 0;
   if (opts.showOuter) {
     const [ou, ov] = def.outer.map((v) => v * s);
     const t = opts.outerThickness;
     const center = dims.map((d, a) => P0[a] + d / 2);
+    let opaque = 0, total = 0;
     for (const f of specs) {
       const a1 = (f.axis + 1) % 3, a2 = (f.axis + 2) % 3;
       const surface = P0[f.axis] + (f.sign > 0 ? dims[f.axis] : 0);
       for (let j = 0; j < f.rows; j++) for (let i = 0; i < f.cols; i++) {
         const [r, g, b, a] = px(ou + f.su + i, ov + f.sv + j);
+        total++;
         if (a < 128) continue;
+        opaque++;
         const color = srgb(r, g, b);
         const cell = f.cell(i, j);
         const c = [0, 1, 2].map((ax) => P0[ax] + (cell[ax] + 0.5) * e);
@@ -155,8 +159,11 @@ function buildPart(def, skin, opts) {
         }
       }
     }
+    outerCover = total ? opaque / total : 0;
   }
-  return buf.toGeometry();
+  const geo = buf.toGeometry();
+  geo.userData.outerCover = outerCover;
+  return geo;
 }
 
 /**
