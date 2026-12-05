@@ -153,6 +153,8 @@ const server = http.createServer((req, res) => {
   if (urlPath === '/api/background') return handleBackground(req, res);
   if (urlPath.startsWith('/api/mc/')) return handleMcTexture(urlPath.slice(8), res);
   if (urlPath === '/' || urlPath === '/overlay' || urlPath === '/overlay/') urlPath = '/index.html';
+  if (urlPath === '/pngtuber') { res.writeHead(301, { Location: '/pngtuber/' + (req.url.split('?')[1] ? '?' + req.url.split('?')[1] : '') }); return res.end(); }
+  if (urlPath.endsWith('/')) urlPath += 'index.html';   // folder pages, e.g. /pngtuber/
   if (urlPath.startsWith('/data/')) return send(res, 404, 'Not found');
   const file = path.normalize(path.join(ROOT, urlPath));
   if (!file.startsWith(ROOT + path.sep)) return send(res, 403, 'Forbidden');
@@ -213,6 +215,7 @@ wss.on('connection', (ws) => {
         break;
       }
       case 'camera':
+      case 'png':             // PNGtuber player: show pose / play cues (from its control panel)
         if (ws.role === 'control') broadcast(raw.toString(), ws, 'overlay');
         break;
     }

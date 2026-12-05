@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PNGtuber player</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --bg: transparent; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); font-family: system-ui, 'Segoe UI', sans-serif; }
+  #stage { position: fixed; inset: 0; display: flex; align-items: flex-end; justify-content: center; pointer-events: none; }
+  #bounce { height: 100%; aspect-ratio: 1; transform-origin: 50% 100%; will-change: transform; }
+  #breathe { width: 100%; height: 100%; transform-origin: 50% 100%; animation: breathe 3.2s ease-in-out infinite; }
+  #pose { width: 100%; height: 100%; object-fit: contain; transform-origin: 50% 90%; }
+  #pose.pop { animation: pop 0.32s cubic-bezier(.2, .9, .3, 1.35); }
+  @keyframes pop { 0% { transform: scale(.82) rotate(-3deg); opacity: .4 } 60% { transform: scale(1.06) rotate(1deg); opacity: 1 } 100% { transform: scale(1) rotate(0) } }
+  @keyframes breathe { 0%, 100% { transform: scale(1, 1) } 50% { transform: scale(1.006, 1.014) } }
+  #help { position: fixed; left: 12px; top: 12px; max-width: 360px; background: #1d2230e6; color: #e8ecf5; border-radius: 10px; padding: 12px 14px; font-size: 13px; line-height: 1.45; }
+  #help b { color: #fff } #help code { background: #ffffff1a; padding: 0 4px; border-radius: 4px }
+  #name { position: fixed; right: 12px; top: 12px; background: #1d2230cc; color: #fff; padding: 6px 10px; border-radius: 8px; font-size: 13px; }
+  .hidden { display: none !important }
+  /* control panel */
+  body.control { background: #1d2230; color: #e8ecf5; overflow: auto; }
+  body.control #stage { position: fixed; right: 0; top: 0; bottom: 0; left: auto; width: 34vw; background: #2a3247; }
+  #panel { padding: 14px; margin-right: 34vw; }
+  #panel h1 { font-size: 18px; margin: 0 0 4px } #panel p { margin: 0 0 12px; opacity: .75; font-size: 13px }
+  .cat { margin: 14px 0 6px; font-weight: 600; font-size: 13px; opacity: .8 }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+  .grid button { background: #2a3247; border: 2px solid transparent; border-radius: 10px; color: inherit; padding: 4px 4px 6px; cursor: pointer; font-size: 12px; }
+  .grid button img { width: 100%; aspect-ratio: 1; object-fit: contain; display: block; }
+  .grid button.on { border-color: #6fd3ff; } .grid button kbd { opacity: .6; margin-left: 4px }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 8px 0 }
+  .row button, .row input, .row select { background: #2a3247; color: inherit; border: 1px solid #3c4766; border-radius: 8px; padding: 6px 10px; font-size: 13px }
+  textarea { width: 100%; height: 90px; background: #151a26; color: #cfe; border: 1px solid #3c4766; border-radius: 8px; font: 12px ui-monospace, monospace; }
+</style>
+</head>
+<body>
+<div id="stage"><div id="bounce"><div id="breathe"><img id="pose" alt=""></div></div></div>
+<div id="name" class="hidden"></div>
+<div id="help" class="hidden">
+  <b>PNGtuber player</b> — <code>H</code> hides this.<br>
+  Pose hotkeys: see <code>?control</code> panel (1–0, letters). <code>←/→</code> previous / next, <code>Space</code> auto-cycle, <code>P</code> play cues, <code>N</code> show name.<br>
+  URL options: <code>?style=plain</code> (no sticker outline) · <code>?bg=green</code> / <code>?bg=%23112233</code> · <code>?mic=1</code> (bounce with your voice) · <code>?cycle=4</code> (auto-cycle seconds) · <code>?cues=cues.json</code> · <code>?control</code> (button panel, remote-controls every player page).
+</div>
+<div id="panel" class="hidden"></div>
+
+<script type="module">
+import { Link } from '../src/sync.js';
+
+const Q = new URLSearchParams(location.search);
+const CONTROL = Q.has('control');
+const style = Q.get('style') === 'plain' ? '' : 'sticker/';
+const bg = Q.get('bg');
+if (bg) document.documentElement.style.setProperty('--bg', bg === 'green' ? '#00b140' : bg);
+const $ = (id) => document.getElementById(id);
+
+const spec = await (await fetch('poses.json', { cache: 'no-store' })).json();
+const poses = [...spec.poses, ...spec.angles.map((a) => ({ ...a, category: 'Turn', angle: true }))];
+const byId = Object.fromEntries(poses.map((p) => [p.id, p]));
+const src = (id) => `poses/${style}${id}.png`;
+for (const p of poses) new Image().src = src(p.id);   // preload so swaps are instant
+
+let current = null;
+function show(id, { send = false } = {}) {
+  if (!byId[id]) return;
+  current = id;
+  const img = $('pose');
+  img.src = src(id);
+  img.classList.remove('pop'); void img.offsetWidth; img.classList.add('pop');   // restart the pop-in
+  $('name').textContent = byId[id].name;
+  document.querySelectorAll('.grid button').forEach((b) => b.classList.toggle('on', b.dataset.id === id));
+  if (send) link?.send({ type: 'png', id });
+}
+
+// ---- Cycling and cue playback
+const cycleList = spec.poses.map((p) => p.id);
+let cycleTimer = 0;
+function toggleCycle(sec = +Q.get('cycle') || 4) {
+  if (cycleTimer) { clearInterval(cycleTimer); cycleTimer = 0; return; }
+  cycleTimer = setInterval(() => step(1, true), sec * 1000);
+}
+function step(d, send) { const i = cycleList.indexOf(current); show(cycleList[(i + d + cycleList.length) % cycleList.length], { send }); }
+
+/** cues: [{ t: seconds, pose: id, dur?: seconds (then back to neutral) }] — e.g. written by an agent from a transcript. */
+let cueTimers = [];
+function playCues(cues, send) {
+  cueTimers.forEach(clearTimeout); cueTimers = [];
+  const list = Array.isArray(cues) ? cues : cues?.cues || [];
+  for (const c of list) {
+    cueTimers.push(setTimeout(() => show(c.pose, { send }), c.t * 1000));
+    if (c.dur) cueTimers.push(setTimeout(() => show(c.back || 'neutral', { send }), (c.t + c.dur) * 1000));
+  }
+}
+let cueData = null;
+if (Q.get('cues')) cueData = await (await fetch(Q.get('cues'), { cache: 'no-store' })).json().catch(() => null);
+
+// ---- Remote control through the app's local server (control panel -> every player page)
+let link = null;
+try {
+  link = new Link(CONTROL ? 'control' : 'overlay', (m) => {
+    if (m.type !== 'png' || CONTROL) return;
+    if (m.id) show(m.id);
+    if (m.cues) playCues(m.cues);
+    if (m.stop) playCues([]);
+  });
+} catch (e) { console.warn('no live link', e); }
+
+// ---- Keyboard
+const keyMap = Object.fromEntries(spec.poses.filter((p) => p.key).map((p) => [p.key.toLowerCase(), p.id]));
+addEventListener('keydown', (e) => {
+  if (e.target.closest?.('input, textarea, select')) return;
+  const k = e.key.toLowerCase();
+  if (k === 'h') return $('help').classList.toggle('hidden');
+  if (k === 'n') return $('name').classList.toggle('hidden');
+  if (k === 'arrowright') return step(1, CONTROL);
+  if (k === 'arrowleft') return step(-1, CONTROL);
+  if (k === ' ') { e.preventDefault(); return toggleCycle(); }
+  if (k === 'p' && cueData) return playCues(cueData, CONTROL);
+  if (keyMap[k]) show(keyMap[k], { send: CONTROL });
+});
+
+// ---- Voice bounce (optional): louder = small hop + grow, like a classic PNGtuber
+if (Q.get('mic') === '1') {
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  const ctx = new AudioContext(), an = ctx.createAnalyser(); an.fftSize = 512;
+  ctx.createMediaStreamSource(stream).connect(an);
+  const buf = new Float32Array(an.fftSize); let lvl = 0;
+  (function tick() {
+    an.getFloatTimeDomainData(buf);
+    const rms = Math.sqrt(buf.reduce((s, v) => s + v * v, 0) / buf.length);
+    lvl += (Math.min(1, Math.max(0, (rms - 0.01) * 12)) - lvl) * 0.35;
+    $('bounce').style.transform = `translateY(${-lvl * 2.2}%) scale(${1 + lvl * 0.03})`;
+    requestAnimationFrame(tick);
+  })();
+}
+
+// ---- Control panel
+if (CONTROL) {
+  document.body.classList.add('control');
+  const P = $('panel'); P.classList.remove('hidden');
+  P.innerHTML = `<h1>PNGtuber control</h1><p>Click a pose (or press its key). Every open player page (OBS browser source <code>/pngtuber/</code>) switches with a pop-in.</p>
+    <div class="row"><button id="cyc">⟳ Auto-cycle</button><button id="prev">← Prev</button><button id="next">Next →</button></div>
+    <div class="cat">Cues (JSON: [{"t":0,"pose":"wave"},{"t":2.5,"pose":"explain","dur":3}])</div>
+    <textarea id="cuesTxt"></textarea><div class="row"><button id="play">▶ Play cues on players</button><button id="stop">■ Stop</button></div>`;
+  $('cuesTxt').value = JSON.stringify(cueData || [{ t: 0, pose: 'wave' }, { t: 2, pose: 'explain', dur: 3 }, { t: 6, pose: 'idea' }, { t: 8, pose: 'thumbs-up' }]);
+  $('cyc').onclick = () => toggleCycle(); $('prev').onclick = () => step(-1, true); $('next').onclick = () => step(1, true);
+  $('play').onclick = () => { try { const c = JSON.parse($('cuesTxt').value); link?.send({ type: 'png', cues: c }); playCues(c); } catch (e) { alert('Cue JSON error: ' + e.message); } };
+  $('stop').onclick = () => { link?.send({ type: 'png', stop: true }); playCues([]); };
+  const cats = [...new Set(poses.map((p) => p.category))];
+  for (const c of cats) {
+    P.insertAdjacentHTML('beforeend', `<div class="cat">${c}</div>`);
+    const g = document.createElement('div'); g.className = 'grid'; P.append(g);
+    for (const p of poses.filter((x) => x.category === c)) {
+      const b = document.createElement('button'); b.dataset.id = p.id; b.title = p.when || p.name;
+      b.innerHTML = `<img src="${src(p.id)}" loading="lazy" alt="">${p.name}${p.key ? `<kbd>${p.key}</kbd>` : ''}`;
+      b.onclick = () => show(p.id, { send: true });
+      g.append(b);
+    }
+  }
+} else if (!Q.has('nohelp') && !bg && !Q.get('cues')) {
+  // first open in a normal browser: show the help once (OBS: add ?nohelp)
+  if (!sessionStorage.pngHelp) { $('help').classList.remove('hidden'); sessionStorage.pngHelp = 1; }
+}
+
+show(Q.get('pose') || 'neutral');
+if (Q.get('cycle')) toggleCycle();
+if (cueData && Q.has('autoplay')) playCues(cueData);
+</script>
+</body>
+</html>
