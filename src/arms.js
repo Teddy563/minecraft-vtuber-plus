@@ -35,12 +35,12 @@ const _qU = new THREE.Quaternion(), _qE = new THREE.Quaternion(), _qT = new THRE
 
 /** Signed angle from a to b around axis (a and b unit, perpendicular to axis). */
 const signedAngle = (a, b, axis) => Math.atan2(_c.crossVectors(a, b).dot(axis), a.dot(b));
-const smoothstep = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
+export const smoothstep = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
 /** v with its component along unit axis removed, normalised; false if too small. */
 const perpTo = (v, axis, out) => { out.copy(v).addScaledVector(axis, -v.dot(axis)); const l = out.length(); if (l < 1e-4) return false; out.divideScalar(l); return true; };
 
 const rad = THREE.MathUtils.degToRad;
-const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
+export const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
 const _r = new THREE.Vector3(), _prev = new THREE.Vector3(), _Sd = new THREE.Vector3(), _Ed = new THREE.Vector3(), _Wd = new THREE.Vector3();
 const _ax = new THREE.Vector3(), _ud = new THREE.Vector3(), _fd = new THREE.Vector3();
 const BETA = 5, MAX_BEND = rad(150), SNAP_LO = rad(10), SNAP_HI = rad(24), INWARD = -0.35;
@@ -343,13 +343,14 @@ export class ArmFilter {
  */
 export class BodyFilter {
   constructor() {
-    this.out = { roll: 0, yaw: 0, lean: 0, fwd: 0, shift: 0, w: 0 };
-    this.raw = { valid: false, roll: 0, yaw: 0, sx: 0.5, fwd: 0, width: 0 };   // unfiltered-ish measurement, for calibrate()
-    this.eu = { roll: new OneEuro(), yaw: new OneEuro(), sx: new OneEuro(), fwd: new OneEuro() };
+    this.out = { roll: 0, yaw: 0, lean: 0, fwd: 0, shift: 0, w: 0, spaceX: 0, spaceZ: 0 };
+    this.raw = { valid: false, roll: 0, yaw: 0, sx: 0.5, fwd: 0, width: 0, hx: 0, hw: 0 };   // unfiltered-ish measurement, for calibrate()
+    this.eu = { roll: new OneEuro(), yaw: new OneEuro(), sx: new OneEuro(), fwd: new OneEuro(), spx: new OneEuro(), spw: new OneEuro() };
+    this.auto = {}; this.spSrc = '';   // room-scale origin used when the user hasn't calibrated (first frame seen), and which landmarks measured last
     this.vis = false; this.lost = 0; this.img = undefined; this.acc = 0; this.m = { roll: 0, yaw: 0, sx: 0.5, fwd: 0, width: 0 };
   }
 
-  reset() { this.vis = false; this.out.w = 0; for (const e of Object.values(this.eu)) e.reset(); this.raw.valid = false; }
+  reset() { this.vis = false; this.out.w = 0; for (const e of Object.values(this.eu)) e.reset(); this.raw.valid = false; this.auto = {}; this.spSrc = ''; }
 
   update(image, world, settings, dt) {
     const b = settings.body, tr = settings.tracking, n = tr.neutral, mirror = tr.mirror, o = this.out;
@@ -377,11 +378,14 @@ export class BodyFilter {
           m.fwd = Math.atan2(-(sz - hz), -(sy - hy));
         } else m.fwd = null;
         m.sx = sx;
-        this.raw = { valid: true, roll: m.roll, yaw: m.yaw, sx: (image[11].x + image[12].x) / 2, fwd: m.fwd, width: m.width };
+        const hipsOK = vis(23) >= th && vis(24) >= th && fr(23) && fr(24);
+        const hx = hipsOK ? (image[23].x + image[24].x) / 2 : 0, hw = hipsOK ? Math.hypot(image[23].x - image[24].x, image[23].y - image[24].y) : 0;
+        this.raw = { valid: true, roll: m.roll, yaw: m.yaw, sx: (image[11].x + image[12].x) / 2, fwd: m.fwd, width: m.width, hx, hw };
         this.t = {
           roll: f.roll.step(m.roll, dtF, mc, 2), yaw: f.yaw.step(m.yaw, dtF, mc * 0.7, 1),
           sx: f.sx.step(sx, dtF, mc, 2),
           fwd: m.fwd == null ? (n.shW > 0 ? (m.width / n.shW - 1) * 0.8 : 0) + (n.shFwd || 0) : f.fwd.step(m.fwd, dtF, mc, 2),
+          sp: settings.space.enabled ? this.space(this.raw, n, sgn, dtF, mc) : null,
         };
         this.lost = 0;
       } else this.lost += dtF;
@@ -397,7 +401,25 @@ export class BodyFilter {
       o.lean = clampN(-ex * b.lean * 1.5, -0.35, 0.35) * w;
       o.shift = clampN(ex * b.shift * 30, -6, 6) * w;
       o.fwd = clampN((t.fwd - (n.shFwd || 0)) * b.forward, -0.2, 0.4) * w;
-    } else { o.roll = o.yaw = o.lean = o.shift = o.fwd = 0; }
+      // Room scale: metres -> blocks (1 block = 16 px), scaled and clamped to a radius.
+      const sp = settings.space, d = t.sp ? Math.hypot(t.sp.x, t.sp.z) * 16 * sp.scale : 0, k = d > 0 ? Math.min(1, sp.maxDistance * 16 / d) * 16 * sp.scale * w : 0;
+      o.spaceX = t.sp ? t.sp.x * k : 0; o.spaceZ = t.sp ? t.sp.z * k : 0;
+    } else { o.roll = o.yaw = o.lean = o.shift = o.fwd = o.spaceX = o.spaceZ = 0; }
     return o;
+  }
+
+  /**
+   * Position relative to the calibrated spot, in metres (x = avatar left, z = towards the camera), from the hip centre
+   * (shoulder centre when the hips are out of view) and its apparent width: sideways = image offset / width * real width,
+   * distance = real width * focal / width (pinhole camera, about 65 degrees wide).
+   */
+  space(r, n, sgn, dtF, mc) {
+    const src = r.hw > 0 && (n.hipW > 0 || (!(n.shW > 0) && !this.auto.sh)) ? ['hip', r.hx, r.hw, n.hipX, n.hipW, 0.23] : ['sh', r.sx, r.width, n.shoulderX, n.shW, 0.38];
+    const [key, x, w, x0, w0, real] = src;
+    if (!(w > 0.01)) return null;
+    if (key !== this.spSrc) { this.spSrc = key; this.eu.spx.reset(); this.eu.spw.reset(); }
+    const o = w0 > 0 ? { x: x0, w: w0 } : (this.auto[key] ||= { x, w });   // no calibration: the first frame is the origin
+    const fx = this.eu.spx.step(x, dtF, mc * 0.5, 1), fw = this.eu.spw.step(w, dtF, mc * 0.5, 1);
+    return { x: sgn * (fx - o.x) / fw * real, z: real * 0.78 * (1 / o.w - 1 / fw) };
   }
 }

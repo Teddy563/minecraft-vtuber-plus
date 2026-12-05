@@ -551,7 +551,12 @@ export class Avatar {
     St.sh = shNow; St.yw = ywNow;
     const stepAmt = a.bodySteps ?? 1, dead = (v, d, k) => Math.sign(v) * Math.min(1, Math.max(0, Math.abs(v) - d) * k);
     const bodyX = stepAmt * (dead(St.v, 1.5, 0.25) + 0.5 * dead(St.turn, 0.25, 1.5));
-    const w = pose.walk, wx = Math.max(-1, Math.min(1, (w?.x || 0) + bodyX)), wz = w?.z || 0, mag = Math.min(1, Math.hypot(wx, wz));
+    // Room scale: the feet step while the tracked body really moves, unless tracked legs are doing it for real.
+    const Sp = (this.space ||= { x: B?.spaceX || 0, z: B?.spaceZ || 0, vx: 0, vz: 0 }), LG = pose.legs;
+    Sp.vx += (((B?.spaceX || 0) - Sp.x) * inv - Sp.vx) * Math.min(1, dt * 6); Sp.vz += (((B?.spaceZ || 0) - Sp.z) * inv - Sp.vz) * Math.min(1, dt * 6);
+    Sp.x = B?.spaceX || 0; Sp.z = B?.spaceZ || 0;
+    const legsOn = Math.max(LG?.left.w || 0, LG?.right.w || 0), spaceStep = stepAmt * (1 - legsOn);   // ~20 px/s (a real 1 m/s) = full walk
+    const w = pose.walk, wx = Math.max(-1, Math.min(1, (w?.x || 0) + bodyX + spaceStep * dead(Sp.vx, 2, 0.05))), wz = Math.max(-1, Math.min(1, (w?.z || 0) + spaceStep * dead(Sp.vz, 2, 0.05))), mag = Math.min(1, Math.hypot(wx, wz));
     const L = (this.loco ||= { speed: 0, run: 0, dirX: 0, dirZ: 1, phase: 0 });
     L.speed += (mag - L.speed) * Math.min(1, dt * 6);
     L.run += ((w?.run && mag > 0.01 ? 1 : 0) - L.run) * Math.min(1, dt * 4);
@@ -578,7 +583,23 @@ export class Avatar {
     g.torso.rotation.z += 0.02 * shift;
     const kIdleR = rad(8) * Math.max(0, shift), kIdleL = rad(8) * Math.max(0, -shift);
     if (jk) { kR += kIdleR; kL += kIdleL; } else { g.rightLeg.rotation.x -= 0.4 * kIdleR; g.leftLeg.rotation.x -= 0.4 * kIdleL; }
-    this.root.position.set((0.3 * shift + (B?.shift || 0) + Math.sin(t * 0.45) * 0.25 * bs) * m.scale, -walkBob * m.scale, 0);
+    // Tracked legs (webcam sees hips / knees / ankles): blend from the walk / idle legs to the tracked ones.
+    // Sitting lowers the root so the feet stay on the ground: hip height = thigh * cos(swing) + shin * cos(swing + knee).
+    let drop = 0;
+    if (LG && legsOn > 0.001) {
+      const l1 = 0.5 + Math.max(1, Math.min(10, Math.round(m.kneeRow))), l2 = 12 - l1, feet = [];
+      for (const side of ['left', 'right']) {
+        const T = LG[side], leg = side === 'left' ? g.leftLeg : g.rightLeg, k = side === 'left' ? kL : kR;
+        const swing = jk ? T.rx : T.rx + 0.5 * T.knee;   // rigid legs point between thigh and shin
+        leg.rotation.x += (swing - leg.rotation.x) * T.w;
+        leg.rotation.z += (T.rz - leg.rotation.z) * T.w;
+        const kt = jk ? T.knee : 0;
+        if (side === 'left') kL += (kt - k) * T.w; else kR += (kt - k) * T.w;
+        feet.push(12 + ((jk ? l1 * Math.cos(T.rx) + l2 * Math.cos(T.rx + T.knee) : 12 * Math.cos(swing)) - 12) * T.w);   // how far below the hip this foot is
+      }
+      drop = LG.sit * Math.max(0, 12 - Math.max(...feet));
+    }
+    this.root.position.set((0.3 * shift + (B?.shift || 0) + (B?.spaceX || 0) + Math.sin(t * 0.45) * 0.25 * bs) * m.scale, (-walkBob - drop) * m.scale, (B?.spaceZ || 0) * m.scale);
 
     // Tracked arms: blend from the idle pose towards the tracked rotation.
     // Arm rotations come in avatar space; the arms hang off the torso, so undo its rotation.

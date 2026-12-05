@@ -12,6 +12,7 @@ import { drawOverlay, drawBody } from './overlay.js';
 import { World } from './world.js';
 import { buildSimpleBar } from './ui.js';
 import { ArmFilter, BodyFilter } from './arms.js';
+import { LegFilter } from './legs.js';
 import { Background, loadBackgroundFile, saveBackgroundFile } from './background.js';
 import { fetchState, fetchBackground, uploadBackground, deleteBackground, Link, packPose } from './sync.js';
 import { prepareSkin, loadImage } from './skin.js';
@@ -46,6 +47,7 @@ class App {
     this.idle = new IdleGaze();
     this.armFilter = new ArmFilter();
     this.bodyFilter = new BodyFilter();
+    this.legFilter = new LegFilter();
     this.mic = new Mic();
     this.gate = new MouthGate();
     this.faceGate = new FaceMouthGate();
@@ -192,6 +194,7 @@ class App {
     let pose = this.filter.update(this.tracker.running ? this.tracker.raw : null, this.settings, dt, now, this.tracker.seq);
     pose.arms = this.armFilter.update(this.tracker.running ? this.tracker.poseImage : null, this.tracker.poseWorld, this.settings, dt);
     pose.body = this.bodyFilter.update(this.tracker.running ? this.tracker.poseImage : null, this.tracker.poseWorld, this.settings, dt);
+    pose.legs = this.legFilter.update(this.tracker.running ? this.tracker.poseImage : null, this.tracker.poseWorld, this.settings, dt);
     if (this.tracker.running) {
       const seen = !!this.tracker.raw;
       const armsTxt = this.settings.arms.enabled
@@ -265,7 +268,8 @@ class App {
     const r = this.remotePose;
     const p = (this._rp ||= {
       headYaw: 0, headPitch: 0, headRoll: 0, lean: 0, blinkL: false, blinkR: false, mouthLevel: 0, talk: 0, t: 0, lookX: 0, lookY: 0, brow: 0, lidL: 0, lidR: 0, squint: 0, walk: { x: 0, z: 0, run: false }, mood: '', emote: '', emoteT: 0,
-      body: { roll: 0, yaw: 0, lean: 0, fwd: 0, shift: 0, w: 0 },
+      body: { roll: 0, yaw: 0, lean: 0, fwd: 0, shift: 0, w: 0, spaceX: 0, spaceZ: 0 },
+      legs: { sit: 0, left: { rx: 0, rz: 0, knee: 0, w: 0 }, right: { rx: 0, rz: 0, knee: 0, w: 0 } },
       arms: { left: { q: new THREE.Quaternion(), qe: new THREE.Quaternion(), w: 0, seen: false }, right: { q: new THREE.Quaternion(), qe: new THREE.Quaternion(), w: 0, seen: false } },
     });
     p.t += dt;
@@ -277,6 +281,9 @@ class App {
       p.walk = r.walk || { x: 0, z: 0, run: false }; p.mood = r.mood || ''; p.emote = r.emote || '';
       const rb = r.body, pb = p.body;
       for (const k in pb) pb[k] += ((rb?.[k] ?? 0) - pb[k]) * a;
+      const pl = p.legs;
+      pl.sit += ((r.legs?.sit ?? 0) - pl.sit) * a;
+      for (const side of ['left', 'right']) { const s = r.legs?.[side] ?? [0, 0, 0, 0], d = pl[side]; d.rx += (s[0] - d.rx) * a; d.rz += (s[1] - d.rz) * a; d.knee += (s[2] - d.knee) * a; d.w += (s[3] - d.w) * a; }
       for (const side of ['left', 'right']) {
         const src = r.arms?.[side], dst = p.arms[side];
         if (!src) { dst.w = 0; continue; }
@@ -390,7 +397,8 @@ class App {
   }
   save() {
     if (this.overlay) return;
-    saveSettings(this.settings);
+    // While a video file plays, `mirror` is the video's setting: keep the webcam's value on disk.
+    saveSettings(this.camMirror == null ? this.settings : { ...this.settings, tracking: { ...this.settings.tracking, mirror: this.camMirror } });
     this.pushState();
     $('preview').classList.toggle('mirror', this.settings.tracking.mirror);
   }
@@ -459,11 +467,12 @@ class App {
   resetSkin() { clearStoredSkin(); this.skin = defaultSkin(); this.regenerateFaces(); this.rebuildModel(); this.save(); this.toast('Using built-in skin'); }
 
   // ---------------------------------------------------------------- webcam
-  async toggleCamera() { if (this.tracker.running) this.stopCamera(); else this.startCamera(); }
+  async toggleCamera() { if (this.tracker.stream) this.stopCamera(); else this.startCamera(); }
   async startCamera() {
     try {
       this.status('Starting webcam…', 'warn');
       await this.trackerReady;
+      this.endVideo();
       const p = this.settings.perf;
       await this.tracker.start(this.settings.tracking.deviceId, { fps: p.cameraFps, res: p.cameraRes });
       const cam = this.tracker.cameraInfo;
@@ -507,6 +516,47 @@ class App {
     this.applyScene();
     this.status('Webcam stopped', 'warn');
   }
+  // ---------------------------------------------------------------- video file motion capture
+  pickVideoFile() { $('file-video').click(); }
+  /** Track a video file instead of the webcam. Pair it with Record (R) for a Minecraft version of the clip. */
+  async startVideo(file) {
+    try {
+      this.status('Loading video…', 'warn');
+      await this.trackerReady;
+      const tr = this.settings.tracking, v = this.settings.video;
+      if (this.tracker.stream) { this.tracker.stop(); this.camButton?.name('▶ Start webcam'); }
+      this.endVideo();
+      this.filter.reset(); this.armFilter.reset(); this.bodyFilter.reset(); this.legFilter.reset();
+      this.tracker.onVideoEnd = () => this.onVideoEnded();
+      this.camMirror = tr.mirror; tr.mirror = v.mirror;   // restored by endVideo
+      this.videoName = file.name;
+      await this.tracker.startVideo(file, { loop: v.loop && !v.autoRecord });
+      this.applyScene(); this.refreshGui();
+      this.status(`Tracking video: ${file.name}`, 'ok');
+      this.videoButton?.name('⏸ Pause video');
+      if (v.autoRecord && !this.recorder.active) this.toggleRecording({ audio: false });   // never the microphone for this
+    } catch (e) { console.error(e); this.endVideo(); this.toast(`Could not play that video: ${e.message}`, true); }
+  }
+  toggleVideoPlay() {
+    const v = this.tracker.video;
+    if (!this.tracker.fileUrl) return this.pickVideoFile();
+    if (v.paused) { v.play(); this.videoButton?.name('⏸ Pause video'); } else { v.pause(); this.videoButton?.name('▶ Play video'); }
+  }
+  onVideoEnded() {
+    this.videoButton?.name('▶ Play video');
+    if (this.settings.video.autoRecord && this.recorder.active) this.toggleRecording();
+  }
+  /** Back to the idle model, webcam mirror setting restored. */
+  endVideo() {
+    if (this.camMirror == null) return;
+    if (this.tracker.fileUrl) this.tracker.stop();
+    this.settings.tracking.mirror = this.camMirror; this.camMirror = null;
+    this.filter.reset(); this.armFilter.reset(); this.bodyFilter.reset(); this.legFilter.reset();
+    this.videoButton?.name('📁 Choose video…');
+    this.applyScene(); this.refreshGui();
+  }
+  stopVideo() { if (this.camMirror == null) return; this.endVideo(); this.status('Video stopped', 'warn'); }
+
   // ---------------------------------------------------------------- microphone
   toggleMic() { if (this.mic.running) this.stopMic(); else this.startMic(); }
   async startMic() {
@@ -579,7 +629,7 @@ class App {
     try {
       if (a.enabled) this.status(`Loading arm tracking (${a.quality})…`, 'warn');
       await this.tracker.setPose(a.enabled ? a.quality : null);
-      if (!a.enabled) { this.armFilter.reset(); this.bodyFilter.reset(); }
+      if (!a.enabled) { this.armFilter.reset(); this.bodyFilter.reset(); this.legFilter.reset(); }
       if (a.enabled && !this.tracker.running) this.status('Ready. Open “Face tracking” and press Start webcam.', 'warn');
     } catch (e) {
       console.error(e);
@@ -606,21 +656,23 @@ class App {
   }
 
   calibrate() {
-    const r = this.tracker.raw;
-    if (!r) return this.toast('Start the webcam and face the camera first', true);
-    const b = this.bodyFilter.raw, old = this.settings.tracking.neutral;
-    const sh = b.valid ? { shoulderX: b.sx, shRoll: b.roll, shYaw: b.yaw, shFwd: b.fwd ?? 0, shW: b.width } : { shoulderX: old.shoulderX, shRoll: old.shRoll, shYaw: old.shYaw, shFwd: old.shFwd, shW: old.shW };
-    this.settings.tracking.neutral = { ...sh, yaw: r.yaw, pitch: r.pitch, roll: r.roll, x: r.x, y: r.y, gazeX: r.gazeX, gazeY: r.gazeY, irisX: r.irisX, irisY: r.irisY, browUp: r.browUp, browDown: r.browDown };
+    const r = this.tracker.raw, b = this.bodyFilter.raw, old = this.settings.tracking.neutral;
+    if (!r && !b.valid) return this.toast('Start the webcam and face the camera first', true);
+    // Shoulders and hips (hip centre / width = the room-scale origin) are always taken; the face only when it is visible.
+    const sh = b.valid ? { shoulderX: b.sx, shRoll: b.roll, shYaw: b.yaw, shFwd: b.fwd ?? 0, shW: b.width, hipX: b.hx || 0.5, hipW: b.hw } : {};
+    const face = r ? { yaw: r.yaw, pitch: r.pitch, roll: r.roll, x: r.x, y: r.y, gazeX: r.gazeX, gazeY: r.gazeY, irisX: r.irisX, irisY: r.irisY, browUp: r.browUp, browDown: r.browDown } : {};
+    this.settings.tracking.neutral = { ...old, ...sh, ...face };
+    this.bodyFilter.auto = {};
     this.save();
-    this.toast('Calibrated: this is now your neutral pose');
+    this.toast('Calibrated: this is now your neutral pose and starting spot');
   }
 
   // ---------------------------------------------------------------- recording
-  async toggleRecording() {
+  async toggleRecording(over) {
     const r = this.recorder;
     if (r.active) return r.stop();
     try {
-      await r.start();
+      await r.start(over);
       this.updateTicker?.();
       this.recButton?.name('⏹ Stop recording');
       const el = $('rec'), tick = () => {
@@ -683,6 +735,7 @@ class App {
   setupInput() {
     $('file-skin').addEventListener('change', (e) => { const f = e.target.files[0]; if (f) this.loadSkinFile(f); e.target.value = ''; });
     $('file-settings').addEventListener('change', (e) => { const f = e.target.files[0]; if (f) this.applyImported(f); e.target.value = ''; });
+    $('file-video').addEventListener('change', (e) => { const f = e.target.files[0]; if (f) this.startVideo(f); e.target.value = ''; });
     $('file-bg').addEventListener('change', (e) => { const f = e.target.files[0]; if (f) this.setBackgroundFile(f); e.target.value = ''; });
     let depth = 0;
     window.addEventListener('dragenter', (e) => { e.preventDefault(); depth++; $('drop').classList.add('show'); });
