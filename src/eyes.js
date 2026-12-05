@@ -17,9 +17,11 @@ export class EyeLayer {
     this.group.name = 'eyeLayer';
     this.cols = new Set();
     this.has = { right: false, left: false };
-    const m = settings.model, outerZ = m.outerStyle === 'voxel' ? m.outerThickness : 0.5;
+    const m = settings.model;
+    // Front of the visible outer layer (head inflate = 0.5): voxel top, or the flat shell.
+    const outerZ = m.outerStyle === 'voxel' ? 0.5 * m.outerThickness : Math.max(0.03, 0.5 * m.outerGap);
     this.eyes = layout.eyes.map((e) => {
-      const z = 4 + (e.covered ? outerZ : 0), zb = 4 + (e.browCovered ? outerZ : 0);
+      const z = 4 + (e.covered ? outerZ : 0), zb = 4;   // brows sit at the base face so a hat / cap in front occludes them
       const w = e.c1 - e.c0 + 1, h = e.r1 - e.r0 + 1, top = 8 - e.r0, cx = -4 + e.c0 + w / 2;
       const pw = e.p.c1 - e.p.c0 + 1, ph = e.p.r1 - e.p.r0 + 1;
       const mk = (geo, x, y, zz) => {

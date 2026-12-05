@@ -293,7 +293,7 @@ class App {
   renderLookPreset() {
     const s = this.settings, L = s.lighting;
     Object.assign(L, { toneMapping: 'agx', exposure: 1.15, ambientIntensity: 0.15, hemiIntensity: 0.25, shadows: true, shadowRadius: 3, shadowIntensity: 0.85, fitShadow: true, contrast: 1.12, saturation: 1.2, rimFresnel: 0.5 });
-    Object.assign(s.model, { ao: 0.6, aoOuter: 0.6, outerStyle: 'flat' });
+    Object.assign(s.model, { ao: 0.6, aoOuter: 0.2 });
     const light = (name, color, intensity, x, y, z, castShadow = false) => ({ name, type: 'directional', color, intensity, x, y, z, castShadow, range: 0, enabled: true });
     L.lights = [light('Key light', '#ffd7a8', 2.6, 30, 42, 38, true), light('Fill light', '#7f9fd8', 0.35, -35, 15, 30),
       light('Rim light (cool)', '#57e3ff', 3.2, -40, 30, -30), light('Rim light (warm)', '#ffb066', 1.8, 38, 22, -28)];

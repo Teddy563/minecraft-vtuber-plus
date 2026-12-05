@@ -76,6 +76,8 @@ function distToBox(q, b) {
   return Math.hypot(Math.max(b.min[0] - q[0], 0, q[0] - b.max[0]), Math.max(b.min[1] - q[1], 0, q[1] - b.max[1]), Math.max(b.min[2] - q[2], 0, q[2] - b.max[2]));
 }
 
+const SINK = 0.03, MIN_GAP = 0.03;   // voxel outer sinks into the base; flat shell never closer than this
+
 /** Builds base + outer layer geometry for one body part. */
 function buildPart(def, skin, opts) {
   const s = skin.scale, e = 1 / s;               // texels per MC pixel, MC pixels per texel
@@ -157,6 +159,7 @@ function buildPart(def, skin, opts) {
     const t = opts.outerThickness;
     const center = dims.map((d, a) => P0[a] + d / 2);
     let opaque = 0, total = 0;
+    const vox = new Map();   // voxel style: one merged cube per surface cell
     for (const f of specs) {
       const a1 = (f.axis + 1) % 3, a2 = (f.axis + 2) % 3;
       const surface = P0[f.axis] + (f.sign > 0 ? dims[f.axis] : 0);
@@ -169,13 +172,13 @@ function buildPart(def, skin, opts) {
         const cell = f.cell(i, j);
         const c = [0, 1, 2].map((ax) => P0[ax] + (cell[ax] + 0.5) * e);
         if (opts.outerStyle === 'voxel') {
-          c[f.axis] = surface + f.sign * t / 2;
-          const hs = [0, 0, 0];
-          hs[f.axis] = t / 2; hs[a1] = vs * e / 2; hs[a2] = vs * e / 2;
-          buf.box(c, hs, color);
+          const key = cell[0] + W * (cell[1] + H * cell[2]);
+          let v = vox.get(key);
+          if (!v) vox.set(key, (v = { cell, faces: new Map(), main: color }));
+          v.faces.set(f.axis * 2 + (f.sign > 0 ? 1 : 0), color);
         } else {
           // Vanilla style: a flat textured shell inflated slightly around the part.
-          const inf = def.inflate;
+          const inf = Math.max(MIN_GAP, def.inflate * opts.outerGap);
           const k = dims.map((d) => (d + 2 * inf) / d);
           const hs = [0, 0, 0];
           hs[a1] = vs * e / 2 * k[a1]; hs[a2] = vs * e / 2 * k[a2];
@@ -185,6 +188,34 @@ function buildPart(def, skin, opts) {
           const dark = 1 - 0.3 * aoOuter;
           buf.boxFace(c, hs, f.axis, f.sign, [color[0] * dark, color[1] * dark, color[2] * dark], true);   // inside of the shell
         }
+      }
+    }
+    // 3D-skin-layers style: ONE cube per cell. A cell on an edge/corner with several outer pixels
+    // becomes a single cube extended outward along each of those faces (no double edges, no notches).
+    const lim = [W, H, D], dimTx = lim.map((n) => n * e);
+    for (const { cell, faces, main } of vox.values()) {
+      const lo = [0, 0, 0], hi = [0, 0, 0], ext = [];
+      for (let a = 0; a < 3; a++) {
+        const cl = P0[a] + cell[a] * e, gap = (1 - vs) * e / 2;
+        lo[a] = cl + gap; hi[a] = cl + e - gap;
+        if (faces.has(a * 2 + 1)) { hi[a] = P0[a] + dimTx[a] + t; ext.push(a); }
+        if (faces.has(a * 2)) { lo[a] = P0[a] - t; if (!ext.includes(a)) ext.push(a); }
+      }
+      if (ext.length === 1) {                      // plain face pixel: start just inside the base surface
+        const a = ext[0];
+        if (faces.has(a * 2 + 1)) lo[a] = P0[a] + dimTx[a] - SINK; else hi[a] = P0[a] + SINK;
+      }
+      const c = lo.map((v, a) => (v + hi[a]) / 2), hs = lo.map((v, a) => (hi[a] - v) / 2);
+      for (let a = 0; a < 3; a++) for (const sg of [-1, 1]) {
+        const fk = a * 2 + (sg > 0 ? 1 : 0);
+        if (faces.has(fk)) { buf.boxFace(c, hs, a, sg, faces.get(fk)); continue; }
+        if (faces.has(a * 2 + (sg > 0 ? 0 : 1))) continue;                      // faces the base
+        if (cell[a] === (sg > 0 ? lim[a] - 1 : 0)) continue;                    // flush with the base face
+        if (ext.length === 1) {                                                  // wall between two extruded pixels: hidden
+          const nb = cell.slice(); nb[a] += sg;
+          if (vox.get(nb[0] + W * (nb[1] + H * nb[2]))?.faces.has(faces.keys().next().value)) continue;
+        }
+        buf.boxFace(c, hs, a, sg, main);
       }
     }
     outerCover = total ? opaque / total : 0;
@@ -265,14 +296,14 @@ export class Avatar {
     const aw = this.slim ? 3 : 4;
     this.groups.rightArm.position.set(-4 - aw / 2, 10, 0);
     this.groups.leftArm.position.set(4 + aw / 2, 10, 0);
-    this.opts = { voxelSize: m.voxelSize, showOuter: m.showOuter, outerStyle: m.outerStyle, outerThickness: m.outerThickness, ao: m.ao, aoOuter: m.aoOuter };
+    this.opts = { voxelSize: m.voxelSize, showOuter: m.showOuter, outerStyle: m.outerStyle, outerThickness: m.outerThickness, outerGap: m.outerGap, ao: m.ao, aoOuter: m.aoOuter };
     // Rest-pose boxes (avatar space) of every part, for contact AO. Pivots first, then min/size from the defs.
     const pivots = { head: [0, 24, 0], body: [0, 12, 0], rightArm: [-4 - aw / 2, 22, 0], leftArm: [4 + aw / 2, 22, 0], rightLeg: [-2, 12, 0], leftLeg: [2, 12, 0] };
     const boxes = {};
     for (const [name, d] of Object.entries(defs)) {
       boxes[name] = { min: d.min.map((v, a) => v + pivots[name][a]), max: d.min.map((v, a) => v + d.size[a] + pivots[name][a]) };
     }
-    const optsFor = (name) => ({ ...this.opts, aoBoxes: Object.entries(boxes).filter(([n]) => n !== name).map(([, b]) => ({
+    const optsFor = (name) => ({ ...this.opts, outerThickness: m.outerThickness * defs[name].inflate, aoBoxes: Object.entries(boxes).filter(([n]) => n !== name).map(([, b]) => ({
       min: b.min.map((v, a) => v - pivots[name][a]), max: b.max.map((v, a) => v - pivots[name][a]) })) });
     this.headOpts = optsFor('head');
     this.headDef = defs.head;
@@ -466,7 +497,7 @@ export class Avatar {
 
     // ---- Moods (eyes + body, never the mouth) and body emotes. Applied after tracking so emotes win.
     const MOODS = {
-      happy: { lid: 0.35, bob: 0.03 }, sad: { brow: 0.5, tilt: 1, pitch: 0.15, arm: 0.05 },
+      happy: { lid: 0.35, bob: 0.03 }, sad: { tilt: 1, pitch: 0.15, arm: 0.05 },
       angry: { brow: -1, lid: 0.25, pitch: 0.08, torso: 0.05 }, surprised: { brow: 1, pupil: 0.3, pitch: -0.1 },
     };
     const mt = MOODS[pose.mood] || {}, mv = (this.mv ||= { lid: 0, brow: 0, tilt: 0, pupil: 0, pitch: 0, bob: 0, arm: 0, torso: 0 });

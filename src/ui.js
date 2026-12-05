@@ -21,9 +21,11 @@ export function buildGui(app) {
   const fModel = gui.addFolder('Model');
   fModel.add(s.model, 'voxelSize', 0.3, 1, 0.01).name('Voxel size').onFinishChange(rebuild).onChange(() => app.rebuildModel());
   fModel.add(s.model, 'showOuter').name('Outer layer (hat/jacket)').onChange(rebuild);
-  fModel.add(s.model, 'outerStyle', { '3D voxels': 'voxel', 'Flat (vanilla)': 'flat' }).name('Outer layer style').onChange(() => { depth.show(s.model.outerStyle === 'voxel'); rebuild(); });
-  const depth = fModel.add(s.model, 'outerThickness', 0.25, 2, 0.05).name('Outer layer depth').onChange(() => app.rebuildModel()).onFinishChange(rebuild);
-  depth.show(s.model.outerStyle === 'voxel');
+  fModel.add(s.model, 'outerStyle', { '3D voxels': 'voxel', 'Flat (vanilla)': 'flat' }).name('Outer layer style').onChange(() => { showStyle(); rebuild(); });
+  const depth = fModel.add(s.model, 'outerThickness', 0.2, 4, 0.05).name('Outer layer depth (1 = vanilla)').onChange(() => app.rebuildModel()).onFinishChange(rebuild);
+  const gap = fModel.add(s.model, 'outerGap', 0, 1, 0.05).name('Flat shell distance').onChange(() => app.rebuildModel()).onFinishChange(rebuild);
+  const showStyle = () => { depth.show(s.model.outerStyle === 'voxel'); gap.show(s.model.outerStyle === 'flat'); };
+  showStyle();
   fModel.add(s.model, 'shading', { 'Lit': 'lit', 'Unlit (flat colours)': 'unlit' }).name('Shading').onChange(rebuild);
   fModel.add(s.model, 'roughness', 0, 1, 0.01).name('Surface roughness').onChange(rebuild);
   fModel.add(s.model, 'showLegs').name('Show legs').onChange(rebuild);

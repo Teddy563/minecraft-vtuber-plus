@@ -7,7 +7,10 @@ export const DEFAULT_LIGHTS = () => [
   { name: 'Rim light', type: 'directional', color: '#ffffff', intensity: 1.6, x: -10, y: 35, z: -45, castShadow: false, range: 0 },
 ];
 
+export const SETTINGS_VERSION = 4;
+
 export const DEFAULTS = () => ({
+  version: SETTINGS_VERSION,
   skin: {
     arms: 'auto',            // auto | classic | slim
     username: '',
@@ -15,8 +18,9 @@ export const DEFAULTS = () => ({
   model: {
     voxelSize: 1.0,          // 1 = solid blocks, < 1 = gaps between voxels
     showOuter: true,
-    outerStyle: 'flat',      // voxel (3D layers) | flat (vanilla)
-    outerThickness: 0.75,    // in Minecraft pixels
+    outerStyle: 'voxel',     // voxel (3D layers) | flat (vanilla shell)
+    outerThickness: 1,       // voxel style: depth multiplier (1 = vanilla inflate: 0.5 px head, 0.25 px body / limbs)
+    outerGap: 0.5,           // flat style: shell distance as a fraction of vanilla (0.5 head / 0.25 body)
     shading: 'lit',          // lit | unlit
     roughness: 0.85,
     showLegs: true,
@@ -144,6 +148,20 @@ function merge(base, saved) {
   const out = { ...base };
   for (const k of Object.keys(saved)) {
     const b = base?.[k];
+// One-time migration: settings saved by an older version get the new look defaults
+// (3D outer layer, smooth centred pupils, no brows, calmer smoothing) instead of the old ones.
+function migrate(saved) {
+  if (!saved || typeof saved !== 'object' || (saved.version || 0) >= SETTINGS_VERSION) return saved;
+  const out = JSON.parse(JSON.stringify(saved));
+  const drop = (o, ...ks) => { if (o) for (const k of ks) delete o[k]; };
+  drop(out.model, 'outerStyle', 'outerThickness', 'outerThicknessHead', 'outerGap');
+  drop(out.face, 'lookStep', 'browThreshold', 'browTracking', 'showBrows', 'autoBlink', 'blinkSource', 'pupilSize', 'eyeHeight', 'idleIntensity');
+  drop(out.tracking, 'smoothing');
+  drop(out.emotes, 'smileTh', 'frownTh', 'wideTh', 'angryTh');
+  out.version = SETTINGS_VERSION;
+  return out;
+}
+
     out[k] = (b && typeof b === 'object' && !Array.isArray(b)) ? merge(b, saved[k]) : saved[k];
   }
   return out;
@@ -152,7 +170,7 @@ function merge(base, saved) {
 export function loadSettings() {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return merge(DEFAULTS(), JSON.parse(raw));
+    if (raw) return merge(DEFAULTS(), migrate(JSON.parse(raw)));
   } catch (e) { console.warn('Could not load settings', e); }
   return DEFAULTS();
 }
@@ -166,5 +184,5 @@ export function saveSettings(s) {
 }
 
 export function mergeImported(json) {
-  return merge(DEFAULTS(), json);
+  return merge(DEFAULTS(), migrate(json));
 }
