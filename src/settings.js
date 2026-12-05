@@ -21,7 +21,9 @@ export const DEFAULTS = () => ({
     roughness: 0.85,
     showLegs: true,
     scale: 1.0,
-    elbows: true,            // bendable arms
+    elbows: true,            // bendable arms (off: rigid whole-limb arms)
+    knees: true,             // bendable legs (off: rigid whole-limb legs)
+    kneeRow: 6,              // leg pixel row (0 = hip) that stretches at the knee
     ao: 0,                   // baked ambient occlusion between body parts (0 = off)
     aoOuter: 0,              // baked darkening of the base layer under the outer layer
     elbowRow: 5,             // arm pixel row (0 = shoulder top) that stretches at the elbow
@@ -82,6 +84,11 @@ export const DEFAULTS = () => ({
     smoothing: 0.55,
     minVisibility: 0.6,      // below this an arm counts as out of view -> idle pose
   },
+  emotes: {
+    moodFromFace: true,      // detect happy / sad / angry / surprised from the webcam
+    smileTh: 0.45, frownTh: 0.3, wideTh: 0.35, angryTh: 0.45,
+    hotkeys: true,           // 1-4 moods, 5-8 body emotes
+  },
   obs: {
     transparent: true,       // OBS overlay ignores the background and shows only the model
   },
@@ -99,6 +106,10 @@ export const DEFAULTS = () => ({
     idleSway: 1.0,
     talkBob: 1.0,
     talkScale: 0.02,         // head grows this much (fraction) while talking
+    legIdle: 1,              // standing weight shift (0 = legs stay still)
+    walkSpeed: 1,            // step rate multiplier
+    stride: 1,               // leg swing multiplier
+    walkKeys: true,          // W A S D walk / strafe, Shift to run
     elbowBend: 10,           // degrees of elbow bend when the arms aren't tracked
   },
   lighting: {

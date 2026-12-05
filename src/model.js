@@ -211,7 +211,7 @@ function addElbowSkin(geo, splitY) {
 }
 
 const X_AXIS = new THREE.Vector3(1, 0, 0);
-const _elbowIdle = new THREE.Quaternion();
+const _elbowIdle = new THREE.Quaternion(), _emoQ = new THREE.Quaternion(), _emoE = new THREE.Euler();
 
 /** The rigged avatar: pivot groups + meshes. The head is rebuilt per expression. */
 export class Avatar {
@@ -234,8 +234,8 @@ export class Avatar {
             outgoingLight += uRimColor * fr * saturate(dot(normal, uRimDir)) * uRimStrength * vColor.rgb;
           ` : '') + '#include <opaque_fragment>')
           .replace('#include <colorspace_fragment>', `#include <colorspace_fragment>
-            float gradeL = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-            gl_FragColor.rgb = clamp((mix(vec3(gradeL), gl_FragColor.rgb, uSat) - 0.5) * uContrast + 0.5, 0.0, 1.0);`);
+            float gradeLum = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+            gl_FragColor.rgb = clamp((mix(vec3(gradeLum), gl_FragColor.rgb, uSat) - 0.5) * uContrast + 0.5, 0.0, 1.0);`);
       };
     };
     hook(this.material, 'mcvt-lit', true);
@@ -280,13 +280,17 @@ export class Avatar {
     // Elbow joint: the row (counted from the shoulder, 0 = top) that stretches.
     // Arm groups pivot at the shoulder; the arm's top is at y = 2.
     const row = Math.max(1, Math.min(10, Math.round(m.elbowRow)));
-    const splitY = 1.5 - row;                    // middle of the joint row
+    const armSplit = 1.5 - row;                  // middle of the joint row
+    const kneeRow = Math.max(1, Math.min(10, Math.round(m.kneeRow)));
+    const legSplit = -0.5 - kneeRow;             // legs pivot at the hip, row 0 = top
     this.elbows = {};
+    this.knees = {};
     for (const [name, def] of Object.entries(defs)) {
       const old = this.meshes[name];
       if (old) { if (name !== 'head') old.geometry.dispose(); old.parent.remove(old); }
-      const isArm = name === 'leftArm' || name === 'rightArm';
-      const jointed = isArm && m.elbows;
+      const isArm = name === 'leftArm' || name === 'rightArm', isLeg = name.endsWith('Leg');
+      const jointed = (isArm && m.elbows) || (isLeg && m.knees);
+      const splitY = isArm ? armSplit : legSplit;
       const geo = name === 'head' ? new THREE.BufferGeometry()
         : buildPart(def, skin, jointed ? { ...optsFor(name), splitY } : optsFor(name));
       let mesh;
@@ -302,7 +306,7 @@ export class Avatar {
         this.groups[name].updateMatrixWorld(true);
         mesh.bind(new THREE.Skeleton([upper, elbow]));
         this.groups[name].remove(mesh);
-        this.elbows[name === 'leftArm' ? 'left' : 'right'] = elbow;
+        (isArm ? this.elbows : this.knees)[name.startsWith('left') ? 'left' : 'right'] = elbow;
       } else {
         mesh = new THREE.Mesh(geo, this.material);
       }
@@ -399,11 +403,42 @@ export class Avatar {
       'YXZ',
     );
     g.head.scale.setScalar(1 + a.talkScale * this.talkS);
-    const sway = a.idleSway;
+    const sway = a.idleSway, m = settings.model, rad = THREE.MathUtils.degToRad;
     g.rightArm.rotation.set(Math.sin(t * 0.9) * 0.05 * sway, 0, -0.06 - (Math.sin(t * 1.3) * 0.03 + breath * 0.1) * sway);
     g.leftArm.rotation.set(-Math.sin(t * 0.9) * 0.05 * sway, 0, 0.06 + (Math.sin(t * 1.3 + 1) * 0.03 + breath * 0.1) * sway);
     g.rightLeg.rotation.set(0, 0, 0);
     g.leftLeg.rotation.set(0, 0, 0);
+
+    // ---- Locomotion: walk / strafe / run (Fresh-Moves-like), plus a weight shift when standing.
+    // Works with bendable knees (shin bones) and with rigid legs (whole-limb swing).
+    const w = pose.walk, wx = w?.x || 0, wz = w?.z || 0, mag = Math.min(1, Math.hypot(wx, wz));
+    const L = (this.loco ||= { speed: 0, run: 0, dirX: 0, dirZ: 1, phase: 0 });
+    L.speed += (mag - L.speed) * Math.min(1, dt * 6);
+    L.run += ((w?.run && mag > 0.01 ? 1 : 0) - L.run) * Math.min(1, dt * 4);
+    if (mag > 0.01) { L.dirX += (wx / mag - L.dirX) * Math.min(1, dt * 6); L.dirZ += (wz / mag - L.dirZ) * Math.min(1, dt * 6); }
+    L.phase += dt * (6.5 + 4 * L.run) * a.walkSpeed * (L.dirZ < -0.1 ? -1 : 1);
+    const s = L.speed, run = L.run, ph = L.phase, sp = Math.sin(ph), cp = Math.cos(ph), az = Math.abs(L.dirZ);
+    const jk = !!m.knees, je = !!m.elbows;
+    const K = s * rad(35 + 35 * run), A = s * rad(40 + 15 * run) * a.stride * (jk ? 1 : 0.8);
+    g.rightLeg.rotation.x += sp * A * az;
+    g.leftLeg.rotation.x -= sp * A * az;
+    g.rightLeg.rotation.z += sp * A * 0.45 * L.dirX;
+    g.leftLeg.rotation.z += Math.sin(ph + Math.PI) * A * 0.45 * L.dirX;
+    let kR = K * Math.max(0, -cp), kL = K * Math.max(0, cp);
+    if (!jk) { g.rightLeg.rotation.x -= 0.3 * kR; g.leftLeg.rotation.x -= 0.3 * kL; kR = kL = 0; }
+    g.rightArm.rotation.x -= g.rightLeg.rotation.x * 0.7;
+    g.leftArm.rotation.x -= g.leftLeg.rotation.x * 0.7;
+    const walkBob = s * (0.6 + 0.6 * run) * Math.abs(sp);
+    g.torso.rotation.y += rad(6.5) * Math.cos(ph + rad(30)) * s * az;
+    g.torso.rotation.x += rad(3 + 15 * run) * s * L.dirZ;
+    g.torso.rotation.z += -rad(4) * L.dirX * s + rad(2) * sp * s;
+    // Standing: slow weight shift from one leg to the other.
+    const idleW = (1 - s) * a.legIdle, shift = Math.sin(t * 0.8) * idleW;
+    g.leftLeg.rotation.z += -0.3 * shift / 12; g.rightLeg.rotation.z += -0.3 * shift / 12;
+    g.torso.rotation.z += 0.02 * shift;
+    const kIdleR = rad(8) * Math.max(0, shift), kIdleL = rad(8) * Math.max(0, -shift);
+    if (jk) { kR += kIdleR; kL += kIdleL; } else { g.rightLeg.rotation.x -= 0.4 * kIdleR; g.leftLeg.rotation.x -= 0.4 * kIdleL; }
+    this.root.position.set(0.3 * shift * m.scale, -walkBob * m.scale, 0);
 
     // Tracked arms: blend from the idle pose towards the tracked rotation.
     // Arm rotations come in avatar space; the arms hang off the torso, so undo its rotation.
@@ -416,21 +451,66 @@ export class Avatar {
       group.quaternion.copy(_idleQ).slerp(_armQ, arm.w);
     }
 
-    // Elbows: a slight idle bend, blended towards the tracked bend.
+    // Elbows: a slight idle bend, blended towards the tracked bend. Knees: walk + weight shift.
     for (const side of ['left', 'right']) {
       const bone = this.elbows?.[side];
       if (!bone) continue;
-      const idle = THREE.MathUtils.degToRad(a.elbowBend) + Math.sin(t * 1.1 + (side === 'left' ? 1 : 0)) * 0.04 * sway;
+      const idle = THREE.MathUtils.degToRad(a.elbowBend) + Math.sin(t * 1.1 + (side === 'left' ? 1 : 0)) * 0.04 * sway + rad(15) * s;
       _elbowIdle.setFromAxisAngle(X_AXIS, -idle);
       const arm = pose.arms?.[side];
       bone.quaternion.copy(_elbowIdle);
       if (arm && arm.w > 0.001 && arm.qe) bone.quaternion.slerp(arm.qe, arm.w);
     }
+    this.knees.right?.quaternion.setFromAxisAngle(X_AXIS, kR);
+    this.knees.left?.quaternion.setFromAxisAngle(X_AXIS, kL);
+
+    // ---- Moods (eyes + body, never the mouth) and body emotes. Applied after tracking so emotes win.
+    const MOODS = {
+      happy: { lid: 0.35, bob: 0.03 }, sad: { brow: 0.5, tilt: 1, pitch: 0.15, arm: 0.05 },
+      angry: { brow: -1, lid: 0.25, pitch: 0.08, torso: 0.05 }, surprised: { brow: 1, pupil: 0.3, pitch: -0.1 },
+    };
+    const mt = MOODS[pose.mood] || {}, mv = (this.mv ||= { lid: 0, brow: 0, tilt: 0, pupil: 0, pitch: 0, bob: 0, arm: 0, torso: 0 });
+    for (const k in mv) mv[k] += ((mt[k] || 0) - mv[k]) * Math.min(1, dt * 6);
+    if (pose.mood === 'surprised' && this.prevMood !== 'surprised') this.hopT = t;
+    this.prevMood = pose.mood;
+    const hopU = (t - (this.hopT ?? -9)) / 0.3;
+    if (hopU >= 0 && hopU < 1) this.root.position.y += Math.sin(Math.PI * hopU) * 0.9 * m.scale;
+    g.head.rotation.x += mv.pitch; g.head.rotation.z += Math.sin(t * 6) * mv.bob;
+    g.torso.rotation.x += mv.torso;
+    g.rightArm.rotation.z += mv.arm; g.leftArm.rotation.z -= mv.arm;
+
+    const E0 = (this.emo ||= { id: '', w: 0, u: 0 });
+    if (pose.emote) { E0.id = pose.emote; E0.u = pose.emoteT || 0; }
+    E0.w += ((pose.emote ? 1 : 0) - E0.w) * Math.min(1, dt * 6);
+    if (E0.w > 0.002) {
+      const u = E0.u, ew = E0.w, id = E0.id, sc = m.scale;
+      const slerpArm = (group, x, y, zr) => { _emoQ.setFromEuler(_emoE.set(x, y, zr)); group.quaternion.slerp(_emoQ, ew); };
+      if (id === 'wave') {
+        const o = Math.sin(u * 10);
+        slerpArm(g.rightArm, 0, 0, -2.5 + (je ? 0.25 : 0.35) * o);
+        const eb = this.elbows.right;
+        if (eb) eb.quaternion.slerp(_elbowIdle.setFromAxisAngle(X_AXIS, -rad(40 + 20 * o)), ew);
+      } else if (id === 'nod') {
+        g.head.rotation.x += 0.3 * Math.sin(u * 9) * Math.max(0, 1 - u / 1.2) * ew;
+      } else if (id === 'headbang') {
+        const b = Math.max(0, Math.sin(u * 12));
+        g.head.rotation.x += 0.5 * b * ew; g.torso.rotation.x += 0.12 * b * ew;
+      } else if (id === 'dance') {
+        const o = Math.sin(u * 5);
+        this.root.position.y -= 0.8 * Math.abs(o) * ew * sc;
+        g.torso.rotation.z += 0.15 * o * ew;
+        const lift = 0.6 + 0.4 * o;
+        slerpArm(g.rightArm, 0, 0, -lift); slerpArm(g.leftArm, 0, 0, lift);
+        if (jk) {
+          for (const side of ['left', 'right']) this.knees[side]?.quaternion.premultiply(_emoQ.setFromAxisAngle(X_AXIS, rad(20) * Math.abs(o) * ew));
+        } else { g.rightLeg.rotation.x += 0.15 * o * ew; g.leftLeg.rotation.x -= 0.15 * o * ew; }
+      }
+    }
 
     // Eyes handled by the 3D eye layer don't need texture patches; the rest fall back to the texture.
     const E = pose.noEyeLayer ? null : this.eyes;
     if (this.eyes) this.eyes.group.visible = !!E;
-    E?.update(pose, settings, dt);
+    E?.update(pose, settings, dt, this.mv);
     const both = E && E.count === 2;
     this.setFace({
       eyeR: pose.blinkR && !E?.has.right, eyeL: pose.blinkL && !E?.has.left,

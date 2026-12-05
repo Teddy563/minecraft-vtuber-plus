@@ -188,6 +188,7 @@ class App {
       if (fresh && !hidden) this.drawPreview(pose);
     }
     this.updateMouth(pose, now, dt);
+    this.applyInputPose(pose, now);
     if (this.debugPose) Object.assign(pose, this.debugPose);
     const forced = this.editor.previewState();
     if (forced) pose = { ...pose, blinkR: forced.eyeR, blinkL: forced.eyeL, mouthLevel: forced.mouth, forceMouth: true, noEyeLayer: true, talk: 0, lookX: 0, lookY: 0, brow: 0 };
@@ -199,18 +200,31 @@ class App {
     this.countFps(now);
   }
 
+  /** Keyboard walking, forced mood and body emote -> pose fields (sent to the overlay too). */
+  applyInputPose(pose, now) {
+    const k = this.keys ||= new Set(), on = this.settings.animation.walkKeys && k.size;
+    const shift = this.shiftDown;
+    pose.walk = { x: on ? +k.has('KeyD') - +k.has('KeyA') : 0, z: on ? +k.has('KeyW') - +k.has('KeyS') : 0, run: !!shift };
+    pose.mood = this.forcedMood || pose.mood || '';
+    const E = this.emote, dur = { wave: 2.5, nod: 1.2, headbang: 3 }[E?.id];
+    if (E && dur && now - E.t0 > dur * 1000) this.emote = null;
+    pose.emote = this.emote?.id || '';
+    pose.emoteT = this.emote ? (now - this.emote.t0) / 1000 : 0;
+  }
+
   /** OBS overlay: animate the model from the latest pose the control page sent. */
   overlayFrame(now) {
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
     const r = this.remotePose;
     const p = (this._rp ||= {
-      headYaw: 0, headPitch: 0, headRoll: 0, lean: 0, blinkL: false, blinkR: false, mouthLevel: 0, talk: 0, t: 0, lookX: 0, lookY: 0, brow: 0, lidL: 0, lidR: 0,
+      headYaw: 0, headPitch: 0, headRoll: 0, lean: 0, blinkL: false, blinkR: false, mouthLevel: 0, talk: 0, t: 0, lookX: 0, lookY: 0, brow: 0, lidL: 0, lidR: 0, walk: { x: 0, z: 0, run: false }, mood: '', emote: '', emoteT: 0,
       arms: { left: { q: new THREE.Quaternion(), qe: new THREE.Quaternion(), w: 0, seen: false }, right: { q: new THREE.Quaternion(), qe: new THREE.Quaternion(), w: 0, seen: false } },
     });
     p.t += dt;
     if (r) {
-      for (const k of ['headYaw', 'headPitch', 'headRoll', 'lean', 'blinkL', 'blinkR', 'mouthLevel', 'talk', 'lookX', 'lookY', 'brow', 'lidL', 'lidR']) p[k] = r[k] ?? 0;
+      for (const k of ['headYaw', 'headPitch', 'headRoll', 'lean', 'blinkL', 'blinkR', 'mouthLevel', 'talk', 'lookX', 'lookY', 'brow', 'lidL', 'lidR', 'emoteT']) p[k] = r[k] ?? 0;
+      p.walk = r.walk || { x: 0, z: 0, run: false }; p.mood = r.mood || ''; p.emote = r.emote || '';
       for (const side of ['left', 'right']) {
         const src = r.arms?.[side], dst = p.arms[side];
         if (!src) { dst.w = 0; continue; }
@@ -586,11 +600,24 @@ class App {
       const f = e.dataTransfer.files[0];
       if (f) this.loadImageFile(f);
     });
+    // Keys: H hide UI, C calibrate, W A S D walk / strafe (Shift runs), 1-4 moods (0 clears), 5-8 wave / nod / headbang / dance.
+    this.keys ||= new Set();
+    const typing = (e) => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || e.target.isContentEditable;
     window.addEventListener('keydown', (e) => {
-      if (e.target.tagName === 'INPUT') return;
+      this.shiftDown = e.shiftKey;
+      if (typing(e) || e.ctrlKey || e.altKey || e.metaKey) return;
       if (e.key === 'h' || e.key === 'H') document.body.classList.toggle('hide-ui');
       if (e.key === 'c' || e.key === 'C') this.calibrate();
+      if (/^Key[WASD]$/.test(e.code)) this.keys.add(e.code);
+      if (e.repeat || !this.settings.emotes.hotkeys) return;
+      const mood = { Digit1: 'happy', Digit2: 'sad', Digit3: 'angry', Digit4: 'surprised' }[e.code];
+      const emote = { Digit5: 'wave', Digit6: 'nod', Digit7: 'headbang', Digit8: 'dance' }[e.code];
+      if (mood) this.forcedMood = this.forcedMood === mood ? '' : mood;
+      if (e.code === 'Digit0') this.forcedMood = '';
+      if (emote) this.emote = emote === 'dance' && this.emote?.id === 'dance' ? null : { id: emote, t0: performance.now() };
     });
+    window.addEventListener('keyup', (e) => { this.keys.delete(e.code); this.shiftDown = e.shiftKey; });
+    window.addEventListener('blur', () => { this.keys.clear(); this.shiftDown = false; });
   }
   status(text, level = 'ok', quiet = false) {
     if (quiet && this._statusText === text) return;

@@ -28,6 +28,8 @@ export function buildGui(app) {
   fModel.add(s.model, 'roughness', 0, 1, 0.01).name('Surface roughness').onChange(rebuild);
   fModel.add(s.model, 'showLegs').name('Show legs').onChange(rebuild);
   fModel.add(s.model, 'elbows').name('Bendable elbows').onChange(rebuild);
+  fModel.add(s.model, 'knees').name('Bendable knees').onChange(rebuild);
+  fModel.add(s.model, 'kneeRow', 1, 10, 1).name('Knee joint row (0 = hip)').onChange(rebuild);
   fModel.add(s.model, 'elbowRow', 1, 10, 1).name('Elbow joint row (0 = shoulder)').onChange(rebuild);
   fModel.add(s.model, 'ao', 0, 1, 0.05).name('Contact AO between parts').onFinishChange(rebuild);
   fModel.add(s.model, 'aoOuter', 0, 1, 0.05).name('AO under outer layer').onFinishChange(rebuild);
@@ -107,8 +109,22 @@ export function buildGui(app) {
   fAnim.add(s.animation, 'idleSway', 0, 3, 0.05).name('Arm sway').onChange(save);
   fAnim.add(s.animation, 'talkBob', 0, 3, 0.05).name('Talking head bob').onChange(save);
   fAnim.add(s.animation, 'talkScale', 0, 0.05, 0.001).name('Talking head swell').onChange(save);
+  fAnim.add(s.animation, 'walkKeys').name('W A S D walk, Shift run').onChange(save);
+  fAnim.add(s.animation, 'walkSpeed', 0.3, 2, 0.05).name('Walk step rate').onChange(save);
+  fAnim.add(s.animation, 'stride', 0, 2, 0.05).name('Leg swing').onChange(save);
+  fAnim.add(s.animation, 'legIdle', 0, 2, 0.05).name('Idle leg shift').onChange(save);
   fAnim.add(s.animation, 'elbowBend', 0, 120, 1).name('Resting elbow bend (°)').onChange(save);
   fAnim.close();
+
+  // ---- Moods & emotes (keys: 1 happy, 2 sad, 3 angry, 4 surprised, 0 clears; 5 wave, 6 nod, 7 headbang, 8 dance)
+  const fEmo = gui.addFolder('Moods & emotes');
+  fEmo.add(s.emotes, 'hotkeys').name('Number-key hotkeys').onChange(save);
+  fEmo.add(s.emotes, 'moodFromFace').name('Detect mood from webcam').onChange(save);
+  fEmo.add(s.emotes, 'smileTh', 0.1, 0.9, 0.01).name('Happy: smile needed').onChange(save);
+  fEmo.add(s.emotes, 'frownTh', 0.1, 0.9, 0.01).name('Sad: frown needed').onChange(save);
+  fEmo.add(s.emotes, 'angryTh', 0.1, 0.9, 0.01).name('Angry: brows down').onChange(save);
+  fEmo.add(s.emotes, 'wideTh', 0.1, 0.9, 0.01).name('Surprised: eyes wide').onChange(save);
+  fEmo.close();
 
   // ---- Lighting
   const fLight = gui.addFolder('Lighting');
