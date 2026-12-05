@@ -86,7 +86,7 @@ function assistReach(S, P, L, sg, k, str, out) {
 }
 
 const lmState = () => ({
-  p: new THREE.Vector3(), v: new THREE.Vector3(), vis: false, init: false, lost: 0, oof: false,
+  p: new THREE.Vector3(), v: new THREE.Vector3(), vis: false, init: false, lost: 0, oof: false, sus: 0,
   eu: [new OneEuro(), new OneEuro(), new OneEuro()], img: null, goodImg: null,
 });
 
@@ -99,10 +99,11 @@ export class ArmFilter {
       bendDir: new THREE.Vector3(0, 0, 1), hand: new THREE.Vector3(0, 0, 1), handSeen: false,
       handEu: [new OneEuro(), new OneEuro(), new OneEuro()],
       lm: { S: lmState(), E: lmState(), W: lmState() }, upperLen: 0.28, foreLen: 0.25,
-      behind: false, behindT: 0, tw: 0, twInit: false, twEu: new OneEuro(), bend: 0, bendEu: new OneEuro(), bendInit: false, axis: new THREE.Vector3(1, 0, 0), st: 0, stOn: false,
+      behind: false, behindT: 0, think: 0, thinkOn: false, tw: 0, twInit: false, twEu: new OneEuro(), bend: 0, bendEu: new OneEuro(), bendInit: false, axis: new THREE.Vector3(1, 0, 0), st: 0, stOn: false,
     });
     this.arms = { left: arm(), right: arm() };
     this.img = undefined; this.acc = 0;
+    this.nearFace = false; this.nearT = 0;   // a hand is over the face (head tracking is suspect)
   }
 
   reset() {
@@ -112,7 +113,7 @@ export class ArmFilter {
   }
 
   forget(a) {
-    a.st = 0; a.stOn = false; a.handSeen = false; a.twInit = false; a.bendInit = false; a.behind = false; a.behindT = 0; a.held = false;
+    a.st = 0; a.stOn = false; a.think = 0; a.thinkOn = false; a.handSeen = false; a.twInit = false; a.bendInit = false; a.behind = false; a.behindT = 0; a.held = false;
     for (const e of a.handEu) e.reset();
     for (const L of Object.values(a.lm)) { L.init = false; L.vis = false; L.lost = 0; L.goodImg = null; for (const e of L.eu) e.reset(); }
   }
@@ -145,6 +146,13 @@ export class ArmFilter {
     const nose = image?.[0], headOK = ok && nose && vis(0) > 0.3;
     const headW = clampN(image?.[7] && image?.[8] ? Math.hypot(image[7].x - image[8].x, image[7].y - image[8].y) : 0.15, 0.08, 0.4);
     const nearHead = (pt) => !!(headOK && pt && Math.hypot(pt.x - nose.x, pt.y - nose.y) < 1.5 * headW);
+    // Chin point for the "thinking" pose (mouth landmarks, else below the nose).
+    const chin = headOK ? (vis(9) > 0.3 && vis(10) > 0.3 ? { x: (image[9].x + image[10].x) / 2, y: (image[9].y + image[10].y) / 2 } : { x: nose.x, y: nose.y + 0.7 * headW }) : null;
+    if (fresh) {   // hand (wrist or fingers) within ~a head width of the nose: face mesh is unreliable; held 0.5 s
+      const cover = ok && headOK && [15, 16, 19, 20].some((i) => vis(i) > 0.3 && Math.hypot(image[i].x - nose.x, image[i].y - nose.y) < 0.9 * headW);
+      this.nearT = cover ? 0.5 : Math.max(0, this.nearT - dtF);
+      this.nearFace = this.nearT > 0;
+    }
 
     for (const side of ['left', 'right']) {
       const arm = this.arms[side], A = arm.lm, sg = side === 'left' ? 1 : -1;
@@ -158,7 +166,10 @@ export class ArmFilter {
           const L = A[k], inF = ok && inFrame(i);
           L.oof = ok && !inF;
           L.img = ok ? image[i] : null;
-          if (ok && inF && vis(i) >= (L.vis ? lo : hi)) {
+          // Implausible one-frame landmark jump (hand flicking across the face, mis-detections): treat as a dropout for up to 3 frames.
+          let jump = false;
+          if (ok && inF && vis(i) >= (L.vis ? lo : hi)) { vec(world[i], _r); jump = L.init && L.vis && dtF > 0 && _r.distanceTo(L.p) > 0.25 + 3 * dtF && L.sus++ < 3; if (!jump) L.sus = 0; }
+          if (ok && inF && !jump && vis(i) >= (L.vis ? lo : hi)) {
             vec(world[i], _r);
             if (!L.init) { L.p.copy(_r); L.v.set(0, 0, 0); L.init = true; for (const e of L.eu) e.reset(); }
             else if (!L.vis) for (let c = 0; c < 3; c++) { L.eu[c].x = L.p.getComponent(c); L.eu[c].dx = 0; }   // resume from the held point, no snap
@@ -190,6 +201,10 @@ export class ArmFilter {
           }
         }
         arm.held = !(S.vis && E.vis && W.vis);
+        // 3) hand at the chin (elbow below it): the "thinking" pose, blended in below in place of the jittery tracked arm
+        const dC = chin && W.vis && E.vis ? Math.hypot(W.img.x - chin.x, W.img.y - chin.y) / headW : 9;
+        arm.thinkOn = dC < (arm.thinkOn ? 1.3 : 0.85) && E.img.y > W.img.y;
+        arm.think += ((arm.thinkOn && elbows ? 1 : 0) - arm.think) * (1 - Math.exp(-dtF * 5));
       }
 
       const avail = (k) => { const L = A[k]; return L.init && (L.vis || L.lost < (L.oof ? 0.5 : hold) || (arm.behind && k !== 'S')); };
@@ -244,6 +259,11 @@ export class ArmFilter {
               _fd.normalize().lerp(_b, showW).normalize();
               bend += (Math.acos(clampN(_ud.dot(_fd), -1, 1)) - bend) * showW;
             }
+          }
+          if (arm.think > 0.001) {   // clean thinking pose: elbow forward-down, forearm up and inward to the chin
+            const kt = arm.think;
+            _ud.lerp(_a.set(sg * 0.14, -0.9, 0.35).normalize(), kt).normalize(); _fd.lerp(_b.set(-sg * 0.28, 0.75, 0.6).normalize(), kt).normalize();
+            bend += (Math.acos(clampN(_ud.dot(_fd), -1, 1)) - bend) * kt;
           }
           arm.bend = bend;
           _ax.crossVectors(_ud, _fd.lengthSq() > 1e-8 ? _fd.normalize() : _ud);
@@ -373,7 +393,7 @@ export class BodyFilter {
       const t = this.t, sgn = mirror ? -1 : 1, ex = (t.sx - (n.shoulderX ?? 0.5) * sgn);   // avatar-x offset
       const w = o.w;
       o.roll = clampN((t.roll - (n.shRoll || 0)) * b.roll, -0.5, 0.5) * w;
-      o.yaw = clampN((t.yaw - (n.shYaw || 0)) * b.yaw, -0.6, 0.6) * w;
+      o.yaw = clampN((t.yaw - (n.shYaw || 0)) * b.yaw, -1.2, 1.2) * w;
       o.lean = clampN(-ex * b.lean * 1.5, -0.35, 0.35) * w;
       o.shift = clampN(ex * b.shift * 30, -6, 6) * w;
       o.fwd = clampN((t.fwd - (n.shFwd || 0)) * b.forward, -0.2, 0.4) * w;

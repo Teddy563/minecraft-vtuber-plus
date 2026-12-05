@@ -7,7 +7,7 @@ export const DEFAULT_LIGHTS = () => [   // Mine-imator style render look
   { name: 'Back light', type: 'directional', color: '#ffe8cc', intensity: 0.9, x: -30, y: 30, z: -35, castShadow: false, range: 0, enabled: true },
 ];
 
-export const SETTINGS_VERSION = 8;
+export const SETTINGS_VERSION = 9;
 
 export const DEFAULTS = () => ({
   version: SETTINGS_VERSION,
@@ -45,7 +45,7 @@ export const DEFAULTS = () => ({
     showBrows: false,        // draw brows all the time, not only when raised or frowning
     eyeLayer: true,          // 3D eyes in front of the face: smooth pupils, lids and brows
     lookStep: 0,             // pupil movement step: 1 whole pixel | 0.5 half pixel | 0 smooth
-    lookDeadzone: 0.25,      // fraction of full eye deflection ignored, so eyes stay on the camera
+    lookDeadzone: 0.4,       // fraction of full eye deflection ignored, so eyes stay on the camera
     idleGlances: true,       // natural glances, micro drift and head-turn follow
     idleIntensity: 0.8,      // how far the idle eyes move (0..1.5)
     pupilSize: 1,            // pupil size as a fraction of its skin pixels (1 = vanilla)
@@ -104,7 +104,8 @@ export const DEFAULTS = () => ({
   body: {
     trackShoulders: true,    // torso follows your shoulders / hips (needs arm tracking on)
     roll: 1,                 // shoulder-line tilt -> torso roll
-    yaw: 0.6,                // shoulder depth difference -> torso turn
+    yaw: 1,                  // shoulder depth difference -> torso turn (1 = follows your real body turn)
+    maxTilt: 5,              // degrees: sideways torso tilt (head follow + shoulders) is soft-clamped to this
     lean: 1,                 // sideways lean from shoulder midpoint
     shift: 0.5,              // sideways body shift
     forward: 0.8,            // forward / back lean
@@ -147,6 +148,7 @@ export const DEFAULTS = () => ({
     walkKeys: true,          // W A S D walk / strafe, Shift to run
     bodySway: 1,             // subtle idle body tilt and sway
     elbowBend: 10,           // degrees of elbow bend when the arms aren't tracked
+    idleArms: 'desk',        // untracked arms: 'desk' (forearms forward, typing / mouse) | 'down' (hanging)
   },
   lighting: {                // defaults = Mine-imator style render look
     exposure: 1.1,
@@ -201,6 +203,7 @@ const STEPS = {
       'edgeAmbient', 'contrast', 'saturation', 'ambientColor', 'ambientIntensity', 'skyColor', 'groundColor', 'hemiIntensity', 'shadows', 'lights');
     drop(o.model, 'ao', 'aoOuter');
   },
+  9: (o) => { drop(o.body, 'yaw'); drop(o.face, 'lookDeadzone'); },   // body turn follows the shoulders 1:1, wider "looking at camera" gaze zone
 };
 function migrate(saved) {
   if (!saved || typeof saved !== 'object' || (saved.version || 0) >= SETTINGS_VERSION) return saved;

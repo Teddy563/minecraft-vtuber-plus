@@ -19,4 +19,7 @@ assert(mergeImported({ version: 6, lighting: { edgeGlimmer: 0.9 } }).lighting.ed
 const v7 = mergeImported({ version: 7, lighting: { exposure: 2, toneMapping: 'neutral', showHelpers: true, lights: [] }, model: { ao: 0, scale: 2 } });
 assert(v7.lighting.toneMapping === 'agx' && v7.lighting.exposure === 1.1 && v7.lighting.lights.length === 3 && v7.lighting.showHelpers === true, 'v8 applies render look, keeps helpers');
 assert(v7.model.ao === 0.6 && v7.model.scale === 2, 'v8 resets ao, keeps scale');
+const v8 = mergeImported({ version: 8, body: { yaw: 0.6, roll: 2 }, face: { lookDeadzone: 0.25, lookThreshold: 0.3 } });
+assert(v8.body.yaw === 1 && v8.body.roll === 2 && v8.face.lookDeadzone === 0.4 && v8.face.lookThreshold === 0.3, 'v9 resets yaw + deadzone only');
+assert(DEFAULTS().body.maxTilt === 5 && DEFAULTS().animation.idleArms === 'desk', 'v9 defaults');
 console.log('migrations ok');
