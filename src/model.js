@@ -123,16 +123,18 @@ function buildPart(def, skin, opts) {
         col[0] *= k; col[1] *= k; col[2] *= k;
       }
       entry.faces[f.axis * 2 + (f.sign > 0 ? 1 : 0)] = col;
+      if (opts.showOuter && outerOpaque(ou0 + f.su + i, ov0 + f.sv + j)) (entry.cover ||= {})[f.axis * 2 + (f.sign > 0 ? 1 : 0)] = true;
       avg[0] += r; avg[1] += g; avg[2] += b; n++;
     }
   }
   const hsBase = [vs * e / 2, vs * e / 2, vs * e / 2];
-  for (const { cell, faces } of cells.values()) {
+  const covered = [];   // first vertex of base faces hidden under an opaque outer pixel (no edge glimmer)
+  for (const { cell, faces, cover } of cells.values()) {
     const c = [0, 1, 2].map((a) => P0[a] + (cell[a] + 0.5) * e);
     const faceKeys = Object.keys(faces).map(Number);
     for (let axis = 0; axis < 3; axis++) for (const sign of [-1, 1]) {
       const fk = axis * 2 + (sign > 0 ? 1 : 0);
-      if (faces[fk]) { buf.boxFace(c, hsBase, axis, sign, faces[fk], false, ao); continue; }
+      if (faces[fk]) { if (cover?.[fk]) covered.push(buf.pos.length / 3); buf.boxFace(c, hsBase, axis, sign, faces[fk], false, ao); continue; }
       if (vs > 0.999) continue;                                   // solid: no inner walls
       if (faceKeys.some((k) => (k >> 1) === axis)) continue;      // points into the part
       const other = faceKeys.find((k) => (k >> 1) !== axis) ?? faceKeys[0];
@@ -224,6 +226,8 @@ function buildPart(def, skin, opts) {
   // Part-box centre / half-size per vertex: lets the shader find the box edges for the inner-edge glimmer.
   const nv = buf.pos.length / 3;
   geo.setAttribute('bcen', new THREE.Float32BufferAttribute(Array.from({ length: nv * 3 }, (_, i) => P0[i % 3] + dims[i % 3] / 2), 3));
+  const bcov = new Float32Array(nv); for (const v of covered) bcov.fill(1, v, v + 4);
+  geo.setAttribute('bcov', new THREE.BufferAttribute(bcov, 1));
   geo.setAttribute('bhalf', new THREE.Float32BufferAttribute(Array.from({ length: nv * 3 }, (_, i) => dims[i % 3] / 2), 3));
   geo.userData.outerCover = outerCover;
   return geo;
@@ -264,14 +268,21 @@ export class Avatar {
       mat.customProgramCacheKey = () => key;
       mat.onBeforeCompile = (sh) => {
         Object.assign(sh.uniforms, this.look);
-        if (rim) sh.vertexShader = 'attribute vec3 bcen; attribute vec3 bhalf; varying vec3 vLoc; varying vec3 vBC; varying vec3 vBH; varying vec3 vNl;\n' + sh.vertexShader
-          .replace('#include <begin_vertex>', '#include <begin_vertex>\n vLoc = position; vBC = bcen; vBH = bhalf; vNl = normal;');
-        sh.fragmentShader = 'uniform float uSat; uniform float uContrast; uniform float uRimStrength; uniform float uRimPower; uniform vec3 uRimDir; uniform vec3 uRimColor; uniform float uGlim; uniform float uGlimW;\n' + (rim ? 'varying vec3 vLoc; varying vec3 vBC; varying vec3 vBH; varying vec3 vNl;\n' : '') + sh.fragmentShader
+        if (rim) sh.vertexShader = 'attribute vec3 bcen; attribute vec3 bhalf; attribute float bcov; varying float vCov; varying vec3 vLoc; varying vec3 vBC; varying vec3 vBH; varying vec3 vNl;\n' + sh.vertexShader
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\n vLoc = position; vBC = bcen; vBH = bhalf; vNl = normal; vCov = bcov;');
+        sh.fragmentShader = 'uniform float uSat; uniform float uContrast; uniform float uRimStrength; uniform float uRimPower; uniform vec3 uRimDir; uniform vec3 uRimColor; uniform float uGlim; uniform float uGlimW;\n' + (rim ? 'varying float vCov; varying vec3 vLoc; varying vec3 vBC; varying vec3 vBH; varying vec3 vNl;\n' : '') + sh.fragmentShader
           .replace('#include <opaque_fragment>', (rim ? `
-            if (uGlim > 0.0 && vBH.x > 0.0) {
-              vec3 ed = vBH - abs(vLoc - vBC) + 100.0 * abs(vNl);
-              float edgeD = max(min(ed.x, min(ed.y, ed.z)), 0.0);
-              float em = 1.0 - smoothstep(uGlimW * 0.35, uGlimW, edgeD);
+            if (uGlim > 0.0 && vBH.x > 0.0 && vCov < 0.5) {
+              vec3 an = abs(vNl);
+              vec3 ed = vBH - abs(vLoc - vBC);
+              float outer = 1.0 - step(-0.015, dot(ed, an));            // outer layer sits outside the box
+              vec3 lat = ed + 100.0 * an;
+              float edgeD = max(min(lat.x, min(lat.y, lat.z)), 0.0);
+              vec3 lat2 = ed - 200.0 * an;
+              float far = max(max(lat2.x, max(lat2.y, lat2.z)), 0.0);   // distance to the second-nearest edge
+              float corner = 1.0 - smoothstep(0.0, 2.5, far);           // 1 at corners, 0 along mid-edges
+              float w = uGlimW * (1.0 + 1.6 * corner) * mix(1.0, 0.55, outer);
+              float em = (1.0 - smoothstep(w * 0.35, w, edgeD)) * (1.0 + 0.8 * corner) * mix(1.0, 0.8, outer);
               float dl = dot(reflectedLight.directDiffuse, vec3(0.3333));
               outgoingLight += (reflectedLight.directDiffuse * 2.0 + vec3(dl * 0.6)) * em * uGlim;
             }
