@@ -423,14 +423,22 @@ export class Avatar {
     const breath = Math.sin(t * 1.6) * 0.18 * a.breathing;
     const talk = pose.talk || 0;
 
-    g.torso.rotation.set(0, pose.headYaw * follow, pose.lean + pose.headRoll * 0.15 * follow);
+    // Body: shoulders (roll / turn / lean / forward) plus the head-based follow. The head cancels what the
+    // torso adds so it still looks where the real head looks.
+    const B = pose.body, bw = B?.w || 0, bY = B?.yaw || 0, bX = B?.fwd || 0, bZ = (B?.roll || 0) + (B?.lean || 0);
+    const bs = a.bodySway ?? 1;
+    g.torso.rotation.set(
+      bX + Math.sin(t * 0.55 + 0.7) * 0.012 * bs + pose.headPitch * 0.1 * follow * bs,
+      pose.headYaw * follow + bY,
+      pose.lean * (1 - 0.5 * bw) + pose.headRoll * 0.15 * follow + bZ + Math.sin(t * 0.7) * 0.014 * bs - pose.headYaw * follow * 0.05 * bs,
+    );
     g.torso.position.y = 12 + breath * 0.35;
     // Talking without painted mouths: the head tilts, bobs and swells slightly.
     this.talkS = (this.talkS || 0) + (talk * (pose.mouthLevel === 2 ? 1 : 0.6) - (this.talkS || 0)) * Math.min(1, dt * 12);
     g.head.rotation.set(
-      pose.headPitch + talk * (0.04 + Math.sin(t * 14) * 0.03) * a.talkBob,
-      pose.headYaw * (1 - follow),
-      pose.headRoll * (1 - 0.15 * follow) + Math.sin(t * 5.3) * 0.03 * this.talkS * a.talkBob,
+      pose.headPitch - bX - pose.headPitch * 0.1 * follow * bs + talk * (0.04 + Math.sin(t * 14) * 0.03) * a.talkBob,
+      pose.headYaw * (1 - follow) - bY,
+      pose.headRoll * (1 - 0.15 * follow) - bZ + Math.sin(t * 5.3) * 0.03 * this.talkS * a.talkBob,
       'YXZ',
     );
     g.head.scale.setScalar(1 + a.talkScale * this.talkS);
@@ -469,17 +477,19 @@ export class Avatar {
     g.torso.rotation.z += 0.02 * shift;
     const kIdleR = rad(8) * Math.max(0, shift), kIdleL = rad(8) * Math.max(0, -shift);
     if (jk) { kR += kIdleR; kL += kIdleL; } else { g.rightLeg.rotation.x -= 0.4 * kIdleR; g.leftLeg.rotation.x -= 0.4 * kIdleL; }
-    this.root.position.set(0.3 * shift * m.scale, -walkBob * m.scale, 0);
+    this.root.position.set((0.3 * shift + (B?.shift || 0) + Math.sin(t * 0.45) * 0.25 * bs) * m.scale, -walkBob * m.scale, 0);
 
     // Tracked arms: blend from the idle pose towards the tracked rotation.
     // Arm rotations come in avatar space; the arms hang off the torso, so undo its rotation.
+    // Locked (default): a tracked arm ignores the walk swing. Unlocked: the swing takes over while walking.
+    const lock = settings.arms.lockWhileWalking !== false, walkW = lock ? 1 : 1 - 0.85 * s;
     for (const side of ['left', 'right']) {
       const arm = pose.arms?.[side];
       if (!arm || arm.w < 0.001) continue;
       const group = side === 'left' ? g.leftArm : g.rightArm;
       _idleQ.copy(group.quaternion);
       _armQ.copy(g.torso.quaternion).invert().multiply(arm.q);
-      group.quaternion.copy(_idleQ).slerp(_armQ, arm.w);
+      group.quaternion.copy(_idleQ).slerp(_armQ, arm.w * walkW);
     }
 
     // Elbows: a slight idle bend, blended towards the tracked bend. Knees: walk + weight shift.
@@ -490,7 +500,7 @@ export class Avatar {
       _elbowIdle.setFromAxisAngle(X_AXIS, -idle);
       const arm = pose.arms?.[side];
       bone.quaternion.copy(_elbowIdle);
-      if (arm && arm.w > 0.001 && arm.qe) bone.quaternion.slerp(arm.qe, arm.w);
+      if (arm && arm.w > 0.001 && arm.qe) bone.quaternion.slerp(arm.qe, arm.w * walkW);
     }
     this.knees.right?.quaternion.setFromAxisAngle(X_AXIS, kR);
     this.knees.left?.quaternion.setFromAxisAngle(X_AXIS, kL);

@@ -9,7 +9,7 @@ import { Mic, MouthGate, FaceMouthGate } from './audio.js';
 import { FaceEditor } from './editor.js';
 import { autoPatches } from './faces.js';
 import { drawOverlay, drawBody } from './overlay.js';
-import { ArmFilter } from './arms.js';
+import { ArmFilter, BodyFilter } from './arms.js';
 import { Background, loadBackgroundFile, saveBackgroundFile } from './background.js';
 import { fetchState, fetchBackground, uploadBackground, deleteBackground, Link, packPose } from './sync.js';
 import { prepareSkin, loadImage } from './skin.js';
@@ -39,6 +39,7 @@ class App {
     this.filter = new PoseFilter();
     this.idle = new IdleGaze();
     this.armFilter = new ArmFilter();
+    this.bodyFilter = new BodyFilter();
     this.mic = new Mic();
     this.gate = new MouthGate();
     this.faceGate = new FaceMouthGate();
@@ -180,6 +181,7 @@ class App {
     this.freshTrack = false;
     let pose = this.filter.update(this.tracker.running ? this.tracker.raw : null, this.settings, dt, now, this.tracker.seq);
     pose.arms = this.armFilter.update(this.tracker.running ? this.tracker.poseImage : null, this.tracker.poseWorld, this.settings, dt);
+    pose.body = this.bodyFilter.update(this.tracker.running ? this.tracker.poseImage : null, this.tracker.poseWorld, this.settings, dt);
     if (this.tracker.running) {
       const seen = !!this.tracker.raw;
       const armsTxt = this.settings.arms.enabled
@@ -222,12 +224,15 @@ class App {
     const r = this.remotePose;
     const p = (this._rp ||= {
       headYaw: 0, headPitch: 0, headRoll: 0, lean: 0, blinkL: false, blinkR: false, mouthLevel: 0, talk: 0, t: 0, lookX: 0, lookY: 0, brow: 0, lidL: 0, lidR: 0, squint: 0, walk: { x: 0, z: 0, run: false }, mood: '', emote: '', emoteT: 0,
+      body: { roll: 0, yaw: 0, lean: 0, fwd: 0, shift: 0, w: 0 },
       arms: { left: { q: new THREE.Quaternion(), qe: new THREE.Quaternion(), w: 0, seen: false }, right: { q: new THREE.Quaternion(), qe: new THREE.Quaternion(), w: 0, seen: false } },
     });
     p.t += dt;
     if (r) {
       for (const k of ['headYaw', 'headPitch', 'headRoll', 'lean', 'blinkL', 'blinkR', 'mouthLevel', 'talk', 'lookX', 'lookY', 'brow', 'lidL', 'lidR', 'squint', 'emoteT']) p[k] = r[k] ?? 0;
       p.walk = r.walk || { x: 0, z: 0, run: false }; p.mood = r.mood || ''; p.emote = r.emote || '';
+      const rb = r.body, pb = p.body;
+      for (const k in pb) pb[k] = rb?.[k] ?? 0;
       for (const side of ['left', 'right']) {
         const src = r.arms?.[side], dst = p.arms[side];
         if (!src) { dst.w = 0; continue; }
@@ -511,7 +516,7 @@ class App {
     try {
       if (a.enabled) this.status(`Loading arm tracking (${a.quality})…`, 'warn');
       await this.tracker.setPose(a.enabled ? a.quality : null);
-      if (!a.enabled) this.armFilter.reset();
+      if (!a.enabled) { this.armFilter.reset(); this.bodyFilter.reset(); }
       if (a.enabled && !this.tracker.running) this.status('Ready. Open “Face tracking” and press Start webcam.', 'warn');
     } catch (e) {
       console.error(e);
@@ -540,7 +545,9 @@ class App {
   calibrate() {
     const r = this.tracker.raw;
     if (!r) return this.toast('Start the webcam and face the camera first', true);
-    this.settings.tracking.neutral = { yaw: r.yaw, pitch: r.pitch, roll: r.roll, x: r.x, y: r.y, gazeX: r.gazeX, gazeY: r.gazeY, irisX: r.irisX, irisY: r.irisY, browUp: r.browUp, browDown: r.browDown };
+    const b = this.bodyFilter.raw, old = this.settings.tracking.neutral;
+    const sh = b.valid ? { shoulderX: b.sx, shRoll: b.roll, shYaw: b.yaw, shFwd: b.fwd ?? 0, shW: b.width } : { shoulderX: old.shoulderX, shRoll: old.shRoll, shYaw: old.shYaw, shFwd: old.shFwd, shW: old.shW };
+    this.settings.tracking.neutral = { ...sh, yaw: r.yaw, pitch: r.pitch, roll: r.roll, x: r.x, y: r.y, gazeX: r.gazeX, gazeY: r.gazeY, irisX: r.irisX, irisY: r.irisY, browUp: r.browUp, browDown: r.browDown };
     this.save();
     this.toast('Calibrated: this is now your neutral pose');
   }

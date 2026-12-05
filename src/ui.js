@@ -109,11 +109,24 @@ export function buildGui(app) {
   fArms.add(s.arms, 'depth', 0, 1.5, 0.05).name('Forward/back reach').onChange(save);
   fArms.add(s.arms, 'smoothing', 0, 0.95, 0.01).name('Arm smoothing').onChange(save);
   fArms.add(s.arms, 'minVisibility', 0.2, 0.95, 0.01).name('Visibility needed').onChange(save);
+  fArms.add(s.arms, 'holdSeconds', 0.5, 10, 0.5).name('Hold hidden arm (s)').onChange(save);
+  fArms.add(s.arms, 'lockWhileWalking').name('Tracked arm keeps following while walking').onChange(save);
   fArms.close();
+
+  // ---- Body
+  const fBody = gui.addFolder('Body tracking (shoulders, press C to calibrate)');
+  fBody.add(s.body, 'trackShoulders').name('Torso follows shoulders').onChange(save);
+  fBody.add(s.body, 'roll', 0, 2, 0.05).name('Roll (shoulder tilt)').onChange(save);
+  fBody.add(s.body, 'yaw', 0, 2, 0.05).name('Turn (shoulder depth)').onChange(save);
+  fBody.add(s.body, 'lean', 0, 3, 0.05).name('Sideways lean').onChange(save);
+  fBody.add(s.body, 'shift', 0, 3, 0.05).name('Sideways shift').onChange(save);
+  fBody.add(s.body, 'forward', 0, 2, 0.05).name('Forward lean').onChange(save);
+  fBody.close();
 
   // ---- Animation
   const fAnim = gui.addFolder('Idle animation');
   fAnim.add(s.animation, 'breathing', 0, 3, 0.05).name('Breathing').onChange(save);
+  fAnim.add(s.animation, 'bodySway', 0, 3, 0.05).name('Body tilt & sway').onChange(save);
   fAnim.add(s.animation, 'idleSway', 0, 3, 0.05).name('Arm sway').onChange(save);
   fAnim.add(s.animation, 'talkBob', 0, 3, 0.05).name('Talking head bob').onChange(save);
   fAnim.add(s.animation, 'talkScale', 0, 0.05, 0.001).name('Talking head swell').onChange(save);

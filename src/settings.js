@@ -81,7 +81,7 @@ export const DEFAULTS = () => ({
     returnAfter: 0,          // seconds before drifting back to centre when the face is lost (0 = hold forever)
     deviceId: '',
     autoStart: false,
-    neutral: { yaw: 0, pitch: 0, roll: 0, x: 0, y: 0 },
+    neutral: { yaw: 0, pitch: 0, roll: 0, x: 0, y: 0, shoulderX: 0.5, shRoll: 0, shYaw: 0, shFwd: 0, shW: 0 },
   },
   arms: {
     enabled: true,
@@ -92,7 +92,17 @@ export const DEFAULTS = () => ({
     twistAmount: 1.0,
     twistOffset: 0,          // degrees, fine-tunes which way the palm (inner arm face) points
     smoothing: 0.55,
-    minVisibility: 0.6,      // below this an arm counts as out of view -> idle pose
+    minVisibility: 0.6,      // landmark visibility needed to (re)acquire it; it is kept until it falls below ~55% of this
+    holdSeconds: 3,          // keep the last pose (predicted briefly) this long when an arm is occluded; hands behind the head: 4x
+    lockWhileWalking: true,  // walking: a tracked arm keeps following your hand, untracked arms swing
+  },
+  body: {
+    trackShoulders: true,    // torso follows your shoulders / hips (needs arm tracking on)
+    roll: 1,                 // shoulder-line tilt -> torso roll
+    yaw: 0.6,                // shoulder depth difference -> torso turn
+    lean: 1,                 // sideways lean from shoulder midpoint
+    shift: 0.5,              // sideways body shift
+    forward: 0.8,            // forward / back lean
   },
   emotes: {
     moodFromFace: true,      // detect happy / sad / angry / surprised from the webcam
@@ -120,6 +130,7 @@ export const DEFAULTS = () => ({
     walkSpeed: 1,            // step rate multiplier
     stride: 1,               // leg swing multiplier
     walkKeys: true,          // W A S D walk / strafe, Shift to run
+    bodySway: 1,             // subtle idle body tilt and sway
     elbowBend: 10,           // degrees of elbow bend when the arms aren't tracked
   },
   lighting: {
