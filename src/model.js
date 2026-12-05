@@ -175,6 +175,8 @@ function buildPart(def, skin, opts) {
         const cell = f.cell(i, j);
         const c = [0, 1, 2].map((ax) => P0[ax] + (cell[ax] + 0.5) * e);
         if (opts.outerStyle === 'voxel') {
+          // The jacket's underside only shows as stray slabs floating between the legs once they swing: leave it out.
+          if (opts.part === 'body' && f.name === 'bottom') continue;
           const key = cell[0] + W * (cell[1] + H * cell[2]);
           let v = vox.get(key);
           if (!v) vox.set(key, (v = { cell, faces: new Map(), main: color, ex: 0 }));
@@ -275,6 +277,7 @@ function addElbowSkin(geo, splitY) {
 
 const X_AXIS = new THREE.Vector3(1, 0, 0);
 const _elbowIdle = new THREE.Quaternion(), _emoQ = new THREE.Quaternion(), _emoE = new THREE.Euler();
+const _hem = new THREE.Plane(), _hemN = new THREE.Vector3();
 
 /** The rigged avatar: pivot groups + meshes. The head is rebuilt per expression. */
 export class Avatar {
@@ -287,11 +290,17 @@ export class Avatar {
       uSat: { value: 1 }, uContrast: { value: 1 }, uRimStrength: { value: 0 }, uRimPower: { value: 3 },
       uRimDir: { value: new THREE.Vector3(0, 0, -1) }, uRimColor: { value: new THREE.Color() },
       uGlim: { value: 0 }, uGlimAmb: { value: new THREE.Color() }, uGlimW: { value: 0.06 }, uEdgeShadow: { value: 0 },
+      uHem: { value: new THREE.Vector4(0, -1, 0, 1e4) },   // world-space plane of the jacket hem (legs only)
     };
-    const hook = (mat, key, rim) => {
+    // hem: leg vertices above the jacket's bottom edge are pressed down onto it, so a swinging thigh tucks under
+    // the hem instead of poking through the jacket (no holes: the voxel faces just shear by under a pixel).
+    const hook = (mat, key, rim, hem = false) => {
       mat.customProgramCacheKey = () => key;
       mat.onBeforeCompile = (sh) => {
         Object.assign(sh.uniforms, this.look);
+        if (hem) sh.vertexShader = 'uniform vec4 uHem;\n' + sh.vertexShader.replace('#include <skinning_vertex>', `#include <skinning_vertex>
+          { vec4 hw = modelMatrix * vec4(transformed, 1.0); float hd = dot(uHem.xyz, hw.xyz) + uHem.w;
+            if (hd < 0.0) { hw.xyz -= uHem.xyz * hd; transformed = (inverse(modelMatrix) * hw).xyz; } }`);
         if (rim) sh.vertexShader = 'attribute vec3 bcen; attribute vec3 bhalf; attribute float bcov; varying float vCov; varying vec3 vLoc; varying vec3 vBC; varying vec3 vBH; varying vec3 vNl;\n' + sh.vertexShader
           .replace('#include <begin_vertex>', '#include <begin_vertex>\n vLoc = position; vBC = bcen; vBH = bhalf; vNl = normal; vCov = bcov;');
         sh.fragmentShader = 'uniform float uSat; uniform float uContrast; uniform float uRimStrength; uniform float uRimPower; uniform vec3 uRimDir; uniform vec3 uRimColor; uniform float uGlim; uniform vec3 uGlimAmb; uniform float uGlimW; uniform float uEdgeShadow;\n' + (rim ? 'varying float vCov; varying vec3 vLoc; varying vec3 vBC; varying vec3 vBH; varying vec3 vNl;\n' : '') + sh.fragmentShader
@@ -318,8 +327,12 @@ export class Avatar {
             gl_FragColor.rgb = clamp((mix(vec3(gradeLum), gl_FragColor.rgb, uSat) - 0.5) * uContrast + 0.5, 0.0, 1.0);`);
       };
     };
+    this.legMaterial = this.material.clone();
+    this.legUnlitMaterial = this.unlitMaterial.clone();
     hook(this.material, 'mcvt-lit', true);
     hook(this.unlitMaterial, 'mcvt-unlit', false);
+    hook(this.legMaterial, 'mcvt-lit-hem', true, true);
+    hook(this.legUnlitMaterial, 'mcvt-unlit-hem', false, true);
     this.groups = {
       rightLeg: new THREE.Group(), leftLeg: new THREE.Group(), torso: new THREE.Group(),
       body: new THREE.Group(), rightArm: new THREE.Group(), leftArm: new THREE.Group(), head: new THREE.Group(),
@@ -354,6 +367,8 @@ export class Avatar {
     }
     const optsFor = (name) => ({ ...this.opts, outerThickness: m.outerThickness * defs[name].inflate, part: name, hood3d: m.hood3d, aoBoxes: Object.entries(boxes).filter(([n]) => n !== name).map(([, b]) => ({
       min: b.min.map((v, a) => v - pivots[name][a]), max: b.max.map((v, a) => v - pivots[name][a]) })) });
+    const bi = defs.body.inflate;   // how far the jacket hangs below the torso (same as the outer layer builders below)
+    this.hemT = !m.showOuter ? 0 : m.outerStyle === 'voxel' ? m.outerThickness * bi : Math.max(MIN_GAP, bi * m.outerGap);
     this.headOpts = optsFor('head');
     this.headDef = defs.head;
     this.invalidateFaces();
@@ -422,9 +437,9 @@ export class Avatar {
 
   applyMaterial(settings) {
     const m = settings.model;
-    this.material.roughness = m.roughness;
-    const mat = m.shading === 'unlit' ? this.unlitMaterial : this.material;
-    for (const mesh of Object.values(this.meshes)) mesh.material = mat;
+    this.material.roughness = this.legMaterial.roughness = m.roughness;
+    const unlit = m.shading === 'unlit', mat = unlit ? this.unlitMaterial : this.material, leg = unlit ? this.legUnlitMaterial : this.legMaterial;
+    for (const [name, mesh] of Object.entries(this.meshes)) mesh.material = name.endsWith('Leg') ? leg : mat;
     this.eyes?.setMaterial(mat);
   }
 
@@ -597,6 +612,11 @@ export class Avatar {
         } else { g.rightLeg.rotation.x += 0.15 * o * ew; g.leftLeg.rotation.x -= 0.15 * o * ew; }
       }
     }
+
+    // Jacket hem plane (torso space y = -hem thickness, keep below) in world space, for the legs' tuck-under.
+    this.root.updateMatrixWorld();
+    _hem.set(_hemN.set(0, -1, 0), -this.hemT).applyMatrix4(g.torso.matrixWorld);
+    this.look.uHem.value.set(_hem.normal.x, _hem.normal.y, _hem.normal.z, _hem.constant);
 
     // Eyes handled by the 3D eye layer don't need texture patches; the rest fall back to the texture.
     const E = pose.noEyeLayer ? null : this.eyes;
