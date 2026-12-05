@@ -92,6 +92,7 @@ export class Stage {
     const sig = L.lights.map((l) => l.type).join(',');
     if (sig !== this._sig) {
       for (const o of this.lightObjs) { this.scene.remove(o.light); if (o.light.target) this.scene.remove(o.light.target); o.light.dispose?.(); }
+      for (const o of this.lightObjs) { o.gizmo.geometry.dispose(); o.gizmo.material.dispose(); }
       this.helpers.clear();
       this.lightObjs = L.lights.map((cfg) => {
         const light = cfg.type === 'point' ? new THREE.PointLight() : new THREE.DirectionalLight();

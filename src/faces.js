@@ -220,13 +220,11 @@ export function eyeLayout(skin, settings) {
     const mid = (lo + hi) / 2, dark = cells.filter((x) => x.l <= mid);
     const covered = cells.some((x) => outerCovers(skin.data, s, x.c, x.r, showOuter));
     const r0 = eRows[0];
-    const browRows = [Math.max(0, r0 - 3), Math.max(0, r0 - 2), Math.max(0, r0 - 1)];
     eyes.push({
       side, c0: Math.min(...cs), c1: Math.max(...cs), r0, r1: eRows[eRows.length - 1],
       white: cells.find((x) => x.l > mid).rgb, pupil: dark.reduce((a, b) => (b.l < a.l ? b : a)).rgb,
       p: { c0: Math.min(...dark.map((x) => x.c)), c1: Math.max(...dark.map((x) => x.c)), r0: Math.min(...dark.map((x) => x.r)), r1: Math.max(...dark.map((x) => x.r)) },
       lid: lidAbove(r0, cs), covered, browRow: Math.max(0, r0 - 2),
-      browCovered: covered || browRows.some((r) => cs.some((c) => outerCovers(skin.data, s, c, r, showOuter))),
     });
   }
   const hair = mostCommon(g.slice(0, 2).flat());

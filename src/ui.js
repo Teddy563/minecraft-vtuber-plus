@@ -27,8 +27,8 @@ export function buildGui(app) {
   const showStyle = () => { depth.show(s.model.outerStyle === 'voxel'); gap.show(s.model.outerStyle === 'flat'); };
   showStyle();
   fModel.add(s.model, 'hood3d').name('3D hood (jacket back)').onChange(rebuild);
-  fModel.add(s.model, 'shading', { 'Lit': 'lit', 'Unlit (flat colours)': 'unlit' }).name('Shading').onChange(rebuild);
-  fModel.add(s.model, 'roughness', 0, 1, 0.01).name('Surface roughness').onChange(rebuild);
+  fModel.add(s.model, 'shading', { 'Lit': 'lit', 'Unlit (flat colours)': 'unlit' }).name('Shading').onChange(() => { app.avatar.applyMaterial(s); save(); });
+  fModel.add(s.model, 'roughness', 0, 1, 0.01).name('Surface roughness').onChange(() => { app.avatar.applyMaterial(s); save(); });
   fModel.add(s.model, 'showLegs').name('Show legs').onChange(rebuild);
   fModel.add(s.model, 'elbows').name('Bendable elbows').onChange(rebuild);
   fModel.add(s.model, 'knees').name('Bendable knees').onChange(rebuild);
@@ -42,8 +42,8 @@ export function buildGui(app) {
   const fFace = gui.addFolder('Expressions (faces)');
   fFace.add({ open: () => app.editor.toggle(true) }, 'open').name('✏️ Open face editor');
   const reFace = () => { app.avatar.invalidateFaces(); save(); };
-  fFace.add(s.face, 'trackOpenness').name('Squint lowers lids (off = open)');
-  fFace.add(s.face, 'eyeLayer').name('3D eye layer (smooth eyes)').onChange(() => { app.avatar.invalidateFaces(); save(); });
+  fFace.add(s.face, 'trackOpenness').name('Squint lowers lids (off = open)').onChange(save);
+  fFace.add(s.face, 'eyeLayer').name('3D eye layer (smooth eyes)').onChange(reFace);
   fFace.add(s.face, 'eyeHeight', 1, 1.6, 0.05).name('Eye height').onChange(reFace);
   fFace.add(s.face, 'pupilSize', 0.3, 1, 0.05).name('Pupil size').onChange(reFace);
   fFace.add(s.face, 'lookStep', { 'Whole pixels': 1, 'Half pixels': 0.5, 'Smooth': 0 }).name('Pupil movement step').onChange(save);

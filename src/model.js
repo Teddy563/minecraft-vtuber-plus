@@ -156,21 +156,17 @@ function buildPart(def, skin, opts) {
   }
 
   // ---- Outer layer (hat / jacket / sleeves / trousers).
-  let outerCover = 0;
   if (opts.showOuter) {
     const [ou, ov] = def.outer.map((v) => v * s);
     const t = opts.outerThickness;
     const center = dims.map((d, a) => P0[a] + d / 2);
-    let opaque = 0, total = 0;
     const vox = new Map();   // voxel style: one merged cube per surface cell
     for (const f of specs) {
       const a1 = (f.axis + 1) % 3, a2 = (f.axis + 2) % 3;
       const surface = P0[f.axis] + (f.sign > 0 ? dims[f.axis] : 0);
       for (let j = 0; j < f.rows; j++) for (let i = 0; i < f.cols; i++) {
         const [r, g, b, a] = px(ou + f.su + i, ov + f.sv + j);
-        total++;
         if (a < 128) continue;
-        opaque++;
         const color = srgb(r, g, b);
         const cell = f.cell(i, j);
         const c = [0, 1, 2].map((ax) => P0[ax] + (cell[ax] + 0.5) * e);
@@ -240,7 +236,6 @@ function buildPart(def, skin, opts) {
         }
       }
     }
-    outerCover = total ? opaque / total : 0;
   }
   const geo = buf.toGeometry();
   // Part-box centre / half-size per vertex: lets the shader find the box edges for the inner-edge glimmer.
@@ -255,7 +250,6 @@ function buildPart(def, skin, opts) {
   }
   geo.setAttribute('bcov', new THREE.BufferAttribute(bcov, 1));
   geo.setAttribute('bhalf', new THREE.Float32BufferAttribute(Array.from({ length: nv * 3 }, (_, i) => dims[i % 3] / 2), 3));
-  geo.userData.outerCover = outerCover;
   return geo;
 }
 
@@ -278,6 +272,10 @@ function addElbowSkin(geo, splitY) {
 const X_AXIS = new THREE.Vector3(1, 0, 0);
 const _elbowIdle = new THREE.Quaternion(), _emoQ = new THREE.Quaternion(), _emoE = new THREE.Euler();
 const _hem = new THREE.Plane(), _hemN = new THREE.Vector3();
+const MOODS = {
+  happy: { lid: 0.2, bob: 0.03 }, sad: { tilt: 1, pitch: 0.15, arm: 0.05 },
+  angry: { brow: -1, lid: 0.12, pitch: 0.08, torso: 0.05 }, surprised: { brow: 1, pupil: 0.3, pitch: -0.1 },
+};
 
 /** The rigged avatar: pivot groups + meshes. The head is rebuilt per expression. */
 export class Avatar {
@@ -571,10 +569,6 @@ export class Avatar {
     this.knees.left?.quaternion.setFromAxisAngle(X_AXIS, kL);
 
     // ---- Moods (eyes + body, never the mouth) and body emotes. Applied after tracking so emotes win.
-    const MOODS = {
-      happy: { lid: 0.2, bob: 0.03 }, sad: { tilt: 1, pitch: 0.15, arm: 0.05 },
-      angry: { brow: -1, lid: 0.12, pitch: 0.08, torso: 0.05 }, surprised: { brow: 1, pupil: 0.3, pitch: -0.1 },
-    };
     const mt = MOODS[pose.mood] || {}, mv = (this.mv ||= { lid: 0, brow: 0, tilt: 0, pupil: 0, pitch: 0, bob: 0, arm: 0, torso: 0 });
     for (const k in mv) mv[k] += ((mt[k] || 0) - mv[k]) * Math.min(1, dt * 6);
     if (pose.mood === 'surprised' && this.prevMood !== 'surprised') this.hopT = t;
