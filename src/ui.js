@@ -144,11 +144,14 @@ export function buildGui(app) {
   fLight.add(s.lighting, 'hemiIntensity', 0, 3, 0.01).name('Sky/ground intensity').onChange(relight);
   fLight.add(s.lighting, 'shadows').name('Shadows').onChange(relight);
   fLight.add({ go: () => app.renderLookPreset() }, 'go').name('🎬 Render look (Mine-imator style)');
+  fLight.add({ go: () => app.renderLookPreset('sunset') }, 'go').name('🌅 Backlit (sunset)');
   const fLook = fLight.addFolder('Render look');
   fLook.add(s.lighting, 'toneMapping', { 'Neutral (default)': 'neutral', 'AgX (filmic)': 'agx', 'ACES': 'aces' }).name('Tone mapping').onChange(relight);
   fLook.add(s.lighting, 'contrast', 0.6, 1.6, 0.01).name('Contrast').onChange(relight);
   fLook.add(s.lighting, 'saturation', 0, 2, 0.01).name('Saturation').onChange(relight);
   fLook.add(s.lighting, 'rimFresnel', 0, 2, 0.01).name('Rim light on edges').onChange(relight);
+  fLook.add(s.lighting, 'edgeGlimmer', 0, 1.5, 0.01).name('Edge glimmer').onChange(relight);
+  fLook.add(s.lighting, 'edgeWidth', 0.1, 1, 0.01).name('Edge glimmer width').onChange(relight);
   fLook.add(s.lighting, 'rimPower', 1, 6, 0.1).name('Rim tightness').onChange(relight);
   fLook.add(s.lighting, 'shadowRadius', 0, 8, 0.1).name('Shadow softness').onChange(relight);
   fLook.add(s.lighting, 'shadowIntensity', 0, 1, 0.01).name('Shadow strength').onChange(relight);

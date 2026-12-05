@@ -221,6 +221,10 @@ function buildPart(def, skin, opts) {
     outerCover = total ? opaque / total : 0;
   }
   const geo = buf.toGeometry();
+  // Part-box centre / half-size per vertex: lets the shader find the box edges for the inner-edge glimmer.
+  const nv = buf.pos.length / 3;
+  geo.setAttribute('bcen', new THREE.Float32BufferAttribute(Array.from({ length: nv * 3 }, (_, i) => P0[i % 3] + dims[i % 3] / 2), 3));
+  geo.setAttribute('bhalf', new THREE.Float32BufferAttribute(Array.from({ length: nv * 3 }, (_, i) => dims[i % 3] / 2), 3));
   geo.userData.outerCover = outerCover;
   return geo;
 }
@@ -254,13 +258,23 @@ export class Avatar {
     this.look = {
       uSat: { value: 1 }, uContrast: { value: 1 }, uRimStrength: { value: 0 }, uRimPower: { value: 3 },
       uRimDir: { value: new THREE.Vector3(0, 0, -1) }, uRimColor: { value: new THREE.Color() },
+      uGlim: { value: 0 }, uGlimW: { value: 0.4 },
     };
     const hook = (mat, key, rim) => {
       mat.customProgramCacheKey = () => key;
       mat.onBeforeCompile = (sh) => {
         Object.assign(sh.uniforms, this.look);
-        sh.fragmentShader = 'uniform float uSat; uniform float uContrast; uniform float uRimStrength; uniform float uRimPower; uniform vec3 uRimDir; uniform vec3 uRimColor;\n' + sh.fragmentShader
+        if (rim) sh.vertexShader = 'attribute vec3 bcen; attribute vec3 bhalf; varying vec3 vLoc; varying vec3 vBC; varying vec3 vBH; varying vec3 vNl;\n' + sh.vertexShader
+          .replace('#include <begin_vertex>', '#include <begin_vertex>\n vLoc = position; vBC = bcen; vBH = bhalf; vNl = normal;');
+        sh.fragmentShader = 'uniform float uSat; uniform float uContrast; uniform float uRimStrength; uniform float uRimPower; uniform vec3 uRimDir; uniform vec3 uRimColor; uniform float uGlim; uniform float uGlimW;\n' + (rim ? 'varying vec3 vLoc; varying vec3 vBC; varying vec3 vBH; varying vec3 vNl;\n' : '') + sh.fragmentShader
           .replace('#include <opaque_fragment>', (rim ? `
+            if (uGlim > 0.0 && vBH.x > 0.0) {
+              vec3 ed = vBH - abs(vLoc - vBC) + 100.0 * abs(vNl);
+              float edgeD = max(min(ed.x, min(ed.y, ed.z)), 0.0);
+              float em = 1.0 - smoothstep(uGlimW * 0.35, uGlimW, edgeD);
+              float dl = dot(reflectedLight.directDiffuse, vec3(0.3333));
+              outgoingLight += (reflectedLight.directDiffuse * 2.0 + vec3(dl * 0.6)) * em * uGlim;
+            }
             float fr = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), uRimPower);
             outgoingLight += uRimColor * fr * saturate(dot(normal, uRimDir)) * uRimStrength * vColor.rgb;
           ` : '') + '#include <opaque_fragment>')
@@ -356,6 +370,7 @@ export class Avatar {
     const L = settings.lighting, u = this.look;
     u.uSat.value = L.saturation; u.uContrast.value = L.contrast;
     u.uRimStrength.value = L.rimFresnel; u.uRimPower.value = L.rimPower;
+    u.uGlim.value = L.edgeGlimmer; u.uGlimW.value = L.edgeWidth;
   }
 
   /** Aim the fresnel rim at the strongest non-shadowing back light (view space). Called before each render. */
