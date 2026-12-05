@@ -121,6 +121,14 @@ export const DEFAULTS = () => ({
     maxFps: 0,               // render frame cap, 0 = match the display
     shadowSize: 4096,        // shadow map resolution
     showFps: false,
+    interpolate: true,       // smooth the pose between tracker updates (render rate > tracker rate)
+  },
+  record: {
+    fps: 60,                 // 30 | 60
+    mbps: 12,                // video bitrate
+    res: 'window',           // window | 1080p | 1440p
+    transparent: false,      // record without the background (alpha, VP9 webm)
+    audio: false,            // add the microphone to the video
   },
   animation: {
     breathing: 1.0,

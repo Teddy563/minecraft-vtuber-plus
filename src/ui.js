@@ -244,9 +244,20 @@ export function buildGui(app) {
   fPerf.add(s.perf, 'cameraRes', { '640×480 (faster)': '480p', '1280×720': '720p' }).name('Webcam resolution').onChange(restartCam);
   fPerf.add(s.perf, 'bodyEvery', { 'Every frame': 1, 'Every 2nd frame': 2, 'Every 3rd frame': 3 }).name('Arm tracking runs').onChange(perf);
   fPerf.add(s.perf, 'renderScale', 0.25, 1, 0.05).name('Render resolution').onChange(perf);
+  fPerf.add(s.perf, 'interpolate').name('Smooth motion between tracker updates').onChange(save);
   fPerf.add(s.perf, 'maxFps', { 'Match display': 0, '60 fps': 60, '30 fps': 30 }).name('Max render FPS').onChange(perf);
   fPerf.add(s.perf, 'shadowSize', { 'Low (512)': 512, 'Medium (1024)': 1024, 'High (2048)': 2048, 'Ultra (4096)': 4096 }).name('Shadow quality').onChange(relight);
   fPerf.close();
+
+  // ---- Record (R)
+  const fRec = gui.addFolder('Record (R)');
+  app.recButton = fRec.add({ go: () => app.toggleRecording() }, 'go').name('⏺ Record');
+  fRec.add(s.record, 'fps', { '30 fps': 30, '60 fps': 60 }).name('Frame rate').onChange(save);
+  fRec.add(s.record, 'mbps', 2, 50, 1).name('Bitrate (Mbps)').onChange(save);
+  fRec.add(s.record, 'res', { 'Window size': 'window', '1080p (1920×1080)': '1080p', '1440p (2560×1440)': '1440p' }).name('Recording resolution').onChange(save);
+  fRec.add(s.record, 'transparent').name('Transparent background (alpha)').onChange(save);
+  fRec.add(s.record, 'audio').name('Include microphone').onChange(save);
+  fRec.close();
 
   // ---- Presets
   const fPre = gui.addFolder('Save / load settings');

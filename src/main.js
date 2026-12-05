@@ -14,6 +14,8 @@ import { Background, loadBackgroundFile, saveBackgroundFile } from './background
 import { fetchState, fetchBackground, uploadBackground, deleteBackground, Link, packPose } from './sync.js';
 import { prepareSkin, loadImage } from './skin.js';
 import { IdleGaze } from './eyes.js';
+import { RenderSmoother } from './smooth.js';
+import { Recorder } from './recorder.js';
 
 const $ = (id) => document.getElementById(id);
 // /overlay = the OBS Browser Source: no UI, no webcam, just the model driven by the control page.
@@ -44,6 +46,8 @@ class App {
     this.gate = new MouthGate();
     this.faceGate = new FaceMouthGate();
     this.overlays = 0;
+    this.smoother = new RenderSmoother();
+    this.recorder = new Recorder(this);
 
     // Background: server copy first; otherwise the browser's own copy (and share it).
     this.bg = new Background($('bg'));
@@ -158,7 +162,8 @@ class App {
     const src = 'let t=null;onmessage=(e)=>{clearInterval(t);if(e.data>0)t=setInterval(()=>postMessage(0),e.data);};';
     this.ticker = new Worker(URL.createObjectURL(new Blob([src], { type: 'text/javascript' })));
     this.ticker.onmessage = () => { if (document.hidden) this.frame(); };
-    const update = () => this.ticker.postMessage(document.hidden ? 1000 / 30 : 0);
+    const update = () => this.ticker.postMessage(document.hidden ? 1000 / (this.recording ? this.settings.record.fps : 30) : 0);
+    this.updateTicker = update;
     document.addEventListener('visibilitychange', update);
     update();
   }
@@ -197,9 +202,10 @@ class App {
     if (this.debugPose) Object.assign(pose, this.debugPose);
     const forced = this.editor.previewState();
     if (forced) pose = { ...pose, blinkR: forced.eyeR, blinkL: forced.eyeL, mouthLevel: forced.mouth, forceMouth: true, noEyeLayer: true, talk: 0, lookX: 0, lookY: 0, brow: 0 };
+    if (this.settings.perf.interpolate) pose = this.smoother.apply(pose, dt);
     // Stream the pose to OBS overlays (at most ~60 times a second).
     if (this.overlays && now - this.lastPoseSent > 15) { this.lastPoseSent = now; this.link.send(packPose(pose)); }
-    if (hidden) return;   // nobody can see this window: skip drawing, keep tracking
+    if (hidden && !this.recording) return;   // nobody can see this window: skip drawing, keep tracking (but a recording needs frames)
     this.avatar.update(pose, this.settings);
     this.stage.render();
     this.countFps(now);
@@ -319,7 +325,7 @@ class App {
   applyScene() {
     // In OBS the background is usually transparent so the model sits on top of your scene.
     const s = this.settings;
-    const eff = this.overlay && s.obs.transparent ? { ...s, scene: { ...s.scene, background: 'transparent' } } : s;
+    const eff = (this.overlay && s.obs.transparent) || this.recording && s.record.transparent ? { ...s, scene: { ...s.scene, background: 'transparent' } } : s;
     this.stage.applyScene(eff);
     this.bg?.apply(eff.scene);
     if (this.overlay) { this.stage.controls.enabled = false; return; }
@@ -560,6 +566,26 @@ class App {
     this.toast('Calibrated: this is now your neutral pose');
   }
 
+  // ---------------------------------------------------------------- recording
+  async toggleRecording() {
+    const r = this.recorder;
+    if (r.active) return r.stop();
+    try {
+      await r.start();
+      this.updateTicker?.();
+      this.recButton?.name('⏹ Stop recording');
+      const el = $('rec'), tick = () => {
+        if (!r.active) { el.style.display = 'none'; return; }
+        const s = Math.floor(r.seconds()), p = (n) => String(n).padStart(2, '0');
+        el.textContent = `● REC ${p(Math.floor(s / 60))}:${p(s % 60)}`;
+        el.style.display = 'block';
+        setTimeout(tick, 250);
+      };
+      tick();
+      this.onRecorded = () => { this.recButton?.name('⏺ Record'); this.updateTicker?.(); this.toast(`Saved ${r.lastName}`); };
+    } catch (e) { this.updateTicker?.(); this.toast(`Could not record: ${e.message}`, true); }
+  }
+
   // ---------------------------------------------------------------- settings files
   async exportSettings() {
     const out = { settings: this.settings, skin: this.skin.dataURL };
@@ -626,6 +652,7 @@ class App {
       if (typing(e) || e.ctrlKey || e.altKey || e.metaKey) return;
       if (e.key === 'h' || e.key === 'H') document.body.classList.toggle('hide-ui');
       if (e.key === 'c' || e.key === 'C') this.calibrate();
+      if ((e.key === 'r' || e.key === 'R') && !e.repeat) this.toggleRecording();
       if (/^Key[WASD]$/.test(e.code)) this.keys.add(e.code);
       if (e.repeat || !this.settings.emotes.hotkeys) return;
       const mood = { Digit1: 'happy', Digit2: 'sad', Digit3: 'angry', Digit4: 'surprised' }[e.code];

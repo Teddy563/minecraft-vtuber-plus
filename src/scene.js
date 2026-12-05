@@ -46,8 +46,16 @@ export class Stage {
     if (ratio !== this.renderer.getPixelRatio()) this.renderer.setPixelRatio(ratio);
   }
 
+  /** Recording: render at a fixed pixel size (e.g. [1920, 1080], ratio 1) regardless of the window; null = back to the window. */
+  setFixedSize(size) {
+    this.fixed = size;
+    this.renderer.domElement.style.objectFit = size ? 'contain' : '';   // preview letterboxes instead of stretching
+    if (size) this.renderer.setPixelRatio(1);
+    this.resize();
+  }
+
   resize() {
-    const w = window.innerWidth, h = window.innerHeight;
+    const [w, h] = this.fixed || [window.innerWidth, window.innerHeight];
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
