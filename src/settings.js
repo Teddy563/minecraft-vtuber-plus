@@ -126,7 +126,7 @@ export const DEFAULTS = () => ({
     exposure: 1.0,
     toneMapping: 'neutral',  // neutral | agx | aces
     shadowRadius: 1, shadowIntensity: 1, fitShadow: true,
-    rimFresnel: 0, rimPower: 3, edgeGlimmer: 0, edgeWidth: 0.4, contrast: 1, saturation: 1,
+    rimFresnel: 0, rimPower: 3, edgeGlimmer: 0, edgeWidth: 0.15, contrast: 1, saturation: 1,
     ambientColor: '#ffffff',
     ambientIntensity: 0.55,
     skyColor: '#cfe3ff', groundColor: '#3b2f2a', hemiIntensity: 0.6,

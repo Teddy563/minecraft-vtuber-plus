@@ -151,7 +151,7 @@ export function buildGui(app) {
   fLook.add(s.lighting, 'saturation', 0, 2, 0.01).name('Saturation').onChange(relight);
   fLook.add(s.lighting, 'rimFresnel', 0, 2, 0.01).name('Rim light on edges').onChange(relight);
   fLook.add(s.lighting, 'edgeGlimmer', 0, 1.5, 0.01).name('Edge glimmer').onChange(relight);
-  fLook.add(s.lighting, 'edgeWidth', 0.1, 1, 0.01).name('Edge glimmer width').onChange(relight);
+  fLook.add(s.lighting, 'edgeWidth', 0.03, 0.5, 0.01).name('Edge glimmer width').onChange(relight);
   fLook.add(s.lighting, 'rimPower', 1, 6, 0.1).name('Rim tightness').onChange(relight);
   fLook.add(s.lighting, 'shadowRadius', 0, 8, 0.1).name('Shadow softness').onChange(relight);
   fLook.add(s.lighting, 'shadowIntensity', 0, 1, 0.01).name('Shadow strength').onChange(relight);

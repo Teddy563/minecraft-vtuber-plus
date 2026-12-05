@@ -281,8 +281,9 @@ export class Avatar {
               vec3 lat2 = ed - 200.0 * an;
               float far = max(max(lat2.x, max(lat2.y, lat2.z)), 0.0);   // distance to the second-nearest edge
               float corner = 1.0 - smoothstep(0.0, 2.5, far);           // 1 at corners, 0 along mid-edges
-              float w = uGlimW * (1.0 + 1.6 * corner) * mix(1.0, 0.55, outer);
-              float em = (1.0 - smoothstep(w * 0.35, w, edgeD)) * (1.0 + 0.8 * corner) * mix(1.0, 0.8, outer);
+              float aa = fwidth(edgeD);                                 // screen-space AA: crisp hairline at any zoom
+              float w = max(uGlimW * (1.0 + 1.0 * corner) * mix(1.0, 0.6, outer), aa * 0.75);
+              float em = (1.0 - smoothstep(max(w - aa, 0.0), w + aa, edgeD)) * (1.0 + 0.6 * corner) * mix(1.0, 0.8, outer);
               float dl = dot(reflectedLight.directDiffuse, vec3(0.3333));
               outgoingLight += (reflectedLight.directDiffuse * 2.0 + vec3(dl * 0.6)) * em * uGlim;
             }

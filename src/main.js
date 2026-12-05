@@ -298,12 +298,12 @@ class App {
     const light = (name, color, intensity, x, y, z, castShadow = false) => ({ name, type: 'directional', color, intensity, x, y, z, castShadow, range: 0, enabled: true });
     if (kind === 'sunset') {
       Object.assign(L, { toneMapping: 'agx', exposure: 1.1, ambientColor: '#ffd9ee', ambientIntensity: 0.3, skyColor: '#ff9fc8', groundColor: '#4a3a7a', hemiIntensity: 0.85, shadows: true,
-        shadowRadius: 4, shadowIntensity: 0.6, fitShadow: true, contrast: 1.1, saturation: 1.25, rimFresnel: 0, edgeGlimmer: 0.7, edgeWidth: 0.45 });
+        shadowRadius: 4, shadowIntensity: 0.6, fitShadow: true, contrast: 1.1, saturation: 1.25, rimFresnel: 0, edgeGlimmer: 0.9, edgeWidth: 0.16 });
       L.lights = [light('Sun (back)', '#ffb45c', 4.2, -22, 30, -42, true), light('Sky key (front, cool)', '#c8d0ff', 1.7, 25, 28, 40),
         light('Pink fill', '#ff9ccc', 0.35, -35, 10, 30)];
     } else {
       Object.assign(L, { toneMapping: 'agx', exposure: 1.1, ambientColor: '#dcecff', ambientIntensity: 0.2, skyColor: '#8cc2ff', groundColor: '#6b5a48', hemiIntensity: 0.75, shadows: true,
-        shadowRadius: 3, shadowIntensity: 0.8, fitShadow: true, contrast: 1.1, saturation: 1.2, rimFresnel: 0, edgeGlimmer: 0.5, edgeWidth: 0.4 });
+        shadowRadius: 3, shadowIntensity: 0.8, fitShadow: true, contrast: 1.1, saturation: 1.2, rimFresnel: 0, edgeGlimmer: 0.8, edgeWidth: 0.15 });
       L.lights = [light('Key light (warm)', '#ffe2b8', 3.0, 40, 42, 24, true), light('Fill light', '#a9c4ff', 0.3, -35, 15, 30),
         light('Back light', '#ffe8cc', 0.9, -30, 30, -35)];
     }
