@@ -97,6 +97,9 @@ export const DEFAULTS = () => ({
     minVisibility: 0.6,      // landmark visibility needed to (re)acquire it; it is kept until it falls below ~55% of this
     holdSeconds: 3,          // keep the last pose (predicted briefly) this long when an arm is occluded; hands behind the head: 4x
     lockWhileWalking: true,  // walking: a tracked arm keeps following your hand, untracked arms swing
+    gestureAssist: true,     // help clear gestures: near-straight arms straighten, extended arms snap to clean directions, pointing / showing at the camera reads forward
+    assistStrength: 0.6,     // 0..1: size of the snap cone (30 degrees x this) and how fully the assists apply
+    straightAssistDeg: 25,   // an extended arm bent less than this is eased fully straight
   },
   body: {
     trackShoulders: true,    // torso follows your shoulders / hips (needs arm tracking on)

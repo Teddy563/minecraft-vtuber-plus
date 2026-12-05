@@ -113,6 +113,9 @@ export function buildGui(app) {
   fArms.add(s.arms, 'minVisibility', 0.2, 0.95, 0.01).name('Visibility needed').onChange(save);
   fArms.add(s.arms, 'holdSeconds', 0.5, 10, 0.5).name('Hold hidden arm (s)').onChange(save);
   fArms.add(s.arms, 'lockWhileWalking').name('Tracked arm keeps following while walking').onChange(save);
+  fArms.add(s.arms, 'gestureAssist').name('Gesture assist (pointing, showing)').onChange(save);
+  fArms.add(s.arms, 'assistStrength', 0, 1, 0.05).name('Assist strength').onChange(save);
+  fArms.add(s.arms, 'straightAssistDeg', 5, 50, 1).name('Straighten below (°)').onChange(save);
   fArms.close();
 
   // ---- Body

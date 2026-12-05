@@ -45,6 +45,22 @@ const _r = new THREE.Vector3(), _prev = new THREE.Vector3(), _Sd = new THREE.Vec
 const _ax = new THREE.Vector3(), _ud = new THREE.Vector3(), _fd = new THREE.Vector3();
 const BETA = 5, MAX_BEND = rad(150), SNAP_LO = rad(10), SNAP_HI = rad(24), INWARD = -0.35;
 
+// Gesture assist: clean directions an extended arm is pulled towards (avatar-left; x is mirrored for the right arm).
+const R2 = Math.SQRT1_2;
+const CLEAN = [[0, 0, 1], [1, 0, 0], [0, 1, 0], [0, -1, 0], [0, R2, R2], [0, -R2, R2], [R2, 0, R2], [R2, R2, 0], [R2, -R2, 0]].map(([x, y, z]) => new THREE.Vector3(x, y, z));
+const _t = new THREE.Vector3(), _tb = new THREE.Vector3();
+
+/** Pull unit R towards the nearest clean direction: dead zone inside 75% of the cone, smooth ramp out to the cone edge (no pop). */
+function snapDir(R, sg, k, str) {
+  const cone = rad(30) * str;
+  if (cone <= 0 || k <= 0) return R;
+  let ba = Infinity;
+  for (const c of CLEAN) { _t.set(c.x * sg, c.y, c.z); const a = Math.acos(clampN(R.dot(_t), -1, 1)); if (a < ba) { ba = a; _tb.copy(_t); } }
+  if (ba >= cone) return R;
+  const remain = 1 - k * (1 - smoothstep(0.75 * cone, cone, ba));   // fraction of the angle kept
+  return R.lerp(_tb, 1 - remain).normalize();
+}
+
 /** Keep an upper-arm direction (unit) from pointing too far across the body. side: +1 avatar left (+x), -1 right. */
 function limitUpper(n, side) {
   if (n.x * side < INWARD) {
@@ -53,6 +69,20 @@ function limitUpper(n, side) {
     n.y *= k; n.z *= k;
   }
   return n;
+}
+
+/**
+ * Reach direction (unit, avatar space) from shoulder point S to P of an extended arm with total length L:
+ * full depth, forward component inferred from the 2D foreshortening, then pulled to a clean direction.
+ */
+function assistReach(S, P, L, sg, k, str, out) {
+  const dx = P.x - S.x, dy = P.y - S.y, dz = P.z - S.z, lat = Math.hypot(dx, dy);
+  out.set(dx, dy, dz);
+  const fw = smoothstep(0.8, 0.5, lat / L) * (1 - smoothstep(-0.1 * L, -0.3 * L, dz)) * k;   // short on screen and not clearly pointing away
+  if (fw > 0) out.lerp(_tb.set(dx, dy, Math.sqrt(Math.max(0, L * L - lat * lat))).normalize(), fw);
+  if (out.lengthSq() < 1e-8) out.set(0, 0, 1);
+  limitUpper(out.normalize(), sg);
+  return snapDir(out, sg, k, str);
 }
 
 const lmState = () => ({
@@ -69,7 +99,7 @@ export class ArmFilter {
       bendDir: new THREE.Vector3(0, 0, 1), hand: new THREE.Vector3(0, 0, 1), handSeen: false,
       handEu: [new OneEuro(), new OneEuro(), new OneEuro()],
       lm: { S: lmState(), E: lmState(), W: lmState() }, upperLen: 0.28, foreLen: 0.25,
-      behind: false, behindT: 0, tw: 0, twInit: false, twEu: new OneEuro(), bend: 0, bendEu: new OneEuro(), bendInit: false, axis: new THREE.Vector3(1, 0, 0),
+      behind: false, behindT: 0, tw: 0, twInit: false, twEu: new OneEuro(), bend: 0, bendEu: new OneEuro(), bendInit: false, axis: new THREE.Vector3(1, 0, 0), st: 0, stOn: false,
     });
     this.arms = { left: arm(), right: arm() };
     this.img = undefined; this.acc = 0;
@@ -82,7 +112,7 @@ export class ArmFilter {
   }
 
   forget(a) {
-    a.handSeen = false; a.twInit = false; a.bendInit = false; a.behind = false; a.behindT = 0; a.held = false;
+    a.st = 0; a.stOn = false; a.handSeen = false; a.twInit = false; a.bendInit = false; a.behind = false; a.behindT = 0; a.held = false;
     for (const e of a.handEu) e.reset();
     for (const L of Object.values(a.lm)) { L.init = false; L.vis = false; L.lost = 0; L.goodImg = null; for (const e of L.eu) e.reset(); }
   }
@@ -98,6 +128,7 @@ export class ArmFilter {
   update(image, world, settings, dt) {
     const s = settings.arms, mirror = settings.tracking.mirror, elbows = settings.model.elbows;
     const offsetDeg = THREE.MathUtils.degToRad(s.twistOffset || 0);
+    const gA = s.gestureAssist === false ? 0 : 1, str = clampN(s.assistStrength ?? 0.6, 0, 1), gS = Math.min(1, str * 2), T = rad(s.straightAssistDeg ?? 25);
     const hold = s.holdSeconds ?? 3, hi = s.minVisibility, lo = hi * 0.55;
     // New camera data (or none at all) -> filter step; render frames in between only fade the weights.
     this.acc += dt;
@@ -187,12 +218,34 @@ export class ArmFilter {
           if (_u.lengthSq() < 1e-6 || _f.lengthSq() < 1e-6) continue;
           let theta = Math.acos(clampN(_u.normalize().dot(_f.normalize()), -1, 1));
           theta = arm.bendInit ? arm.bendEu.step(theta, dtF, mc * 0.6, 1.5) : ((arm.bendInit = true), (arm.bendEu.x = theta), (arm.bendEu.dx = 0), theta);   // extra calm at rest, quick when moving
-          const bend = Math.min(MAX_BEND, theta * smoothstep(SNAP_LO, SNAP_HI, theta));
-          arm.bend = bend;
+          let bend = Math.min(MAX_BEND, theta * smoothstep(SNAP_LO, SNAP_HI, theta));
+          // Gesture assist. Extended and nearly straight (with hysteresis): ease fully straight, full depth, forward from the 2D foreshortening, snap to clean directions.
+          const armLen = arm.upperLen + arm.foreLen, ext = _a.subVectors(A.W.p, A.S.p).length() / armLen;
+          arm.stOn = gA > 0 && (arm.stOn ? theta < T * 1.4 && ext > 0.75 : theta < T && ext > 0.82);
+          arm.st += ((arm.stOn ? 1 : 0) - arm.st) * (1 - Math.exp(-dtF * (arm.stOn ? 8 : 5)));
+          const k = arm.st * gS;
           // Directions in the damped space; the forearm is the upper arm turned by the true bend about the bend axis.
           _ud.subVectors(_Ed, _Sd); _fd.subVectors(_Wd, _Ed);
           if (_ud.lengthSq() < 1e-6) continue;
           limitUpper(_ud.normalize(), sg);
+          _fd.normalize();
+          let showW = 0;
+          if (k > 0.001) {
+            bend *= 1 - k;
+            assistReach(A.S.p, A.W.p, armLen, sg, k, str, _r);
+            _ud.lerp(_r, k).normalize(); _fd.lerp(_r, k).normalize();
+          } else if (gA > 0) {
+            // Showing / holding up to the camera: elbow bent about 90 degrees, forearm foreshortened and forward -> forearm straight at the camera.
+            _a.subVectors(A.W.p, A.E.p);
+            const lat = Math.hypot(_a.x, _a.y), fl = arm.foreLen;
+            showW = gS * smoothstep(rad(35), rad(55), bend) * (1 - smoothstep(rad(125), rad(145), bend)) * smoothstep(0.7, 0.4, lat / fl) * (1 - smoothstep(-0.1 * fl, -0.3 * fl, _a.z));
+            if (showW > 0.001) {
+              _b.set(_a.x, _a.y, Math.sqrt(Math.max(0, fl * fl - lat * lat))).normalize();
+              _fd.normalize().lerp(_b, showW).normalize();
+              bend += (Math.acos(clampN(_ud.dot(_fd), -1, 1)) - bend) * showW;
+            }
+          }
+          arm.bend = bend;
           _ax.crossVectors(_ud, _fd.lengthSq() > 1e-8 ? _fd.normalize() : _ud);
           if (_ax.length() > 0.05) arm.axis.copy(_ax.normalize());
           else if (!perpTo(arm.axis, _ud, arm.axis) && !perpTo(FORWARD, _ud, arm.axis)) arm.axis.set(1, 0, 0);
@@ -226,7 +279,7 @@ export class ArmFilter {
           if (useHand && perpTo(arm.hand, _f, _a)) {
             _a.applyAxisAngle(_f, -offset);
             if (perpTo(_b.copy(FORWARD).applyQuaternion(_qW), _f, _b)) {
-              _qT.setFromAxisAngle(Y_AXIS, this.twist(arm, -signedAngle(_b, _a, _f) * s.twistAmount, dtF, mc));   // local +Y points back up the forearm
+              _qT.setFromAxisAngle(Y_AXIS, this.twist(arm, -signedAngle(_b, _a, _f) * s.twistAmount, dtF, mc * (1 - 0.5 * showW)));   // local +Y points back up the forearm
               _qE.multiply(_qT);
             }
           }
@@ -234,6 +287,12 @@ export class ArmFilter {
           _f.subVectors(needKey === 'E' ? _Ed : _Wd, _Sd);
           if (_f.lengthSq() < 1e-6) continue;
           limitUpper(_f.normalize(), sg);
+          // Gesture assist for the whole rigid arm: same direction assist once extended.
+          const aimE = needKey === 'E', rLen = aimE ? arm.upperLen : arm.upperLen + arm.foreLen, ext = _a.subVectors(aimE ? A.E.p : A.W.p, A.S.p).length() / rLen;
+          arm.stOn = gA > 0 && (arm.stOn ? ext > 0.75 : ext > 0.85);
+          arm.st += ((arm.stOn ? 1 : 0) - arm.st) * (1 - Math.exp(-dtF * (arm.stOn ? 8 : 5)));
+          const k = arm.st * gS;
+          if (k > 0.001) _f.lerp(assistReach(A.S.p, aimE ? A.E.p : A.W.p, rLen, sg, k, str, _r), k).normalize();
           _qU.setFromUnitVectors(DOWN, _f);
           if (useHand && perpTo(arm.hand, _f, _a)) {
             _a.applyAxisAngle(_f, -offset);
