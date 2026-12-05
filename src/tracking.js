@@ -187,7 +187,7 @@ export class FaceTracker {
 /** Turns raw tracker output into a smoothed avatar pose. */
 export class PoseFilter {
   constructor() {
-    this.pose = { headYaw: 0, headPitch: 0, headRoll: 0, lean: 0, blinkL: false, blinkR: false, mouthLevel: 0, talk: 0, t: 0, lost: false, lookX: 0, lookY: 0, brow: 0 };
+    this.pose = { headYaw: 0, headPitch: 0, headRoll: 0, lean: 0, blinkL: false, blinkR: false, mouthLevel: 0, talk: 0, t: 0, lost: false, lookX: 0, lookY: 0, brow: 0, lidL: 0, lidR: 0 };
     this.reset();
   }
 
@@ -201,6 +201,7 @@ export class PoseFilter {
   update(raw, settings, dt, now, seq = 0) {
     const tr = settings.tracking;
     const p = this.pose;
+    const clamp = (v, a, b) => (b === undefined ? Math.max(-a, Math.min(a, v)) : Math.max(a, Math.min(b, v)));
     p.t += dt;
 
     // At extreme angles MediaPipe sometimes returns one or two wildly wrong poses
@@ -218,7 +219,6 @@ export class PoseFilter {
     let target, returning = false;
     if (good) {
       const n = tr.neutral, k = tr.headSensitivity, m = tr.mirror ? -1 : 1;
-      const clamp = (v, a) => Math.max(-a, Math.min(a, v));
       target = {
         headYaw: clamp((good.yaw - n.yaw) * k * m, 1.3),
         headPitch: clamp((good.pitch - n.pitch) * k * (tr.pitchInvert ? -1 : 1), 0.9),
@@ -232,28 +232,32 @@ export class PoseFilter {
       const th = tr.blinkThreshold;
       let L = good.blinkL > th, R = good.blinkR > th;
       if (!tr.winks) L = R = (good.blinkL + good.blinkR) / 2 > th;
-      if (tr.mirror) [L, R] = [R, L];
+      // Lid closure is continuous (0.15 = open, threshold = shut) so half-closed eyes show.
+      const lid = (v) => clamp((v - 0.15) / (th - 0.15), 0, 1);
+      let lL = tr.winks ? lid(good.blinkL) : lid((good.blinkL + good.blinkR) / 2);
+      let lR = tr.winks ? lid(good.blinkR) : lL;
+      if (tr.mirror) { [L, R] = [R, L]; [lL, lR] = [lR, lL]; }
       p.blinkL = L; p.blinkR = R;
-      // Eyes and brows move in whole pixels. Hysteresis (leave at 60% of the threshold) stops flicker.
-      const fe = settings.face;
-      const step = (cur, v, th) => (Math.abs(v) > (cur && Math.sign(v) === cur ? th * 0.6 : th) ? Math.sign(v) : 0);
+      p.lidL = L ? 1 : lL; p.lidR = R ? 1 : lR;
+      // Eyes and brows move continuously: a dead zone, then a linear ramp up to full deflection.
+      const fe = settings.face, ease = (cur, v) => cur + (v - cur) * (1 - Math.exp(-dt * 20));
+      const ramp = (v, t) => Math.sign(v) * clamp((Math.abs(v) - 0.3 * t) / (0.7 * t), 0, 1);
       if (fe.eyeLook && !L && !R) {
         const gx = (good.gazeX - (n.gazeX || 0)) * m * (fe.lookInvertX ? -1 : 1);
-        p.lookX = step(p.lookX, gx, fe.lookThreshold);
-        p.lookY = step(p.lookY, good.gazeY - (n.gazeY || 0), fe.lookThresholdY);
+        p.lookX = ease(p.lookX, ramp(gx, fe.lookThreshold));
+        p.lookY = ease(p.lookY, ramp(good.gazeY - (n.gazeY || 0), fe.lookThresholdY));
       } else if (!fe.eyeLook) p.lookX = p.lookY = 0;
       if (fe.browTracking) {
         const up = good.browUp - (n.browUp || 0), down = good.browDown - (n.browDown || 0);
-        const b = up > fe.browThreshold ? 1 : down > fe.browThreshold ? -1 : 0;
-        const keep = p.brow && (p.brow > 0 ? up : down) > fe.browThreshold * 0.6;
-        p.brow = keep ? p.brow : b;
+        const t = fe.browThreshold;
+        p.brow = ease(p.brow, clamp(up / t, 0, 1) - clamp(down / t, 0, 1));
       } else p.brow = 0;
     } else {
       // Face lost: stay where we were (optionally drift back to centre after a while).
       if (!this.lostSince) this.lostSince = now;
       p.lost = !!this.held;
       p.blinkL = p.blinkR = false;
-      p.lookX = p.lookY = p.brow = 0;
+      p.lidL = p.lidR = p.lookX = p.lookY = p.brow = 0;
       const ret = tr.returnAfter;
       if (this.held && (ret <= 0 || now - this.lostSince < ret * 1000)) target = this.held;
       else { target = { headYaw: 0, headPitch: 0, headRoll: 0, lean: 0 }; returning = !!this.held; }

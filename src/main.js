@@ -190,7 +190,7 @@ class App {
     this.updateMouth(pose, now, dt);
     if (this.debugPose) Object.assign(pose, this.debugPose);
     const forced = this.editor.previewState();
-    if (forced) pose = { ...pose, blinkR: forced.eyeR, blinkL: forced.eyeL, mouthLevel: forced.mouth, forceMouth: true, talk: 0, lookX: 0, lookY: 0, brow: 0 };
+    if (forced) pose = { ...pose, blinkR: forced.eyeR, blinkL: forced.eyeL, mouthLevel: forced.mouth, forceMouth: true, noEyeLayer: true, talk: 0, lookX: 0, lookY: 0, brow: 0 };
     // Stream the pose to OBS overlays (at most ~60 times a second).
     if (this.overlays && now - this.lastPoseSent > 15) { this.lastPoseSent = now; this.link.send(packPose(pose)); }
     if (hidden) return;   // nobody can see this window: skip drawing, keep tracking
@@ -205,12 +205,12 @@ class App {
     this.last = now;
     const r = this.remotePose;
     const p = (this._rp ||= {
-      headYaw: 0, headPitch: 0, headRoll: 0, lean: 0, blinkL: false, blinkR: false, mouthLevel: 0, talk: 0, t: 0, lookX: 0, lookY: 0, brow: 0,
+      headYaw: 0, headPitch: 0, headRoll: 0, lean: 0, blinkL: false, blinkR: false, mouthLevel: 0, talk: 0, t: 0, lookX: 0, lookY: 0, brow: 0, lidL: 0, lidR: 0,
       arms: { left: { q: new THREE.Quaternion(), qe: new THREE.Quaternion(), w: 0, seen: false }, right: { q: new THREE.Quaternion(), qe: new THREE.Quaternion(), w: 0, seen: false } },
     });
     p.t += dt;
     if (r) {
-      for (const k of ['headYaw', 'headPitch', 'headRoll', 'lean', 'blinkL', 'blinkR', 'mouthLevel', 'talk', 'lookX', 'lookY', 'brow']) p[k] = r[k] ?? 0;
+      for (const k of ['headYaw', 'headPitch', 'headRoll', 'lean', 'blinkL', 'blinkR', 'mouthLevel', 'talk', 'lookX', 'lookY', 'brow', 'lidL', 'lidR']) p[k] = r[k] ?? 0;
       for (const side of ['left', 'right']) {
         const src = r.arms?.[side], dst = p.arms[side];
         if (!src) { dst.w = 0; continue; }

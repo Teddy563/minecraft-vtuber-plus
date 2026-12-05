@@ -53,11 +53,13 @@ export function composeState(skin, settings, state) {
   const P = settings.face.patches || {};
   applyPatch(out, src, s, P.neutral, showOuter);
   const look = { x: state.lookX | 0, y: state.lookY | 0, brow: state.brow | 0 };
+  // skipCols: columns of eyes drawn by the 3D eye layer instead of the texture.
+  const skip = state.skipCols, keep = (extra) => (c) => (!skip || !skip.has(c)) && extra(c);
   if (look.x || look.y || look.brow || settings.face.showBrows) {
-    applyPatch(out, src, s, eyesPatch(faceGrid(skin, showOuter, out), look, settings.face.showBrows), showOuter);
+    applyPatch(out, src, s, eyesPatch(faceGrid(skin, showOuter, out), look, settings.face.showBrows), showOuter, keep(() => true));
   }
-  if (state.eyeR) applyPatch(out, src, s, P.blink, showOuter, (c) => c < 4);
-  if (state.eyeL) applyPatch(out, src, s, P.blink, showOuter, (c) => c >= 4);
+  if (state.eyeR) applyPatch(out, src, s, P.blink, showOuter, keep((c) => c < 4));
+  if (state.eyeL) applyPatch(out, src, s, P.blink, showOuter, keep((c) => c >= 4));
   if (state.mouth) {
     const p = state.mouth === 2 && !isEmpty(P.mouthLoud) ? P.mouthLoud : P.mouthQuiet;
     applyPatch(out, src, s, p, showOuter);
@@ -79,7 +81,7 @@ export function visibleFace(data, s, showOuter) {
 }
 
 /** 8×8 grid of visible face colours as [r,g,b] (top-left texel of each pixel). */
-function faceGrid(skin, showOuter, data = skin.data) {
+export function faceGrid(skin, showOuter, data = skin.data) {
   const s = skin.scale, g = [];
   for (let r = 0; r < 8; r++) {
     g.push([]);
@@ -99,7 +101,7 @@ const whiteish = (rgb) => Math.min(...rgb) > 170 && Math.max(...rgb) - Math.min(
  * Find the eyes on a face grid. Returns { skinTone, rows: [top..bottom], cols: [[right eye cols], [left eye cols]] }.
  * Eyes can be several rows tall (e.g. 2×2 eyes); every row uses the columns found on the main eye row.
  */
-function detectEyes(g) {
+export function detectEyes(g) {
   // Skin tone = most common colour in the lower 6 rows.
   const counts = new Map();
   for (let r = 2; r < 8; r++) for (let c = 0; c < 8; c++) {
@@ -183,6 +185,50 @@ function eyesPatch(g, look, showBrows) {
     }
   }
   return patch;
+}
+
+const mostCommon = (cells) => {
+  const counts = new Map();
+  for (const c of cells) { const k = c.join(','); counts.set(k, (counts.get(k) || 0) + 1); }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0].split(',').map(Number);
+};
+
+/**
+ * Where the eyes are on the front face, for the 3D eye layer. Cell indices are inclusive
+ * (col 0 = character's right = -X). Eyes without clear whites/pupils are left to the texture.
+ */
+export function eyeLayout(skin, settings) {
+  const showOuter = settings.model.showOuter, s = skin.scale;
+  const data = new ImageData(new Uint8ClampedArray(skin.data.data), skin.data.width, skin.data.height);
+  applyPatch(data, skin.data, s, (settings.face.patches || {}).neutral, showOuter);
+  const g = faceGrid(skin, showOuter, data);
+  const { skinTone, rows, cols } = detectEyes(g);
+  const eyes = [];
+  for (const [side, cs] of [['right', cols[0]], ['left', cols[1]]]) {
+    if (!cs.length) continue;
+    // detectEyes can grow into a brow row above the eye: trim end rows without white/pupil contrast.
+    const spread = (r) => { const ls = cs.map((c) => luma(g[r][c])); return Math.max(...ls) - Math.min(...ls); };
+    let eRows = [...rows];
+    while (eRows.length && spread(eRows[0]) <= 40) eRows.shift();
+    while (eRows.length && spread(eRows[eRows.length - 1]) <= 40) eRows.pop();
+    if (!eRows.length) continue;
+    const cells = eRows.flatMap((r) => cs.map((c) => ({ r, c, rgb: g[r][c], l: luma(g[r][c]) })));
+    const lo = Math.min(...cells.map((x) => x.l)), hi = Math.max(...cells.map((x) => x.l));
+    if (hi - lo <= 40) continue;
+    const mid = (lo + hi) / 2, dark = cells.filter((x) => x.l <= mid);
+    const covered = cells.some((x) => outerCovers(skin.data, s, x.c, x.r, showOuter));
+    const r0 = eRows[0];
+    const browRows = [Math.max(0, r0 - 3), Math.max(0, r0 - 2), Math.max(0, r0 - 1)];
+    eyes.push({
+      side, c0: Math.min(...cs), c1: Math.max(...cs), r0, r1: eRows[eRows.length - 1],
+      white: cells.find((x) => x.l > mid).rgb, pupil: dark.reduce((a, b) => (b.l < a.l ? b : a)).rgb,
+      p: { c0: Math.min(...dark.map((x) => x.c)), c1: Math.max(...dark.map((x) => x.c)), r0: Math.min(...dark.map((x) => x.r)), r1: Math.max(...dark.map((x) => x.r)) },
+      covered, browRow: Math.max(0, r0 - 2),
+      browCovered: covered || browRows.some((r) => cs.some((c) => outerCovers(skin.data, s, c, r, showOuter))),
+    });
+  }
+  const hair = mostCommon(g.slice(0, 2).flat());
+  return { eyes, lid: skinTone.map((v) => v * 0.82), brow: hair.map((v) => v * 0.6) };
 }
 
 /** Distinct colours on the face, most common first (for the editor palette). */

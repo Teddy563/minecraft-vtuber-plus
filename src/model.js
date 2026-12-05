@@ -2,7 +2,8 @@
 // Units: 1 world unit = 1 Minecraft pixel. The model faces +Z, Y is up,
 // feet at y = 0. The character's right side is at -X.
 import * as THREE from 'three';
-import { composeState } from './faces.js';
+import { composeState, eyeLayout } from './faces.js';
+import { EyeLayer } from './eyes.js';
 
 /**
  * The six faces of a Minecraft "box UV" part of size W×H×D texels.
@@ -339,6 +340,7 @@ export class Avatar {
     this.material.roughness = m.roughness;
     const mat = m.shading === 'unlit' ? this.unlitMaterial : this.material;
     for (const mesh of Object.values(this.meshes)) mesh.material = mat;
+    this.eyes?.setMaterial(mat);
   }
 
   // ---- Face expressions -------------------------------------------------
@@ -350,7 +352,18 @@ export class Avatar {
     for (const geo of this.faceCache.values()) geo.dispose();
     this.faceCache.clear();
     this.faceKey = null;
+    this.eyes?.dispose();
+    this.eyes = null;
+    if (this.skin && this.settings.face.eyeLayer) {
+      const layout = eyeLayout(this.skin, this.settings);
+      if (layout.eyes.length) {
+        this.eyes = new EyeLayer(layout, this.settings, this.currentMaterial());
+        this.groups.head.add(this.eyes.group);
+      }
+    }
   }
+
+  currentMaterial() { return this.settings.model.shading === 'unlit' ? this.unlitMaterial : this.material; }
 
   setFace(state) {
     const key = `${+!!state.eyeR}${+!!state.eyeL}${state.mouth | 0}${state.lookX | 0}${state.lookY | 0}${state.brow | 0}`;
@@ -414,6 +427,16 @@ export class Avatar {
       if (arm && arm.w > 0.001 && arm.qe) bone.quaternion.slerp(arm.qe, arm.w);
     }
 
-    this.setFace({ eyeR: pose.blinkR, eyeL: pose.blinkL, mouth: settings.face.mouthFaces || pose.forceMouth ? pose.mouthLevel : 0, lookX: pose.lookX, lookY: pose.lookY, brow: pose.brow });
+    // Eyes handled by the 3D eye layer don't need texture patches; the rest fall back to the texture.
+    const E = pose.noEyeLayer ? null : this.eyes;
+    if (this.eyes) this.eyes.group.visible = !!E;
+    E?.update(pose, settings, dt);
+    const both = E && E.count === 2;
+    this.setFace({
+      eyeR: pose.blinkR && !E?.has.right, eyeL: pose.blinkL && !E?.has.left,
+      mouth: settings.face.mouthFaces || pose.forceMouth ? pose.mouthLevel : 0,
+      lookX: both ? 0 : Math.round(pose.lookX || 0), lookY: both ? 0 : Math.round(pose.lookY || 0), brow: both ? 0 : Math.round(pose.brow || 0),
+      skipCols: E?.cols,
+    });
   }
 }

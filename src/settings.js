@@ -36,6 +36,8 @@ export const DEFAULTS = () => ({
     browTracking: true,      // raise / frown brows from the webcam
     browThreshold: 0.35,
     showBrows: false,        // draw brows all the time, not only when raised or frowning
+    eyeLayer: true,          // 3D eyes in front of the face: smooth pupils, lids and brows
+    lookStep: 0.5,           // pupil movement step: 1 whole pixel | 0.5 half pixel | 0 smooth
     mouthFaces: false,       // paint the Talking / Loud mouth faces on the head (off: talking = head motion only)
   },
   audio: {

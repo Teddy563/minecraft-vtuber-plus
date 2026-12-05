@@ -37,6 +37,8 @@ export function buildGui(app) {
   const fFace = gui.addFolder('Expressions (faces)');
   fFace.add({ open: () => app.editor.toggle(true) }, 'open').name('✏️ Open face editor');
   const reFace = () => { app.avatar.invalidateFaces(); save(); };
+  fFace.add(s.face, 'eyeLayer').name('3D eye layer (smooth eyes)').onChange(() => { app.avatar.invalidateFaces(); save(); });
+  fFace.add(s.face, 'lookStep', { 'Whole pixels': 1, 'Half pixels': 0.5, 'Smooth': 0 }).name('Pupil movement step').onChange(save);
   fFace.add(s.face, 'eyeLook').name('👀 Eyes follow your gaze').onChange(save);
   fFace.add(s.face, 'lookThreshold', 0.05, 0.7, 0.01).name('Look left/right threshold').onChange(save);
   fFace.add(s.face, 'lookThresholdY', 0.05, 0.7, 0.01).name('Look up/down threshold').onChange(save);
