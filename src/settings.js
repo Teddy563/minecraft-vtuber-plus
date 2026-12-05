@@ -1,13 +1,13 @@
 // All user-adjustable settings, with defaults. Persisted to localStorage.
 const KEY = 'mcvt.settings.v1';
 
-export const DEFAULT_LIGHTS = () => [
-  { name: 'Key light', type: 'directional', color: '#fff1dc', intensity: 2.2, x: 25, y: 45, z: 40, castShadow: true, range: 0 },
-  { name: 'Fill light', type: 'directional', color: '#b9d4ff', intensity: 0.7, x: -35, y: 20, z: 25, castShadow: false, range: 0 },
-  { name: 'Rim light', type: 'directional', color: '#ffffff', intensity: 1.6, x: -10, y: 35, z: -45, castShadow: false, range: 0 },
+export const DEFAULT_LIGHTS = () => [   // Mine-imator style render look
+  { name: 'Key light (warm)', type: 'directional', color: '#ffe2b8', intensity: 3.0, x: 40, y: 42, z: 24, castShadow: true, range: 0, enabled: true },
+  { name: 'Fill light', type: 'directional', color: '#a9c4ff', intensity: 0.3, x: -35, y: 15, z: 30, castShadow: false, range: 0, enabled: true },
+  { name: 'Back light', type: 'directional', color: '#ffe8cc', intensity: 0.9, x: -30, y: 30, z: -35, castShadow: false, range: 0, enabled: true },
 ];
 
-export const SETTINGS_VERSION = 7;
+export const SETTINGS_VERSION = 8;
 
 export const DEFAULTS = () => ({
   version: SETTINGS_VERSION,
@@ -29,8 +29,8 @@ export const DEFAULTS = () => ({
     elbows: true,            // bendable arms (off: rigid whole-limb arms)
     knees: true,             // bendable legs (off: rigid whole-limb legs)
     kneeRow: 6,              // leg pixel row (0 = hip) that stretches at the knee
-    ao: 0,                   // baked ambient occlusion between body parts (0 = off)
-    aoOuter: 0,              // baked darkening of the base layer under the outer layer
+    ao: 0.6,                 // baked ambient occlusion between body parts (0 = off)
+    aoOuter: 0.2,            // baked darkening of the base layer under the outer layer
     elbowRow: 5,             // arm pixel row (0 = shoulder top) that stretches at the elbow
   },
   face: {
@@ -148,14 +148,14 @@ export const DEFAULTS = () => ({
     bodySway: 1,             // subtle idle body tilt and sway
     elbowBend: 10,           // degrees of elbow bend when the arms aren't tracked
   },
-  lighting: {
-    exposure: 1.0,
-    toneMapping: 'neutral',  // neutral | agx | aces
-    shadowRadius: 1, shadowIntensity: 1, fitShadow: true,
-    rimFresnel: 0, rimPower: 3, edgeGlimmer: 0, edgeWidth: 0.06, edgeAmbient: 0.04, edgeAmbientColor: '', contrast: 1, saturation: 1,
-    ambientColor: '#ffffff',
-    ambientIntensity: 0.55,
-    skyColor: '#cfe3ff', groundColor: '#3b2f2a', hemiIntensity: 0.6,
+  lighting: {                // defaults = Mine-imator style render look
+    exposure: 1.1,
+    toneMapping: 'agx',      // neutral | agx | aces
+    shadowRadius: 3, shadowIntensity: 0.8, fitShadow: true,
+    rimFresnel: 0, rimPower: 3, edgeGlimmer: 0.5, edgeWidth: 0.06, edgeAmbient: 0.04, edgeAmbientColor: '', contrast: 1.1, saturation: 1.2,
+    ambientColor: '#dcecff',
+    ambientIntensity: 0.2,
+    skyColor: '#8cc2ff', groundColor: '#6b5a48', hemiIntensity: 0.75,
     shadows: true,
     showHelpers: false,
     lights: DEFAULT_LIGHTS(),
@@ -192,6 +192,11 @@ const STEPS = {
     drop(o.perf, 'shadowSize');
   },
   7: (o) => { if (o.lighting) o.lighting.edgeShadow = 0; },   // dark crease on shadow-side edges removed (value kept at 0)
+  8: (o) => {                            // render look (Mine-imator style) becomes the default lighting
+    drop(o.lighting, 'exposure', 'toneMapping', 'shadowRadius', 'shadowIntensity', 'fitShadow', 'rimFresnel', 'edgeGlimmer', 'edgeWidth',
+      'edgeAmbient', 'contrast', 'saturation', 'ambientColor', 'ambientIntensity', 'skyColor', 'groundColor', 'hemiIntensity', 'shadows', 'lights');
+    drop(o.model, 'ao', 'aoOuter');
+  },
 };
 function migrate(saved) {
   if (!saved || typeof saved !== 'object' || (saved.version || 0) >= SETTINGS_VERSION) return saved;

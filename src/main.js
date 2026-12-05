@@ -315,10 +315,8 @@ class App {
       L.lights = [light('Sun (back)', '#ffb45c', 4.2, -22, 30, -42, true), light('Sky key (front, cool)', '#c8d0ff', 1.7, 25, 28, 40),
         light('Pink fill', '#ff9ccc', 0.35, -35, 10, 30)];
     } else {
-      Object.assign(L, { toneMapping: 'agx', exposure: 1.1, ambientColor: '#dcecff', ambientIntensity: 0.2, skyColor: '#8cc2ff', groundColor: '#6b5a48', hemiIntensity: 0.75, shadows: true,
-        shadowRadius: 3, shadowIntensity: 0.8, fitShadow: true, contrast: 1.1, saturation: 1.2, rimFresnel: 0, edgeGlimmer: 0.5, edgeAmbient: 0.04, edgeWidth: 0.06 });
-      L.lights = [light('Key light (warm)', '#ffe2b8', 3.0, 40, 42, 24, true), light('Fill light', '#a9c4ff', 0.3, -35, 15, 30),
-        light('Back light', '#ffe8cc', 0.9, -30, 30, -35)];
+      const D = DEFAULTS();
+      Object.assign(L, D.lighting, { showHelpers: L.showHelpers });
     }
     Object.assign(s.model, { ao: 0.6, aoOuter: 0.2 });
     this.applyLighting(); this.rebuildModel(); this.renderLights?.(); this.refreshGui(); this.save();
