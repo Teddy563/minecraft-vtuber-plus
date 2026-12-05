@@ -11,6 +11,7 @@ import { autoPatches } from './faces.js';
 import { drawOverlay, drawBody } from './overlay.js';
 import { World } from './world.js';
 import { Director } from './cameras.js';
+import { ScreenGlow } from './screenglow.js';
 import { buildSimpleBar } from './ui.js';
 import { ArmFilter, BodyFilter } from './arms.js';
 import { LegFilter } from './legs.js';
@@ -43,6 +44,7 @@ class App {
     this.world = new World(this.stage);
     this.world.onChange = () => this.applyScene();
     this.director = new Director(this);
+    this.glow = new ScreenGlow(this);
     this.tracker = new FaceTracker($('video'));
     this.tracker.onEnded = () => this.reconnectCamera();
     this.filter = new PoseFilter();
@@ -120,6 +122,7 @@ class App {
       case 'background': this.queue(() => this.refreshRemoteBackground()); break;
       case 'camera': this.stage.setCamera(m.camera); if (m.fov && this.stage.camera.fov !== m.fov) { this.stage.camera.fov = m.fov; this.stage.camera.updateProjectionMatrix(); } break;
       case 'pose': this.remotePose = m; break;
+      case 'glow': this.glow.remote(m); break;
     }
   }
   queue(fn) { this._q = (this._q || Promise.resolve()).then(fn).catch((e) => console.warn(e)); }
@@ -221,6 +224,7 @@ class App {
     if (this.stepGate(pose, now)) this.avatar.update(pose, this.settings);
     this.world.tick(dt);
     this.director.tick(dt);
+    this.glow.tick(dt, now);
     this.stage.render();
     this.countFps(now);
   }
@@ -295,6 +299,7 @@ class App {
     }
     if (this.stepGate(p, now)) this.avatar.update(p, this.settings);
     this.world.tick(dt);
+    this.glow.tick(dt, now);
     this.stage.render();
   }
 

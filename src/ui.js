@@ -197,6 +197,20 @@ export function buildGui(app) {
   fEmo.add(s.emotes, 'surpriseJawTalk', 0.3, 1, 0.01).name('Surprised: mouth open (talking)').onChange(save);
   fEmo.close();
 
+  // ---- Screen glow
+  const fGlow = gui.addFolder('🖥 Screen glow (light from your monitor)');
+  const G = s.screenGlow;
+  const glowBtn = fGlow.add({ go: () => (app.glow.on ? app.glow.stop() : app.glow.start()) }, 'go').name('▶ Pick screen / window…');
+  app.onGlowChange = () => { glowBtn.name(app.glow.on ? '⏹ Stop screen glow' : '▶ Pick screen / window…'); app.glowBar?.(); };
+  fGlow.add(G, 'intensity', 0, 6, 0.1).name('Brightness').onChange(save);
+  fGlow.add(G, 'response', 1, 20, 0.5).name('Follow speed').onChange(save);
+  fGlow.add(G, 'x', -40, 40, 1).name('Monitor X').onChange(save);
+  fGlow.add(G, 'y', 0, 50, 1).name('Monitor height').onChange(save);
+  fGlow.add(G, 'z', 4, 80, 1).name('Monitor distance').onChange(save);
+  fGlow.add(G, 'spread', 0, 30, 1).name('Monitor half-width').onChange(save);
+  fGlow.add(G, 'range', 10, 200, 1).name('Light reach').onChange(save);
+  fGlow.close();
+
   // ---- Studio cameras & scene slots
   const fCam = gui.addFolder('🎥 Cameras & scenes');
   const C = s.cameras, D = app.director, recam = () => { app.save(); buildCams(); };
@@ -420,6 +434,8 @@ export function buildSimpleBar(app) {
   sep();
   const view = sel([['', '📷 View…'], ['head', 'Head'], ['upper', 'Upper body'], ['full', 'Full body'], ['pfp', 'Profile picture']], '_view', 'Camera view');
   view.onchange = () => { if (view.value) app.setView(view.value); view.value = ''; };
+  const glowB = btn('🖥 Glow', 'Light your face with the colours of a screen / window (the game, an OBS projector)', async () => { await (app.glow.on ? app.glow.stop() : app.glow.start()); });
+  app.glowBar = () => { glowB.textContent = app.glow.on ? '🖥 Glow ⏹' : '🖥 Glow'; };
   const camSel = document.createElement('select'); camSel.title = 'Studio cameras (Numpad 1-9 / Shift+1-9)';
   camSel.onfocus = () => { camSel.innerHTML = ''; camSel.append(new Option('🎥 Camera…', '')); app.settings.cameras.list.forEach((c, i) => camSel.append(new Option(`${i + 1}. ${c.name}`, i))); };
   camSel.onchange = () => { if (camSel.value !== '') app.director.go(+camSel.value); camSel.value = ''; camSel.blur(); };

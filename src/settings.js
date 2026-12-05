@@ -200,6 +200,13 @@ export const DEFAULTS = () => ({
     showHelpers: false,
     lights: DEFAULT_LIGHTS(),
   },
+  screenGlow: {               // light from a captured screen / window (start it with the 🖥 Glow button)
+    intensity: 1.5,
+    response: 6,              // how fast the light follows the screen (higher = faster)
+    x: 0, y: 27, z: 24,       // where the monitor is (skin pixels; the face is ~y 28, the camera side is +z)
+    spread: 10,               // half the monitor width: left / right light apart
+    range: 70,                // light reach
+  },
   cameras: {
     list: DEFAULT_CAMERAS(),  // studio shots: Numpad 1-9 or Shift+1-9
     transition: 'cut',        // cut | smooth
