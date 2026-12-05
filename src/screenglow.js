@@ -36,11 +36,13 @@ export class ScreenGlow {
     this.stream = stream;
     this.video = Object.assign(document.createElement('video'), { muted: true, playsInline: true, srcObject: stream });
     this.video.play().catch(() => {});
+    this.app.world?.setScreen(this.video);   // the room's monitors show this screen too
   }
 
   stop() {
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null; this.video = null;
+    this.app.world?.setScreen(null);
     for (const c of this.target) c.setRGB(0, 0, 0);
     if (this.app.overlays) this.app.link?.send({ type: 'glow', l: [0, 0, 0], r: [0, 0, 0] });
     this.app.onGlowChange?.();

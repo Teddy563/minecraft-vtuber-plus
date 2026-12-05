@@ -231,6 +231,7 @@ export const DEFAULTS = () => ({
     world: 'none',           // none | grass | house  (block scenes around the player)
     sky: 'day',              // day | sunset  (shader sky + rounded clouds, shown with the 'Solid colour' background)
     dof: 0.6,                // background blur in block scenes (0 = off), Mine-imator thumbnail style
+    ao: 0.8,                  // ambient occlusion (soft contact shadows) in block scenes
     bloom: 0.2,              // soft glow on bright sky / highlights in block scenes
     frame: 'window',         // window | 16:9 | 9:16  (letterboxed output frame)
     simple: false,           // simple view: no settings panel, just a small bar

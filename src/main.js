@@ -362,11 +362,13 @@ class App {
   roomLook() {
     const L = this.settings.lighting;
     const light = (name, color, intensity, x, y, z, castShadow = false) => ({ name, type: 'directional', color, intensity, x, y, z, castShadow, range: 0, enabled: true });
-    Object.assign(L, { toneMapping: 'agx', exposure: 1.08, contrast: 1.05, saturation: 1.12, ambientColor: '#b9c4e0', ambientIntensity: 0.12,
-      skyColor: '#8094c8', groundColor: '#2b1d14', hemiIntensity: 0.35, shadows: true, shadowRadius: 10, shadowIntensity: 0.45, fitShadow: true,
-      edgeGlimmer: 0.3, rimFresnel: 0, bounce: 0.8 });
-    L.lights = [light('Key (soft warm lamp)', '#ffe0c0', 1.9, 30, 38, 45, true), light('Window daylight (behind)', '#cfe0ff', 1.3, 0, 45, -60),
-      light('Fill (cool)', '#a8b8e8', 0.3, -40, 15, 30)];
+    Object.assign(L, { toneMapping: 'agx', exposure: 1.15, contrast: 1.08, saturation: 1.18, ambientColor: '#c9d6ff', ambientIntensity: 0.22,
+      skyColor: '#9cc0ff', groundColor: '#3a2a1e', hemiIntensity: 0.6, shadows: true, shadowRadius: 4, shadowIntensity: 0.75, fitShadow: true,
+      edgeGlimmer: 0.5, rimFresnel: 0, bounce: 0.7 });
+    L.lights = [light('Key (warm, front-left)', '#ffe2b8', 2.8, 40, 42, 30, true), light('Sun through window (back)', '#ffd7a0', 2.2, -15, 40, -55),
+      light('Sky fill (cool)', '#a9c4ff', 0.35, -35, 15, 30)];
+    Object.assign(this.settings.scene, { ao: 0.9, bloom: 0.35 });
+    this.applyScene();
     this.applyLighting(); this.renderLights?.(); this.refreshGui(); this.save();
     this.toast('Soft room lighting applied (Lighting folder to tweak)');
   }
@@ -412,7 +414,7 @@ class App {
     const skyOn = eff.scene.background === 'color', hasWorld = this.world.apply(s.scene, s.model.scale, skyOn);
     this.world.bake(s.lighting.bounce ?? 1);
     if (hasWorld) this.stage.floor.visible = false;
-    this.stage.setPost(hasWorld && skyOn ? { dof: s.scene.dof, bloom: s.scene.bloom } : null);
+    this.stage.setPost(hasWorld && skyOn ? { dof: s.scene.dof, bloom: s.scene.bloom, ao: s.scene.ao ?? 0.8 } : null);
     if (!this.overlay) {
       this.stage.setFrame({ '16:9': 16 / 9, '9:16': 9 / 16 }[s.scene.frame] || null);
       document.body.classList.toggle('simple', !!s.scene.simple);

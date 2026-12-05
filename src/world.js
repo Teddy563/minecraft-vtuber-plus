@@ -18,8 +18,10 @@ function tex(draw, seed = 1) {
   draw({ ctx, px, pick, r });
   const t = new THREE.CanvasTexture(c);
   t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
 }
+const flat = (cols, seed) => tex(({ px, pick }) => each((x, y) => px(x, y, pick(cols))), seed);
 const each = (f) => { for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) f(x, y); };
 
 const GRASS = ['#5f9f35', '#6aab3c', '#559530', '#74b545', '#4e8a2b'];
@@ -90,6 +92,9 @@ function makeTextures() {
     const off = [4, 12, 7, 1];
     each((x, y) => { const row = y >> 2; px(x, y, y % 4 === 3 || x === off[row] ? '#6e5332' : r() < 0.15 ? '#9c7f4e' : pick(['#b8945f', '#af8f55', '#a2824e', '#bc9862'])); });
   }, 15);
+  T.black = flat(['#0f1014', '#121318', '#0d0e12'], 17); T.gray = flat(['#3a3d42', '#36393e'], 18);
+  T.redWool = flat(['#9e2b25', '#a8302a', '#932722'], 19); T.grayWool = flat(['#3f4448', '#454a4e', '#3a3f43'], 20);
+  T.glowstone = flat(['#f9d49c', '#e8b46a', '#ffe7b8', '#c98b45'], 21); T.pot = flat(['#7a3f2c', '#86472f'], 22);
   T.concrete = tex(({ px, r }) => each((x, y) => px(x, y, r() < 0.3 ? '#2b3246' : '#262d40')), 16);   // dark blue wall
   return T;
 }
@@ -195,6 +200,7 @@ async function loadMcTextures() {
   const toTex = (canvas) => {
     const t = new THREE.CanvasTexture(canvas);
     t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.SRGBColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
     return t;
   };
   // First 16x16 frame (some textures are animation strips), optional tint, optional overlay drawn tinted on top.
@@ -212,7 +218,8 @@ async function loadMcTextures() {
     return toTex(c);
   };
   const names = ['grass_block_top', 'grass_block_side', 'grass_block_side_overlay', 'dirt', 'dark_oak_planks', 'dark_oak_log', 'dark_oak_log_top',
-    'glass', 'bookshelf', 'oak_log', 'oak_log_top', 'oak_leaves', 'poppy', 'dandelion', 'oak_planks', 'white_concrete'];
+    'glass', 'bookshelf', 'oak_log', 'oak_log_top', 'oak_leaves', 'poppy', 'dandelion', 'oak_planks', 'white_concrete',
+    'black_concrete', 'gray_concrete', 'red_wool', 'gray_wool', 'glowstone', 'flower_pot'];
   const I = Object.fromEntries(await Promise.all(names.map(async (n) => [n, await img(`block/${n}`)])));
   const grassPlant = await img('block/short_grass').catch(() => img('block/grass'));
   const clouds = await img('environment/clouds').catch(() => null);
@@ -222,6 +229,8 @@ async function loadMcTextures() {
       planks: draw(I.dark_oak_planks), logSide: draw(I.dark_oak_log), logTop: draw(I.dark_oak_log_top), glass: draw(I.glass), bookshelf: draw(I.bookshelf),
       oakLog: draw(I.oak_log), oakLogTop: draw(I.oak_log_top), leaves: draw(I.oak_leaves, FOLIAGE_TINT), poppy: draw(I.poppy), dandelion: draw(I.dandelion),
       tallGrass: draw(grassPlant, GRASS_TINT), oakPlanks: draw(I.oak_planks), concrete: draw(I.white_concrete, '#2a3350'),
+      black: draw(I.black_concrete), gray: draw(I.gray_concrete), redWool: draw(I.red_wool), grayWool: draw(I.gray_wool),
+      glowstone: draw(I.glowstone), pot: draw(I.flower_pot),
     },
     clouds,
   };
@@ -370,6 +379,96 @@ export class World {
     env?.dispose?.();
   }
 
+  /** Room furniture: a PC desk setup behind the character (right of the window), gaming chair, bookshelves, plant,
+   *  rug under the character, glowstone ceiling lights and an LED strip. Sizes in skin pixels (1 block = 16). */
+  furniture(T) {
+    const g = new THREE.Group(), L = (map, extra) => lit(map, extra);
+    const M = { wood: L(T.planks), log: L(T.logSide), black: L(T.black), gray: L(T.gray), red: L(T.redWool), rug: L(T.grayWool), pot: L(T.pot),
+      leaves: lit(T.leaves, { alphaTest: 0.5 }), books: L(T.bookshelf),
+      glow: lit(T.glowstone, { emissive: '#ffcf8a', emissiveIntensity: 1.6, emissiveMap: T.glowstone }),
+      led: new THREE.MeshStandardMaterial({ color: '#4fd8ff', emissive: '#4fd8ff', emissiveIntensity: 2.5 }),
+      rgb: new THREE.MeshStandardMaterial({ color: '#b86bff', emissive: '#b86bff', emissiveIntensity: 2.5 }) };
+    this.screenMat = new THREE.MeshStandardMaterial({ color: '#000', emissive: '#ffffff', emissiveIntensity: 1, emissiveMap: this.screenTex(), roughness: 0.4 });
+    M.screen = this.screenMat;
+    // box from (x0,y0,z0) to (x1,y1,z1); UVs tile the 16 px textures so nothing is stretched
+    const box = (m, x0, y0, z0, x1, y1, z1, shadow = true) => {
+      const w = x1 - x0, h = y1 - y0, d = z1 - z0, geo = new THREE.BoxGeometry(w, h, d), uv = geo.attributes.uv;
+      const dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+      for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) { const i = f * 4 + k; uv.setXY(i, uv.getX(i) * dims[f][0] / 16, uv.getY(i) * dims[f][1] / 16); }
+      const mesh = new THREE.Mesh(geo, m); mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+      mesh.castShadow = shadow; mesh.receiveShadow = true; g.add(mesh); return mesh;
+    };
+    const wall = -96;   // inner face of the back wall
+    // Desk (dark oak) right of the window
+    box(M.wood, 30, 12, wall, 90, 14, wall + 22);
+    for (const [x, z] of [[31, wall + 1], [87, wall + 1], [31, wall + 19], [87, wall + 19]]) box(M.log, x, 0, z, x + 2, 12, z + 2);
+    // Two monitors on stands, screens facing the room
+    for (const [cx, ang] of [[48, 0.18], [72, -0.18]]) {
+      const mon = new THREE.Group(); g.add(mon);
+      const part = (m, x0, y0, z0, x1, y1, z1) => { const b = box(m, x0, y0, z0, x1, y1, z1); g.remove(b); mon.add(b); return b; };
+      part(M.black, -1, 14, -2, 1, 19, 0);                 // stand
+      part(M.black, -5, 14, -3, 5, 14.6, 2);               // foot
+      part(M.black, -12, 18, -1.5, 12, 32, 0);             // bezel
+      const scr = part(M.screen, -11.3, 18.7, 0, 11.3, 31.3, 0.15); scr.castShadow = false;
+      mon.position.set(cx, 0, wall + 8); mon.rotation.y = ang;
+    }
+    const lampL = new THREE.PointLight('#9fc4ff', 0.9, 70, 0); lampL.position.set(60, 26, wall + 22); g.add(lampL);   // monitor glow on desk / wall
+    box(M.gray, 44, 14, wall + 13, 70, 15, wall + 19);     // keyboard
+    box(M.black, 76, 14, wall + 14, 80, 15.5, wall + 18);  // mouse
+    // PC tower with RGB strip, on the floor right of the desk
+    box(M.black, 92 - 10, 0, wall + 1, 92, 22, wall + 21);
+    box(M.rgb, 81.6, 2, wall + 21, 82.4, 20, wall + 21.4, false);
+    // Gaming chair, pulled out and turned toward the room (so it doesn't hide the monitors)
+    {
+      const before = g.children.length;
+      box(M.black, -7, 0, -7, 7, 1.5, 7);              // base
+      box(M.gray, -1, 1.5, -1, 1, 9, 1);               // post
+      box(M.black, -8, 9, -8, 8, 11, 8);               // seat
+      box(M.black, -8, 11, 6, 8, 33, 9);               // backrest
+      box(M.red, -5, 13, 9, -3, 31, 9.3, false); box(M.red, 3, 13, 9, 5, 31, 9.3, false);
+      for (const x of [-10, 8]) box(M.black, x, 15, -6, x + 2, 17, 6);   // armrests
+      const chair = new THREE.Group();
+      chair.add(...g.children.slice(before));
+      chair.position.set(80, 0, wall + 46); chair.rotation.y = 1.2;
+      g.add(chair);
+    }
+    // Bookshelves + plant left of the window
+    box(M.books, -96, 0, wall, -64, 32, wall + 16);
+    box(M.pot, -58, 0, wall + 4, -50, 6, wall + 12);
+    box(M.leaves, -59, 6, wall + 3, -49, 16, wall + 13);
+    // Rug under the character
+    box(M.rug, -40, 0, -36, 40, 0.6, 30, false);
+    box(M.red, -36, 0.6, -32, 36, 0.7, -30, false); box(M.red, -36, 0.6, 26, 36, 0.7, 28, false);
+    // Glowstone ceiling lights + warm light
+    for (const [x, z] of [[-48, -40], [48, -40], [0, 24]]) {
+      box(M.glow, x - 8, 94, z - 8, x + 8, 96, z + 8, false);
+      const p = new THREE.PointLight('#ffc98a', 0.55, 150, 0); p.position.set(x, 88, z); g.add(p);
+    }
+    // LED strip along the top of the back wall
+    box(M.led, -96, 90, wall, 96, 91, wall + 0.6, false);
+    return g;
+  }
+
+  /** Monitor picture: a Minecraft-ish scene until a screen is captured (Screen glow), then that screen. */
+  screenTex() {
+    const c = document.createElement('canvas'); c.width = 64; c.height = 36;
+    const x = c.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, 36);
+    gr.addColorStop(0, '#6fa3ff'); gr.addColorStop(0.6, '#bcd6ff'); x.fillStyle = gr; x.fillRect(0, 0, 64, 36);
+    x.fillStyle = '#5a9a35'; x.fillRect(0, 24, 64, 4); x.fillStyle = '#7a5537'; x.fillRect(0, 28, 64, 8);
+    x.fillStyle = '#3f7a2a'; x.fillRect(10, 12, 9, 9); x.fillStyle = '#5a4026'; x.fillRect(13, 21, 3, 3);
+    x.fillStyle = '#fff'; x.fillRect(40, 5, 14, 3); x.fillRect(44, 3, 7, 2);
+    x.fillStyle = 'rgba(0,0,0,.55)'; x.fillRect(22, 31, 20, 4);   // hotbar
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter;
+    return t;
+  }
+
+  /** Show a captured screen on the monitors (video element) or the default picture (null). */
+  setScreen(video) {
+    if (!this.screenMat) return;
+    this.screenMat.emissiveMap = video ? Object.assign(new THREE.VideoTexture(video), { colorSpace: THREE.SRGBColorSpace }) : this.screenTex();
+    this.screenMat.needsUpdate = true;
+  }
+
   constructor(stage) {
     this.stage = stage;
     this.group = new THREE.Group();
@@ -409,10 +508,11 @@ export class World {
       poppy: cut(T.poppy), dandelion: cut(T.dandelion), tallGrass: cut(T.tallGrass),
       oakPlanks: lit(T.oakPlanks), concrete: lit(T.concrete),
     };
+    this.T = T;
     if (world === 'studio') { this.group.add(studioRoom()); return; }   // no sky / clouds: a closed backdrop
     this.group.add(grassField(mats, world === 'house' ? { x0: -6, x1: 5, z0: -4, z1: 3, floor: 'planks' } : world === 'room' ? MC_ROOM : false));
     if (world === 'house') this.group.add(darkOakRoom(mats));
-    if (world === 'room') this.group.add(mcRoom(mats));
+    if (world === 'room') { this.group.add(mcRoom(mats)); this.group.add(this.furniture(T)); }
     const S = SKIES[scene.sky] || SKIES.day, u = (this.sky = makeSky()).material.uniforms;
     for (const k of ['top', 'mid', 'horizon', 'ground', 'sun']) u[k].value.set(S[k]);
     u.sunDir.value.fromArray(S.sunDir).normalize();

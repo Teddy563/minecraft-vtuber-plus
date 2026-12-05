@@ -357,6 +357,7 @@ export function buildGui(app) {
   fScene.add(s.scene, 'sky', { '☀ Day': 'day', '🌇 Sunset': 'sunset' }).name('Sky (solid-colour background)').onChange(rescene2);
   fScene.add(s.scene, 'dof', 0, 1, 0.05).name('Background blur (scenes)').onChange(rescene);
   fScene.add(s.scene, 'bloom', 0, 1, 0.05).name('Glow (scenes)').onChange(rescene);
+  fScene.add(s.scene, 'ao', 0, 1.5, 0.05).name('Ambient occlusion (scenes)').onChange(rescene);
   fScene.add(s.scene, 'frame', { 'Whole window': 'window', '16:9': '16:9', '9:16 (vertical)': '9:16' }).name('Output frame').onChange(rescene2);
   fScene.add({ go: () => { s.scene.simple = true; rescene2(); } }, 'go').name('✨ Simple view (hide settings)');
   fScene.close();

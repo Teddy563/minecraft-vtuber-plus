@@ -6,6 +6,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { BokehPass } from 'three/addons/postprocessing/BokehPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 
 export const CAMERA_PRESETS = {
   head:  { pos: [0, 28, 40],  target: [0, 28, 0] },
@@ -167,17 +168,23 @@ export class Stage {
   /** Thumbnail look for block scenes: depth-of-field (background soft, the character sharp) + a little bloom.
    *  opts: { dof: 0..1, bloom: 0..1 } or null for plain rendering (transparent / green / image backgrounds). */
   setPost(opts) {
-    this.postOpts = opts && (opts.dof > 0 || opts.bloom > 0) ? opts : null;
+    this.postOpts = opts && (opts.dof > 0 || opts.bloom > 0 || opts.ao > 0) ? opts : null;
     if (!this.postOpts) return;
     if (!this.composer) {
       this.composer = new EffectComposer(this.renderer);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
+      // Ambient occlusion: soft contact shadows in corners, under furniture and where blocks meet (Mine-imator's SSAO look).
+      this.gtao = new GTAOPass(this.scene, this.camera, 512, 512);
+      this.gtao.updateGtaoMaterial({ radius: 10, distanceExponent: 1.5, thickness: 4, scale: 1, samples: 16 });
+      this.composer.addPass(this.gtao);
       this.bokeh = new BokehPass(this.scene, this.camera, { focus: 100, aperture: 0, maxblur: 0 });
       this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0, 0.5, 0.92);
       this.composer.addPass(this.bokeh); this.composer.addPass(this.bloom); this.composer.addPass(new OutputPass());
       this.sizeComposer();
     }
-    const { dof, bloom } = this.postOpts;
+    const { dof, bloom, ao = 0 } = this.postOpts;
+    this.gtao.enabled = ao > 0;
+    this.gtao.blendIntensity = ao;
     this.bokeh.enabled = dof > 0;
     this.bokeh.uniforms.aperture.value = dof * 0.00008;
     this.bokeh.uniforms.maxblur.value = dof * 0.012;
