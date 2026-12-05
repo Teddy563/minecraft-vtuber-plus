@@ -151,7 +151,20 @@ wss.on('connection', (ws) => {
 
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`\n  Minecraft VTuber running`);
-  console.log(`    Control page (open in Chrome/Edge):  http://localhost:${PORT}`);
+  console.log(`    Control page (open in Chrome/Edge/Opera):  http://localhost:${PORT}`);
   console.log(`    OBS Browser Source URL:              http://localhost:${PORT}/overlay`);
   console.log(`  (Ctrl+C to stop)\n`);
+  // Set by start.bat: open the app window only now that we are listening.
+  const browser = process.env.MCVT_BROWSER;
+  if (browser !== undefined) {
+    const { spawn } = require('child_process');
+    const url = `http://localhost:${PORT}`;
+    const [cmd, args] = browser !== 'default'
+      ? [browser, [`--app=${url}`, `--user-data-dir=${path.join(DATA, 'browser')}`, '--no-first-run', '--no-default-browser-check',
+          '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows',
+          '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
+          '--autoplay-policy=no-user-gesture-required']]
+      : ['cmd', ['/c', 'start', '""', url]];
+    spawn(cmd, args, { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
+  }
 });

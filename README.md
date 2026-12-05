@@ -20,7 +20,7 @@ Webcam face and arm tracking that drives a 3D voxel model built from any Minecra
 
 ### Requirements
 - **[Node.js](https://nodejs.org/) 18 or newer.** It's used only to install the libraries and run a small local web server. Choose the LTS installer, and check it worked with `node --version`.
-- **Google Chrome or Microsoft Edge.** Other browsers haven't been tested.
+- **Google Chrome, Microsoft Edge or Opera.** Other browsers haven't been tested.
 - **A webcam.** A **microphone** is optional, for mouth movement.
 - **An internet connection for the first run**, to download the libraries and, unless you download them yourself (see below), the tracking models.
 
@@ -45,7 +45,7 @@ Webcam face and arm tracking that drives a 3D voxel model built from any Minecra
    In Windows PowerShell, the default on Windows 10 and 11, type `curl.exe` instead of `curl`; there, `curl` runs a different command. Command Prompt, macOS and Linux use `curl` as shown.
 
 ### Running it
-- **Windows:** double-click **`start.bat`**. It starts the server and opens the app in its own Chrome or Edge window. That window keeps running at full speed when a fullscreen game covers it (see *Fullscreen games* below). It uses its own browser profile, stored in `data/browser`, so the first time it asks again for camera and mic permission.
+- **Windows:** double-click **`start.bat`**. It starts the server and opens the app in its own Chrome, Edge or Opera window. That window keeps running at full speed when a fullscreen game covers it (see *Fullscreen games* below). It uses its own browser profile, stored in `data/browser`, so the first time it asks again for camera and mic permission.
 - **Any system:** run `npm start`, then open http://localhost:8417.
 
 Keep the terminal window open while you use the app, and press Ctrl+C in it to stop. The first time you start the webcam and microphone, the browser asks for permission. Click **Allow**.
@@ -80,7 +80,7 @@ Pull or download the new version, run `npm install` again, then restart. Your se
 
 ### Browser Source (recommended)
 The app has two pages that stay in sync through the local server:
-- **Control page**, http://localhost:8417, in Chrome or Edge. It runs your webcam, mic and tracking and has all the settings.
+- **Control page**, http://localhost:8417, in Chrome, Edge or Opera. It runs your webcam, mic and tracking and has all the settings.
 - **Overlay page**, http://localhost:8417/overlay, in OBS. It shows only the model, with a transparent background, and follows the control page live.
 
 Setup:

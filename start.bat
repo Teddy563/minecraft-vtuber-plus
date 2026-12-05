@@ -19,14 +19,12 @@ if exist "%ProgramFiles%\Google\Chrome\Application\chrome.exe" set "BROWSER=%Pro
 if not defined BROWSER if exist "%LocalAppData%\Google\Chrome\Application\chrome.exe" set "BROWSER=%LocalAppData%\Google\Chrome\Application\chrome.exe"
 if not defined BROWSER if exist "%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe" set "BROWSER=%ProgramFiles(x86)%\Microsoft\Edge\Application\msedge.exe"
 if not defined BROWSER if exist "%ProgramFiles%\Microsoft\Edge\Application\msedge.exe" set "BROWSER=%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"
+if not defined BROWSER if exist "%LocalAppData%\Programs\Opera\opera.exe" set "BROWSER=%LocalAppData%\Programs\Opera\opera.exe"
+if not defined BROWSER if exist "%LocalAppData%\Programs\Opera GX\opera.exe" set "BROWSER=%LocalAppData%\Programs\Opera GX\opera.exe"
+if not defined BROWSER if exist "%ProgramFiles%\Opera\opera.exe" set "BROWSER=%ProgramFiles%\Opera\opera.exe"
 
-if defined BROWSER (
-  start "" "%BROWSER%" --app=%URL% --user-data-dir="%~dp0data\browser" --no-first-run --no-default-browser-check ^
-    --disable-features=CalculateNativeWinOcclusion --disable-backgrounding-occluded-windows ^
-    --disable-renderer-backgrounding --disable-background-timer-throttling ^
-    --autoplay-policy=no-user-gesture-required
-) else (
-  start "" %URL%
-)
+rem server.js opens the browser once it is listening (avoids "can't reach"). "default" = none found, use the system default browser (cmd cannot keep an empty variable).
+set "MCVT_BROWSER=%BROWSER%"
+if not defined BROWSER set "MCVT_BROWSER=default"
 node server.js
 pause
