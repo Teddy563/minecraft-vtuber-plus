@@ -522,6 +522,18 @@ export class Avatar {
       g.rightArm.rotation.z += dk * (-0.08 - spread + mo * 0.02 * sway);
       g.leftArm.rotation.z += dk * (0.05 + spread);
     }
+    // Idle hand life (hanging arms): every few seconds one arm makes a small natural move —
+    // a forward swing, a slight outward lift, or a quick elbow bend — eased in and out.
+    const life = a.armLife ?? 1, F = (this.fidget ||= { next: t + 4, t0: -9, side: 1, kind: 0 });
+    if (t > F.next) { F.t0 = t; F.side = Math.random() < 0.5 ? -1 : 1; F.kind = Math.floor(Math.random() * 3); F.next = t + 5 + Math.random() * 9; }
+    const fu = (t - F.t0) / 1.8, fw = (fu > 0 && fu < 1 ? Math.sin(Math.PI * fu) ** 2 : 0) * (1 - dk) * life;
+    this.fidgetW = fw;
+    if (fw > 0.001) {
+      const arm = F.side > 0 ? g.leftArm : g.rightArm;
+      if (F.kind === 0) { arm.rotation.x -= 0.22 * fw; (F.side > 0 ? g.rightArm : g.leftArm).rotation.x += 0.06 * fw; }
+      else if (F.kind === 1) arm.rotation.z += F.side * 0.14 * fw;
+      else arm.rotation.x -= 0.08 * fw;
+    }
     g.rightLeg.rotation.set(0, 0, 0);
     g.leftLeg.rotation.set(0, 0, 0);
 
@@ -574,6 +586,9 @@ export class Avatar {
       _idleQ.copy(group.quaternion);
       _armQ.copy(g.torso.quaternion).invert().multiply(arm.q);
       group.quaternion.copy(_idleQ).slerp(_armQ, arm.w * walkW);
+      // Tracked arms held still would freeze: add a faint living sway on top (scaled by how tracked the arm is).
+      const ph = side === 'left' ? 1.7 : 0, lw = (a.armLife ?? 1) * arm.w * walkW;
+      if (lw > 0.001) group.quaternion.multiply(_emoQ.setFromEuler(_emoE.set(Math.sin(t * 1.25 + ph) * 0.025 * lw, 0, Math.sin(t * 0.8 + ph) * 0.02 * lw)));
     }
 
     // Elbows: a slight idle bend, blended towards the tracked bend. Knees: walk + weight shift.
@@ -581,7 +596,8 @@ export class Avatar {
       const bone = this.elbows?.[side];
       if (!bone) continue;
       const idle = THREE.MathUtils.degToRad(a.elbowBend) + Math.sin(t * 1.1 + (side === 'left' ? 1 : 0)) * 0.04 * sway + rad(15) * s
-        + dk * (rad(a.deskBend ?? 50) + (side === 'left' ? ty * 0.05 : mo * 0.03) * sway);
+        + dk * (rad(a.deskBend ?? 50) + (side === 'left' ? ty * 0.05 : mo * 0.03) * sway)
+        + (this.fidget?.kind === 2 && (this.fidget.side > 0) === (side === 'left') ? rad(35) * (this.fidgetW || 0) : 0);
       _elbowIdle.setFromAxisAngle(X_AXIS, -idle);
       const arm = pose.arms?.[side];
       bone.quaternion.copy(_elbowIdle);

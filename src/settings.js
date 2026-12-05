@@ -7,7 +7,7 @@ export const DEFAULT_LIGHTS = () => [   // Mine-imator style render look
   { name: 'Back light', type: 'directional', color: '#ffe8cc', intensity: 0.9, x: -30, y: 30, z: -35, castShadow: false, range: 0, enabled: true },
 ];
 
-export const SETTINGS_VERSION = 9;
+export const SETTINGS_VERSION = 10;
 
 export const DEFAULTS = () => ({
   version: SETTINGS_VERSION,
@@ -149,7 +149,8 @@ export const DEFAULTS = () => ({
     bodySway: 1,             // subtle idle body tilt and sway
     bodySteps: 1,            // feet step when your real body shifts sideways or turns (0 = off)
     elbowBend: 10,           // degrees of elbow bend when the arms aren't tracked
-    idleArms: 'desk',        // untracked arms: 'desk' (forearms forward, typing / mouse) | 'down' (hanging)
+    idleArms: 'down',        // untracked arms: 'down' (hanging, with small idle moves) | 'desk' (forearms forward, typing / mouse)
+    armLife: 1,              // idle hand movements: occasional small moves when hanging + faint sway on tracked arms (0 = off)
     deskReach: 26,           // desk pose: upper arms forward (°)
     deskBend: 50,            // desk pose: extra elbow bend (°): more = hands higher
     deskSpread: 0,           // desk pose: hands apart (+) / together (-) (°)
@@ -210,7 +211,8 @@ const STEPS = {
       'edgeAmbient', 'contrast', 'saturation', 'ambientColor', 'ambientIntensity', 'skyColor', 'groundColor', 'hemiIntensity', 'shadows', 'lights');
     drop(o.model, 'ao', 'aoOuter');
   },
-  9: (o) => { drop(o.body, 'yaw'); drop(o.face, 'lookDeadzone'); },   // body turn follows the shoulders 1:1, wider "looking at camera" gaze zone
+  9: (o) => { drop(o.body, 'yaw'); drop(o.face, 'lookDeadzone'); },
+  10: (o) => drop(o.animation, 'idleArms'),   // hands down by default again (desk pose stays an option)   // body turn follows the shoulders 1:1, wider "looking at camera" gaze zone
 };
 function migrate(saved) {
   if (!saved || typeof saved !== 'object' || (saved.version || 0) >= SETTINGS_VERSION) return saved;
