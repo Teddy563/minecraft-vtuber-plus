@@ -21,6 +21,7 @@ export const DEFAULTS = () => ({
     outerStyle: 'voxel',     // voxel (3D layers) | flat (vanilla shell)
     outerThickness: 1,       // voxel style: depth multiplier (1 = vanilla inflate: 0.5 px head, 0.25 px body / limbs)
     outerGap: 0.5,           // flat style: shell distance as a fraction of vanilla (0.5 head / 0.25 body)
+    hood3d: true,            // hood pixels on the jacket's back get extra depth (reads as a hood behind the neck)
     shading: 'lit',          // lit | unlit
     roughness: 0.85,
     showLegs: true,

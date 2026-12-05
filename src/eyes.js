@@ -85,7 +85,7 @@ export class EyeLayer {
 const rnd = (a, b) => a + Math.random() * (b - a), clampN = (v) => Math.max(-1, Math.min(1, v));
 /** Fresh-Moves-style idle eyes: glances, micro drift, head-turn follow and fallback blinks. Runs on the control page only (the overlay gets the result via the pose). */
 export class IdleGaze {
-  constructor() { this.t = 0; this.next = 2; this.until = 0; this.tx = this.ty = this.gx = this.gy = 0; this.yaw = 0; this.lead = 0; this.blinkAt = 3; this.blinkEnd = 0; }
+  constructor() { this.t = 0; this.next = 2; this.until = 0; this.tx = this.ty = this.gx = this.gy = 0; this.yaw = 0; this.lead = 0; this.blinkAt = 3; this.blinkEnd = 0; this.tk = 0; this.wasTalking = false; this.talkSince = 0; this.microAt = 0; this.mx = this.my = this.mtx = this.mty = 0; }
 
   update(pose, F, dt, tracking) {
     this.t += dt;
@@ -93,19 +93,29 @@ export class IdleGaze {
     const vel = (pose.headYaw - this.yaw) / Math.max(dt, 1e-3);
     this.yaw = pose.headYaw;
     this.lead += (Math.max(-0.6, Math.min(0.6, vel * 0.3)) - this.lead) * Math.min(1, dt * 10);   // headYaw > 0 turns towards the character's left (+lookX)
+    // Talking: eyes stay on the camera (glances rare + small), tiny lively micro-saccades, blink at the pause after a burst.
+    const talking = (pose.talk || 0) > 0.5 || pose.mouthLevel > 0;
+    this.tk += ((talking ? 1 : 0) - this.tk) * Math.min(1, dt * 8);
+    if (talking && !this.wasTalking) this.talkSince = t;
+    if (!talking && this.wasTalking && t - this.talkSince > 0.4 && Math.random() < 0.75) this.blinkAt = t + rnd(0.1, 0.25);
+    this.wasTalking = talking;
+    if (t >= this.microAt) { this.mtx = rnd(-1, 1) * 0.14; this.mty = rnd(-1, 1) * 0.09; this.microAt = t + rnd(0.15, 0.6); }
+    const ma = 1 - Math.exp(-dt * 35);
+    this.mx += (this.mtx * this.tk - this.mx) * ma; this.my += (this.mty * this.tk - this.my) * ma;
+    const gk = 1 - 0.8 * this.tk;   // glance amplitude: mostly on camera while talking
     if (t >= this.next) {
       const r = Math.random(), side = Math.random() < 0.5 ? -1 : 1;
       [this.tx, this.ty] = r < 0.55 ? [side * rnd(0.6, 1), rnd(-0.1, 0.2)] : r < 0.8 ? [side * rnd(0.4, 0.8), -rnd(0.4, 0.8)] : [rnd(-0.2, 0.2), -rnd(0.5, 0.9)];
       this.until = t + rnd(0.4, 1.2);
-      this.next = this.until + rnd(2, 6) * (tracking ? 1.6 : 1);
+      this.next = this.until + rnd(this.tk > 0.5 ? 4 : 1.2, this.tk > 0.5 ? 9 : 4.5) * (tracking ? 1.6 : 1);   // silent: more glances
     }
     const on = t < this.until, a = 1 - Math.exp(-dt * 18);   // quick saccade, then hold
     this.gx += ((on ? this.tx : 0) - this.gx) * a; this.gy += ((on ? this.ty : 0) - this.gy) * a;
     if (k) {
       const strong = tracking && (Math.abs(pose.lookX) > 0.2 || Math.abs(pose.lookY) > 0.2);   // real gaze wins
       if (!strong) {
-        pose.lookX = clampN(pose.lookX + (this.gx * (tracking ? 0.6 : 1) + this.lead + 0.05 * Math.sin(t * 1.3) * Math.sin(t * 0.37 + 1)) * k);
-        pose.lookY = clampN(pose.lookY + (this.gy * (tracking ? 0.6 : 1) + 0.04 * Math.sin(t * 0.9 + 2)) * k);
+        pose.lookX = clampN(pose.lookX + (this.gx * gk * (tracking ? 0.6 : 1) + this.mx + this.lead + 0.05 * Math.sin(t * 1.3) * Math.sin(t * 0.37 + 1)) * k);
+        pose.lookY = clampN(pose.lookY + (this.gy * gk * (tracking ? 0.6 : 1) + this.my + 0.04 * Math.sin(t * 0.9 + 2)) * k);
       }
     }
     // Natural blinks: lid down 80 ms, up 120 ms; every 2-6 s, 20% double.
