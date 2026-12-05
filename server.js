@@ -164,7 +164,7 @@ server.listen(PORT, '127.0.0.1', () => {
           '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows',
           '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
           '--autoplay-policy=no-user-gesture-required']]
-      : ['cmd', ['/c', 'start', '""', url]];
+      : ['cmd', ['/c', 'start', '', url]];
     spawn(cmd, args, { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
   }
 });
