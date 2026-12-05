@@ -272,6 +272,12 @@ export class PoseFilter {
     if (r.jaw >= th) this.jawSince ||= now; else if (r.jaw < th * 0.7) this.jawSince = 0;
     const fast = this.micOn && !speaking && r.jaw >= 0.5 && now - this.jawLowT <= 200;
     const jawHit = fast || (this.jawSince && now - this.jawSince >= 250);
+    // Resting-face baseline: what the webcam angle / your face shows by default (narrow-looking eyes, uneven brows)
+    // drifts in over ~15 s and counts as neutral, so only real changes trigger moods.
+    const B = (this.base ||= { sq: r.squint, bd: r.browDown, ba: r.browAsym || 0, t: now });
+    const k = Math.min(1, (now - B.t) / 15000); B.t = now;
+    if (!this.moodNow) { B.sq += (r.squint - B.sq) * k; B.bd += (r.browDown - B.bd) * k; B.ba += ((r.browAsym || 0) - B.ba) * k; }
+    r = { ...r, squint: Math.max(0, r.squint - B.sq), browDown: Math.max(0, r.browDown - B.bd), browAsym: Math.max(0, (r.browAsym || 0) - B.ba) };
     const cur = this.moodNow;
     if (cur && now - this.moodEnter < 400) return cur;
     if (jawHit && cur !== 'surprised') { this.moodEnter = now; this.viaJaw = true; return (this.moodNow = this.moodCand = 'surprised'); }

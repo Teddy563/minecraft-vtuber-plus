@@ -40,12 +40,14 @@ export class EyeLayer {
       const cy = top - h / 2, h2 = h * (settings.face.eyeHeight ?? 1), top2 = cy + h2 / 2, ps = settings.face.pupilSize ?? 1, qw = pw * ps, qh = ph * ps;
       const pcx = -4 + (e.p.c0 + e.p.c1 + 1) / 2, pcy = 8 - (e.p.r0 + e.p.r1 + 1) / 2;
       const pupil = mk(quad(qw, qh, e.pupil), pcx, pcy, z + 2 * DZ);
-      // The lid overhangs the white by a hair so the white's antialiased edges never peek out around a closed lid.
-      const lid = mk(quad(w + 0.04, h2 + 0.02, e.lid || layout.lid, true), cx, top2 + 0.02, z + 3 * DZ);
-      lid.visible = false;
+      // Lids are shapes rebuilt each frame inside the eye's own rectangle (see shapeLid): a slant never shows
+      // white above or beside it, and nothing spills onto the face. Upper lid = skin above the eye, lower = below.
+      const lid = mk(quad(1, 1, e.lid || layout.lid), 0, 0, z + 3 * DZ);
+      const lidLow = mk(quad(1, 1, e.lidLow || e.lid || layout.lid), 0, 0, z + 3 * DZ);
+      lid.visible = lidLow.visible = false;
       return {
-        e, w, h: h2, close: 0, cxe: cx, left: e.side === 'left', innerDownSign: e.side === 'right' ? -1 : 1,
-        cy0: cy, lidY0: top2 + 0.02,
+        e, w, h: h2, close: 0, low: 0, cxe: cx, left: e.side === 'left', innerDownSign: e.side === 'right' ? -1 : 1, innerRight: cx < 0,
+        cy0: cy, top0: top2, bot0: cy - h2 / 2, lidLow,
         white: mk(quad(w, h2, e.white), cx, cy, z + DZ),
         pupil, cx: pcx, cy: pcy, x0: cx - w / 2 + qw / 2, x1: cx + w / 2 - qw / 2, y0: cy - h2 / 2 + qh / 2, y1: cy + h2 / 2 - qh / 2, lid,
         brow: mk(quad(w, 1, layout.brow), cx, 7.5 - e.browRow, zb + DZ), browY: 7.5 - e.browRow,
@@ -55,6 +57,25 @@ export class EyeLayer {
     // One shared gaze range (half a pixel) for both eyes; each pupil is clamped inside its own white.
     this.rangeX = 0.5;
     this.rangeY = 0.5;
+  }
+
+  /** Upper lid: from the top of the (grown) white down to a straight edge, deeper at the inner corner for + tilt
+   *  (angry), at the outer corner for - tilt (worried); lower lid: from the bottom up. Both stay inside the eye. */
+  shapeLid(E, top, H, tilt) {
+    const xl = E.cxe - E.w / 2 - 0.02, xr = E.cxe + E.w / 2 + 0.02, full = H + 0.04;
+    const d = E.close * full, T = tilt * H * 0.6, clampD = (v) => Math.max(0, Math.min(full, v));
+    const dIn = clampD(d + T), dOut = clampD(d - T), dl = E.innerRight ? dOut : dIn, dr = E.innerRight ? dIn : dOut;
+    const lowD = clampD(E.low * H), bottom = top - H;
+    const setQuad = (mesh, tl, tr, bl, br) => {   // PlaneGeometry vertex order: TL, TR, BL, BR
+      const p = mesh.geometry.attributes.position;
+      p.setXY(0, xl, tl); p.setXY(1, xr, tr); p.setXY(2, xl, bl); p.setXY(3, xr, br);
+      p.needsUpdate = true; mesh.geometry.computeBoundingSphere();
+    };
+    const t2 = top + 0.02;
+    E.lid.visible = Math.max(dl, dr) > 0.01;
+    if (E.lid.visible) setQuad(E.lid, t2, t2, t2 - dl, t2 - dr);
+    E.lidLow.visible = lowD > 0.01 && Math.min(dl, dr) < full - 0.01;
+    if (E.lidLow.visible) setQuad(E.lidLow, bottom + lowD, bottom + lowD, bottom - 0.02, bottom - 0.02);
   }
 
   setMaterial(mat) { this.group.traverse((o) => { if (o.isMesh) o.material = mat; }); }
@@ -76,12 +97,13 @@ export class EyeLayer {
       const tiltAmt = Math.abs(md.lidTilt || 0), moodLid = (md.lid || 0) + (E.left ? md.lidL || 0 : md.lidR || 0) + 0.2 * tiltAmt;
       const target = Math.max(lid, open, moodLid);
       E.close += (target - E.close) * Math.min(1, dt * 60);
-      E.lid.visible = E.close > 0.01;
-      E.lid.scale.y = Math.max(E.close, 0.0001);
-      // Slanted lid = invisible brow: + drops the inner corner (angry), - the outer corner (worried). Fades out as a blink closes it.
-      E.lid.rotation.z = E.innerDownSign * 0.5 * (md.lidTilt || 0) * (1 - Math.max(0, lid - 0.5) * 2);
-      const eh = (md.eyeH || 0) + (E.left ? md.eyeHL || 0 : md.eyeHR || 0);   // surprised / confused: the white grows upwards, the lid follows
-      E.white.scale.y = 1 + eh / E.h; E.white.position.y = E.cy0 + eh / 2; E.lid.position.y = E.lidY0 + eh;
+      const lowT = (md.lidLow || 0) + (E.left ? md.lidLowL || 0 : md.lidLowR || 0);   // lower lid rising: smiling / sleepy eyes
+      E.low += (lowT - E.low) * Math.min(1, dt * 20);
+      // The white grows upwards for surprise / confusion, and under a slanted "brow" lid so the open side reads taller.
+      const tilt = (md.lidTilt || 0) * (1 - Math.max(0, lid - 0.5) * 2);   // a blink flattens the slant
+      const ext = (md.eyeH || 0) + (E.left ? md.eyeHL || 0 : md.eyeHR || 0) + 0.6 * Math.abs(tilt);
+      E.white.scale.y = 1 + ext / E.h; E.white.position.y = E.cy0 + ext / 2;
+      this.shapeLid(E, E.top0 + ext, E.h + ext, tilt);
       E.brow.position.y = E.browY + 0.75 * b;
       E.brow.rotation.z = E.innerDownSign * 0.35 * Math.max(0, -b);
       E.brow.visible = settings.face.showBrows || Math.abs(b) > 0.3;

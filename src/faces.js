@@ -205,6 +205,7 @@ export function eyeLayout(skin, settings) {
   const { skinTone, isSkin, rows, cols } = detectEyes(g);
   // Lid colour = the actual face pixel just above this eye (falls back to the dominant skin tone).
   const lidAbove = (r, cs) => { const px = g[Math.max(0, r - 1)][cs[0]]; return isSkin(px) ? px : skinTone; };
+  const lidBelow = (r, cs) => { const px = g[Math.min(7, r + 1)][cs[cs.length - 1]]; return isSkin(px) ? px : skinTone; };
   const eyes = [];
   for (const [side, cs] of [['right', cols[0]], ['left', cols[1]]]) {
     if (!cs.length) continue;
@@ -224,7 +225,7 @@ export function eyeLayout(skin, settings) {
       side, c0: Math.min(...cs), c1: Math.max(...cs), r0, r1: eRows[eRows.length - 1],
       white: cells.find((x) => x.l > mid).rgb, pupil: dark.reduce((a, b) => (b.l < a.l ? b : a)).rgb,
       p: { c0: Math.min(...dark.map((x) => x.c)), c1: Math.max(...dark.map((x) => x.c)), r0: Math.min(...dark.map((x) => x.r)), r1: Math.max(...dark.map((x) => x.r)) },
-      lid: lidAbove(r0, cs), covered, browRow: Math.max(0, r0 - 2),
+      lid: lidAbove(r0, cs), lidLow: lidBelow(eRows[eRows.length - 1], cs), covered, browRow: Math.max(0, r0 - 2),
     });
   }
   const hair = mostCommon(g.slice(0, 2).flat());

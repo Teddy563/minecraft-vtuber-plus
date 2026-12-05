@@ -7,7 +7,7 @@ export const DEFAULT_LIGHTS = () => [   // Mine-imator style render look
   { name: 'Back light', type: 'directional', color: '#ffe8cc', intensity: 0.9, x: -30, y: 30, z: -35, castShadow: false, range: 0, enabled: true },
 ];
 
-export const SETTINGS_VERSION = 10;
+export const SETTINGS_VERSION = 11;
 
 export const DEFAULTS = () => ({
   version: SETTINGS_VERSION,
@@ -229,8 +229,9 @@ const STEPS = {
       'edgeAmbient', 'contrast', 'saturation', 'ambientColor', 'ambientIntensity', 'skyColor', 'groundColor', 'hemiIntensity', 'shadows', 'lights');
     drop(o.model, 'ao', 'aoOuter');
   },
-  9: (o) => { drop(o.body, 'yaw'); drop(o.face, 'lookDeadzone'); },
-  10: (o) => drop(o.animation, 'idleArms'),   // hands down by default again (desk pose stays an option)   // body turn follows the shoulders 1:1, wider "looking at camera" gaze zone
+  9: (o) => { drop(o.body, 'yaw'); drop(o.face, 'lookDeadzone'); },   // body turn follows the shoulders 1:1, wider "looking at camera" gaze zone
+  10: (o) => drop(o.animation, 'idleArms'),   // hands down by default again (desk pose stays an option)
+  11: (o) => drop(o.face, 'blinkSource', 'trackOpenness'),   // eyes always open, program blinks: the webcam angle never half-closes them
 };
 function migrate(saved) {
   if (!saved || typeof saved !== 'object' || (saved.version || 0) >= SETTINGS_VERSION) return saved;

@@ -182,7 +182,7 @@ export function buildGui(app) {
   fEmo.add(s.emotes, 'confusedTh', 0.1, 0.9, 0.01).name('Confused: one brow up, one down').onChange(save);
   fEmo.add(s.emotes, 'suspiciousTh', 0.1, 0.9, 0.01).name('Suspicious: eyes narrowed').onChange(save);
   const moodPick = { mood: '' };
-  fEmo.add(moodPick, 'mood', { 'Auto / none': '', '😊 Happy (1)': 'happy', '😢 Sad (2)': 'sad', '😠 Angry (3)': 'angry', '😮 Surprised (4)': 'surprised', '🤨 Confused (9)': 'confused', '🧐 Suspicious (-)': 'suspicious' })
+  fEmo.add(moodPick, 'mood', { 'Auto / none': '', '😊 Happy (1)': 'happy', '😢 Sad (2)': 'sad', '😠 Angry (3)': 'angry', '😮 Surprised (4)': 'surprised', '🤨 Confused (9)': 'confused', '🧐 Suspicious (-)': 'suspicious', '😪 Sleepy': 'sleepy', '😏 Smug': 'smug' })
     .name('Hold a mood').onChange((v) => { app.forcedMood = v; });
   fEmo.add(s.emotes, 'surpriseJaw', 0.2, 0.9, 0.01).name('Surprised: mouth open').onChange(save);
   fEmo.add(s.emotes, 'surpriseJawTalk', 0.3, 1, 0.01).name('Surprised: mouth open (talking)').onChange(save);
