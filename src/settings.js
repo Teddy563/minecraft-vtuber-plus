@@ -34,6 +34,7 @@ export const DEFAULTS = () => ({
     browTracking: true,      // raise / frown brows from the webcam
     browThreshold: 0.35,
     showBrows: false,        // draw brows all the time, not only when raised or frowning
+    mouthFaces: false,       // paint the Talking / Loud mouth faces on the head (off: talking = head motion only)
   },
   audio: {
     source: 'either',        // mic | face | either | both
@@ -93,6 +94,7 @@ export const DEFAULTS = () => ({
     breathing: 1.0,
     idleSway: 1.0,
     talkBob: 1.0,
+    talkScale: 0.02,         // head grows this much (fraction) while talking
     elbowBend: 10,           // degrees of elbow bend when the arms aren't tracked
   },
   lighting: {

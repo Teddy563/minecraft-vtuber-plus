@@ -189,7 +189,7 @@ class App {
     this.updateMouth(pose, now, dt);
     if (this.debugPose) Object.assign(pose, this.debugPose);
     const forced = this.editor.previewState();
-    if (forced) pose = { ...pose, blinkR: forced.eyeR, blinkL: forced.eyeL, mouthLevel: forced.mouth, talk: 0, lookX: 0, lookY: 0, brow: 0 };
+    if (forced) pose = { ...pose, blinkR: forced.eyeR, blinkL: forced.eyeL, mouthLevel: forced.mouth, forceMouth: true, talk: 0, lookX: 0, lookY: 0, brow: 0 };
     // Stream the pose to OBS overlays (at most ~60 times a second).
     if (this.overlays && now - this.lastPoseSent > 15) { this.lastPoseSent = now; this.link.send(packPose(pose)); }
     if (hidden) return;   // nobody can see this window: skip drawing, keep tracking

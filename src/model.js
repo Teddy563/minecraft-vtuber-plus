@@ -294,18 +294,23 @@ export class Avatar {
   update(pose, settings) {
     const g = this.groups, a = settings.animation, tr = settings.tracking;
     const t = pose.t;
+    const dt = Math.max(0, Math.min(0.1, t - (this.lastT ?? t)));
+    this.lastT = t;
     const follow = tr.bodyFollow;
     const breath = Math.sin(t * 1.6) * 0.18 * a.breathing;
     const talk = pose.talk || 0;
 
     g.torso.rotation.set(0, pose.headYaw * follow, pose.lean + pose.headRoll * 0.15 * follow);
     g.torso.position.y = 12 + breath * 0.35;
+    // Talking without painted mouths: the head tilts, bobs and swells slightly.
+    this.talkS = (this.talkS || 0) + (talk * (pose.mouthLevel === 2 ? 1 : 0.6) - (this.talkS || 0)) * Math.min(1, dt * 12);
     g.head.rotation.set(
       pose.headPitch + talk * (0.04 + Math.sin(t * 14) * 0.03) * a.talkBob,
       pose.headYaw * (1 - follow),
-      pose.headRoll * (1 - 0.15 * follow),
+      pose.headRoll * (1 - 0.15 * follow) + Math.sin(t * 5.3) * 0.03 * this.talkS * a.talkBob,
       'YXZ',
     );
+    g.head.scale.setScalar(1 + a.talkScale * this.talkS);
     const sway = a.idleSway;
     g.rightArm.rotation.set(Math.sin(t * 0.9) * 0.05 * sway, 0, -0.06 - (Math.sin(t * 1.3) * 0.03 + breath * 0.1) * sway);
     g.leftArm.rotation.set(-Math.sin(t * 0.9) * 0.05 * sway, 0, 0.06 + (Math.sin(t * 1.3 + 1) * 0.03 + breath * 0.1) * sway);
@@ -334,6 +339,6 @@ export class Avatar {
       if (arm && arm.w > 0.001 && arm.qe) bone.quaternion.slerp(arm.qe, arm.w);
     }
 
-    this.setFace({ eyeR: pose.blinkR, eyeL: pose.blinkL, mouth: pose.mouthLevel, lookX: pose.lookX, lookY: pose.lookY, brow: pose.brow });
+    this.setFace({ eyeR: pose.blinkR, eyeL: pose.blinkL, mouth: settings.face.mouthFaces || pose.forceMouth ? pose.mouthLevel : 0, lookX: pose.lookX, lookY: pose.lookY, brow: pose.brow });
   }
 }

@@ -42,6 +42,7 @@ export function buildGui(app) {
   fFace.add(s.face, 'browTracking').name('Eyebrows follow yours').onChange(save);
   fFace.add(s.face, 'browThreshold', 0.05, 0.8, 0.01).name('Eyebrow threshold').onChange(save);
   fFace.add(s.face, 'showBrows').name('Always show eyebrows').onChange(reFace);
+  fFace.add(s.face, 'mouthFaces').name('Mouth faces (painted)').onChange(reFace);
 
   // ---- Microphone
   const fMic = gui.addFolder('Mouth (mic + face)');
@@ -101,6 +102,7 @@ export function buildGui(app) {
   fAnim.add(s.animation, 'breathing', 0, 3, 0.05).name('Breathing').onChange(save);
   fAnim.add(s.animation, 'idleSway', 0, 3, 0.05).name('Arm sway').onChange(save);
   fAnim.add(s.animation, 'talkBob', 0, 3, 0.05).name('Talking head bob').onChange(save);
+  fAnim.add(s.animation, 'talkScale', 0, 0.05, 0.001).name('Talking head swell').onChange(save);
   fAnim.add(s.animation, 'elbowBend', 0, 120, 1).name('Resting elbow bend (°)').onChange(save);
   fAnim.close();
 
