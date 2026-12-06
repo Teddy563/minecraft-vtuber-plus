@@ -1,5 +1,6 @@
 // Settings panel (lil-gui). Every change writes into app.settings and calls back into the app.
 import GUI from 'lil-gui';
+import { rigFromSpec } from './motion.js';
 
 const THREE_DEG = Math.PI / 180;
 
@@ -105,7 +106,7 @@ export function buildGui(app) {
   const fArms = gui.addFolder('Arm & hand tracking');
   const reArms = () => { save(); app.applyArms(); };
   fArms.add(s.arms, 'enabled').name('Track arms').onChange(reArms);
-  fArms.add(s.arms, 'quality', { 'Lite (fast)': 'lite', 'Full (more accurate)': 'full' }).name('Body tracker').onChange(reArms);
+  fArms.add(s.arms, 'quality', { 'Lite (fast)': 'lite', 'Full (more accurate)': 'full', 'Heavy (most accurate, slow: offline / strong GPU)': 'heavy' }).name('Body tracker').onChange(reArms);
   fArms.add(s.arms, 'aim', { 'Shoulder → wrist': 'wrist', 'Shoulder → elbow': 'elbow' }).name('No elbows: arm points at').onChange(save);
   fArms.add(s.arms, 'handTwist').name('Hand rotation twists arm').onChange(save);
   fArms.add(s.arms, 'twistAmount', 0, 1.5, 0.05).name('Twist amount').onChange(save);
@@ -147,7 +148,51 @@ export function buildGui(app) {
   fFull.add(s.video, 'mirror').name('Mirror video').onChange(() => { if (app.camMirror != null) { s.tracking.mirror = s.video.mirror; app.applyScene(); } save(); });
   fFull.add(s.video, 'autoRecord').name('Record the video (no mic, no loop)').onChange(save);
   fFull.add(s.video, 'saveClip').name('Save motion clip at the end (replay / dances)').onChange(save);
+  // Offline: every video frame tracked (no dropped frames), then rendered frame by frame and encoded by the server (ffmpeg).
+  const pickFile = (fn) => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'video/*'; i.onchange = () => i.files[0] && fn(i.files[0]); i.click(); };
+  const offOpts = () => ({ fps: s.record.fps || 30, size: { '1080p': [1920, 1080], '1440p': [2560, 1440] }[s.record.res] || [1920, 1080], alpha: !!s.record.transparent });
+  const offErr = (e) => { console.error(e); app.toast?.(`Offline job failed: ${e.message}`, true); };
+  fFull.add({ go: () => pickFile((f) => app.offline.mocap(f, offOpts()).catch(offErr)) }, 'go').name('🎯 Precise motion capture → clip (offline)…');
+  fFull.add({ go: () => pickFile((f) => app.offline.videoToRender(f, offOpts()).then((r) => r.ok && window.open(r.file)).catch(offErr)) }, 'go').name('🎞 Video → Minecraft video (offline render)…');
   fFull.close();
+
+  // ---- Body lock & pose setup: arms / legs / body posed by hand, the head, face and mouth stay tracked
+  const R = s.rig, fRig = gui.addFolder('Body lock & pose setup');
+  fRig.add(R, 'lock').name('🔒 Lock body (only head + face move)').onChange(save);
+  const rigPick = { pose: '' }, rigCtl = fRig.add(rigPick, 'pose', ['']).name('Start from pose');
+  Promise.all([fetch('/pngtuber/poses.json').then((r) => r.json()), fetch('/pngtuber/thumbs.json').then((r) => r.json())]).then(([P, T]) => {
+    const specs = { ...Object.fromEntries(P.poses.map((p) => [p.id, p.spec])), ...Object.fromEntries(Object.entries(T.bodies).map(([k, v]) => ['body: ' + k, v])) };
+    rigCtl.options(['', ...Object.keys(specs)]).name('Start from pose').onChange((id) => {
+      if (!specs[id]) return;
+      rigFromSpec(specs[id], R); fRig.controllersRecursive().forEach((c) => c.updateDisplay()); save();
+    });
+  }).catch(() => {});
+  const arm = (f, a, label) => {
+    const g = f.addFolder(label);
+    g.add(a, 0, -3.2, 3.2, 0.01).name('Forward (−) / back').onChange(save);
+    g.add(a, 2, -3.2, 3.2, 0.01).name('Sideways (out / in)').onChange(save);
+    g.add(a, 1, -3.2, 3.2, 0.01).name('Forearm twist').onChange(save);
+    g.add(a, 3, 0, 150, 1).name('Elbow bend (°)').onChange(save);
+    g.close();
+  };
+  const leg = (f, a, label) => {
+    const g = f.addFolder(label);
+    g.add(a, 0, -2.4, 1.3, 0.01).name('Swing (− forward)').onChange(save);
+    g.add(a, 1, -1.5, 1.5, 0.01).name('Spread').onChange(save);
+    g.add(a, 2, 0, 150, 1).name('Knee bend (°)').onChange(save);
+    g.close();
+  };
+  arm(fRig, R.armR, 'Right arm'); arm(fRig, R.armL, 'Left arm'); leg(fRig, R.legR, 'Right leg'); leg(fRig, R.legL, 'Left leg');
+  const fB = fRig.addFolder('Body');
+  fB.add(R, 'lean', -0.8, 0.8, 0.01).name('Lean sideways').onChange(save);
+  fB.add(R, 'fwd', -0.6, 0.9, 0.01).name('Lean forward / back').onChange(save);
+  fB.add(R, 'yaw', -1.6, 1.6, 0.01).name('Twist (shoulders)').onChange(save);
+  fB.add(R, 'turn', -3.14, 3.14, 0.01).name('Turn whole body').onChange(save);
+  fB.add(R, 'x', -64, 64, 0.5).name('Move left / right').onChange(save);
+  fB.add(R, 'z', -64, 64, 0.5).name('Move back / front').onChange(save);
+  fB.add(R, 'sit', 0, 1, 0.01).name('Sit').onChange(save);
+  fB.close();
+  fRig.close();
 
   // ---- Animation
   const fAnim = gui.addFolder('Idle animation');

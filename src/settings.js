@@ -98,7 +98,7 @@ export const DEFAULTS = () => ({
   },
   arms: {
     enabled: true,
-    quality: 'lite',         // lite | full (more accurate, slower)
+    quality: 'lite',         // lite | full (more accurate, slower) | heavy (most accurate: offline mocap / strong GPU)
     aim: 'wrist',            // without elbows: wrist | elbow, what the whole block arm points at
     depth: 0.6,              // how much forward/back reach to use (depth is the noisiest axis)
     handTwist: true,         // rotate the arm block with your hand
@@ -111,6 +111,12 @@ export const DEFAULTS = () => ({
     gestureAssist: true,     // help clear gestures: near-straight arms straighten, extended arms snap to clean directions, pointing / showing at the camera reads forward
     assistStrength: 0.6,     // 0..1: size of the snap cone (30 degrees x this) and how fully the assists apply
     straightAssistDeg: 25,   // an extended arm bent less than this is eased fully straight
+  },
+  rig: {                     // body lock: arms / legs / body posed by hand (pose setup), head + face + mouth still tracked
+    lock: false,
+    armR: [0, 0, 0, 5], armL: [0, 0, 0, 5],   // [forward(-)/back, forearm twist, out(-R / +L), elbow deg]
+    legR: [0, -0.04, 0], legL: [0, 0.04, 0],  // [swing (- forward), splay, knee deg]
+    lean: 0, fwd: 0, roll: 0, yaw: 0, turn: 0, x: 0, z: 0, sit: 0,
   },
   body: {
     trackShoulders: true,    // torso follows your shoulders / hips (needs arm tracking on)

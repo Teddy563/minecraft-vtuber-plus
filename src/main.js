@@ -21,7 +21,8 @@ import { prepareSkin, loadImage } from './skin.js';
 import { IdleGaze } from './eyes.js';
 import { RenderSmoother } from './smooth.js';
 import { Recorder } from './recorder.js';
-import { Motion } from './motion.js';
+import { Motion, applyRig } from './motion.js';
+import { Offline } from './offline.js';
 
 const $ = (id) => document.getElementById(id);
 // /overlay = the OBS Browser Source: no UI, no webcam, just the model driven by the control page.
@@ -60,6 +61,7 @@ class App {
     this.smoother = new RenderSmoother();
     this.recorder = new Recorder(this);
     this.motion = new Motion(this);
+    this.offline = new Offline(this);
 
     // Background: server copy first; otherwise the browser's own copy (and share it).
     this.bg = new Background($('bg'));
@@ -185,6 +187,7 @@ class App {
   }
 
   frame() {
+    if (this.offline.busy && !this.offline.stepping) return;   // offline render / mocap drives frames itself
     const now = performance.now();
     if (this.overlay) return this.overlayFrame(now);
     const hidden = document.hidden;
@@ -219,6 +222,7 @@ class App {
     // From here on the pose is a per-frame copy: idle glances / debug values must not feed back into the filter's own state.
     pose = { ...pose };
     this.idle.update(pose, this.settings.face, dt, this.tracker.running && !!this.tracker.raw);
+    if (this.settings.rig.lock) applyRig(pose, this.settings.rig);   // body lock: only head / face / mouth tracked
     this.motion.update(pose, dt);
     if (this.debugPose) Object.assign(pose, this.debugPose);
     const forced = this.editor.previewState();

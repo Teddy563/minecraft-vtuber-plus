@@ -29,6 +29,25 @@ function target(spec = {}, o = {}) {
     right: R, left: L, x: o.x, z: o.z, turn: o.turn };
 }
 
+/** Body lock: arms / legs / body / turn come from the rig settings (pose setup sliders); head, face and mouth stay tracked. */
+export function applyRig(pose, R) {
+  const t = target({ R: R.armR, L: R.armL });
+  pose.arms = { right: { ...t.right, seen: true }, left: { ...t.left, seen: true } };
+  const leg = (v) => ({ rx: v[0], rz: v[1], knee: (v[2] || 0) * Math.PI / 180, w: 1 });
+  pose.legs = { sit: R.sit || 0, left: leg(R.legL), right: leg(R.legR) };
+  pose.body = { roll: R.roll || 0, yaw: R.yaw || 0, lean: R.lean || 0, fwd: R.fwd || 0, shift: 0, w: 1, spaceX: R.x || 0, spaceZ: R.z || 0 };
+  pose.turn = R.turn || 0;
+}
+/** A pose from pngtuber/poses.json or thumbs.json bodies -> rig values (for the pose setup panel). */
+export function rigFromSpec(spec, R) {
+  const B = spec.B;
+  R.armR.splice(0, 4, ...(B || spec.R || [0, 0, 0, 5]));
+  R.armL.splice(0, 4, ...(B ? [B[0], -B[1], -B[2], B[3]] : spec.L || [0, 0, 0, 5]));
+  R.legR.splice(0, 3, ...(spec.legs?.right || [0, -0.04, 0]));
+  R.legL.splice(0, 3, ...(spec.legs?.left || [0, 0.04, 0]));
+  Object.assign(R, { lean: spec.body?.lean || 0, fwd: spec.body?.fwd || 0, roll: spec.body?.roll || 0 });
+}
+
 export class Motion {
   constructor(app) {
     this.app = app;

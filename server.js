@@ -91,7 +91,7 @@ function findMcJar() {
   if (process.env.MCVT_MC_JAR && fs.existsSync(process.env.MCVT_MC_JAR)) return process.env.MCVT_MC_JAR;
   const roots = [path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), '.minecraft', 'versions'),
     path.join(os.homedir(), '.minecraft', 'versions'), path.join(os.homedir(), 'Library', 'Application Support', 'minecraft', 'versions'),
-    'D:\ModrinthApp\meta\versions', path.join(process.env.APPDATA || '', 'ModrinthApp', 'meta', 'versions')];
+    'D:/ModrinthApp/meta/versions', path.join(process.env.APPDATA || '', 'ModrinthApp', 'meta', 'versions')];
   let best = null;
   for (const root of roots) {
     let dirs = [];
@@ -142,6 +142,51 @@ function handleMcTexture(name, res) {
   serveFile(res, cached, 'image/png');
 }
 
+// ---- Offline pipeline: motion clips (clips/<name>.json) and pre-rendered videos (frames -> ffmpeg -> renders/<name>.mp4|webm)
+const safeName = (s) => /^[\w.-]{1,80}$/.test(s) && !s.startsWith('.') ? s : null;
+function readBody(req, max = 64e6) {
+  return new Promise((ok, no) => {
+    const chunks = []; let n = 0;
+    req.on('data', (c) => { n += c.length; if (n > max) { no(new Error('too large')); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => ok(Buffer.concat(chunks))); req.on('error', no);
+  });
+}
+async function handleOffline(req, res, urlPath) {
+  try {
+    const parts = urlPath.split('/').slice(3).map(decodeURIComponent), name = safeName(parts[0] || '');
+    if (!name) return send(res, 400, 'Bad name');
+    if (urlPath.startsWith('/api/clip/')) {
+      if (req.method !== 'PUT') return send(res, 405);
+      const body = await readBody(req); JSON.parse(body);   // must be JSON
+      fs.mkdirSync(path.join(ROOT, 'clips'), { recursive: true });
+      fs.writeFileSync(path.join(ROOT, 'clips', name + '.json'), body);
+      return send(res, 200, 'ok');
+    }
+    const dir = path.join(ROOT, 'renders', name), op = parts[1];
+    if (op === 'start' && req.method === 'POST') { fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true }); return send(res, 200, 'ok'); }
+    if (/^\d+$/.test(op || '') && req.method === 'PUT') {
+      fs.writeFileSync(path.join(dir, `f${String(+op).padStart(6, '0')}.png`), await readBody(req));
+      return send(res, 200, 'ok');
+    }
+    if (op === 'done' && req.method === 'POST') {
+      const q = new URL(req.url, 'http://x').searchParams, fps = Math.max(1, Math.min(120, +q.get('fps') || 30)), alpha = q.get('alpha') === '1';
+      const out = path.join(ROOT, 'renders', name + (alpha ? '.webm' : '.mp4'));
+      const args = ['-y', '-framerate', String(fps), '-i', path.join(dir, 'f%06d.png'),
+        ...(alpha ? ['-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-b:v', '0', '-crf', '18'] : ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '16', '-preset', 'slow']), out];
+      const { spawn } = require('child_process');
+      const p = spawn('ffmpeg', args, { stdio: ['ignore', 'ignore', 'pipe'] });
+      let err = ''; p.stderr.on('data', (d) => { err = (err + d).slice(-2000); });
+      p.on('error', (e) => send(res, 200, JSON.stringify({ ok: false, error: 'ffmpeg not found: ' + e.message }), 'application/json'));
+      p.on('close', (code) => {
+        if (code === 0) fs.rmSync(dir, { recursive: true, force: true });
+        send(res, 200, JSON.stringify(code === 0 ? { ok: true, file: '/renders/' + path.basename(out) } : { ok: false, error: err }), 'application/json');
+      });
+      return;
+    }
+    return send(res, 404, 'Not found');
+  } catch (e) { return send(res, 400, String(e.message || e)); }
+}
+
 const server = http.createServer((req, res) => {
   let urlPath = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   // Scripted motion from local tools: curl -X POST localhost:8417/api/motion -d '{"pose":"wave"}'.
@@ -159,6 +204,7 @@ const server = http.createServer((req, res) => {
   }
   // Writes only from our own pages (blocks other websites from changing your setup).
   if (req.method !== 'GET' && req.method !== 'HEAD' && !allowedOrigin(req.headers.origin, true)) return send(res, 403, 'Forbidden');
+  if (urlPath.startsWith('/api/clip/') || urlPath.startsWith('/api/render/')) return handleOffline(req, res, urlPath);
   if (urlPath === '/api/state') {
     if (req.method !== 'GET') return send(res, 405);
     return serveFile(res, STATE_FILE, 'application/json');
