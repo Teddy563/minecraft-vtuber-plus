@@ -118,6 +118,9 @@ export const DEFAULTS = () => ({
     legR: [0, -0.04, 0], legL: [0, 0.04, 0],  // [swing (- forward), splay, knee deg]
     lean: 0, fwd: 0, roll: 0, yaw: 0, turn: 0, x: 0, z: 0, sit: 0,
     trackArms: false,        // desk mode: webcam-tracked arms override the set arm pose while they are in view
+    idle: false,             // custom idle: loop the recorded idle clip (/clips/idle.json) while tracking is idle
+    idleAfter: 2,            // seconds without a face (or webcam off) before the custom idle fades in
+    idleAlways: false,       // preview: play the custom idle even while your face is tracked
     sway: 0.6,               // gentle idle sway of the locked body (0 = still)
   },
   body: {

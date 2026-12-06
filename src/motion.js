@@ -171,6 +171,27 @@ export class Motion {
     pose.body = { roll: 0, yaw: 0, lean: 0, fwd: 0, shift: 0, w: 0, spaceX: c.x, spaceZ: c.z };
   }
 
+  /**
+   * Custom idle: a recorded clip looped whenever tracking is idle (webcam off / no face for a moment). It fades in and
+   * out over the live pose and crossfades its own loop seam, so the loop never pops. Scripted motion wins over it.
+   */
+  async loadIdle(url) {
+    try { const c = await (await fetch(url + '?t=' + Date.now())).json(); this.idleClip = c.frames?.length > 1 ? { frames: c.frames, t: 0, w: 0 } : null; }
+    catch { this.idleClip = null; }
+    return !!this.idleClip;
+  }
+  updateIdle(pose, dt, want) {
+    const I = this.idleClip;
+    if (!I) return;
+    I.w += ((want && !this.active ? 1 : 0) - I.w) * Math.min(1, dt * 2.5);
+    if (I.w < 0.002) { I.t = 0; return; }
+    const F = I.frames, end = F.at(-1)[0], X = Math.min(0.8, end / 3);   // X: crossfade length at the loop seam
+    I.t += dt;
+    if (I.t >= end) I.t = X + (I.t - end);   // the first X seconds already played inside the crossfade
+    blendFrame(pose, frameAt(F, I.t), I.w);
+    if (I.t > end - X) blendFrame(pose, frameAt(F, I.t - (end - X)), I.w * EASE.smooth((I.t - (end - X)) / X));
+  }
+
   applyClip(pose, dt) {
     const C = this.clip, F = C.frames, end = F.at(-1)[0];
     C.t += dt * C.speed;
@@ -186,3 +207,30 @@ export class Motion {
   }
 }
 const leg = (a) => ({ rx: a[0], rz: a[1], knee: a[2], w: a[3], ry: a[4] || 0 });
+
+const frameAt = (F, t) => { let lo = 0, hi = F.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (F[m][0] <= t) lo = m; else hi = m - 1; } return F[lo][1]; };
+const _bq = new THREE.Quaternion();
+/** Blend a packed clip frame into the live pose by weight w (0 = live, 1 = clip). */
+function blendFrame(pose, p, w) {
+  for (const k of ['headYaw', 'headPitch', 'headRoll', 'lean', 'lookX', 'lookY', 'brow', 'lidL', 'lidR', 'squint', 'blinkL', 'blinkR'])
+    if (typeof p[k] === 'number') pose[k] = lerp(pose[k] ?? 0, p[k], w);
+  if (p.arms) {
+    const out = {};
+    for (const s of ['left', 'right']) {
+      const a = pose.arms?.[s], b = p.arms[s];
+      if (!b) { out[s] = a; continue; }
+      const q = (a?.q ? a.q.clone() : new THREE.Quaternion()).slerp(_bq.fromArray(b.q), w), qe = (a?.qe ? a.qe.clone() : new THREE.Quaternion()).slerp(_bq.fromArray(b.qe), w);
+      out[s] = { q, qe, w: lerp(a?.w ?? 0, b.w, w), seen: true };
+    }
+    pose.arms = out;
+  }
+  if (p.legs && pose.legs) {
+    const L = (a, b) => { const c = leg(b); return { rx: lerp(a.rx, c.rx, w), rz: lerp(a.rz, c.rz, w), knee: lerp(a.knee, c.knee, w), w: lerp(a.w, c.w, w), ry: lerp(a.ry || 0, c.ry, w) }; };
+    pose.legs = { sit: lerp(pose.legs.sit || 0, p.legs.sit || 0, w), left: L(pose.legs.left, p.legs.left), right: L(pose.legs.right, p.legs.right) };
+  }
+  if (p.body) {
+    const b = { ...(pose.body || { roll: 0, yaw: 0, lean: 0, fwd: 0, shift: 0, w: 0, spaceX: 0, spaceZ: 0 }) };
+    for (const k of ['roll', 'yaw', 'lean', 'fwd', 'shift', 'w']) b[k] = lerp(b[k] ?? 0, p.body[k] ?? 0, w);   // stays in place: no spaceX / Z
+    pose.body = b;
+  }
+}

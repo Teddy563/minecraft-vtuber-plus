@@ -162,6 +162,9 @@ export function buildGui(app) {
   fRig.add(R, 'lock').name('🔒 Lock body (only head + face move)').onChange(save);
   fRig.add(R, 'trackArms').name('✋ Tracked arms override the pose').onChange(save);
   fRig.add(R, 'sway', 0, 2, 0.05).name('Idle sway').onChange(save);
+  fRig.add({ go: () => app.recordIdle(10) }, 'go').name('⏺ Record custom idle (10 s)');
+  fRig.add(R, 'idle').name('💤 Custom idle when tracking is idle').onChange((v) => app.toggleIdle(v));
+  fRig.add(R, 'idleAfter', 0.5, 10, 0.5).name('Idle starts after (s without face)').onChange(save);
   fRig.add({ go: () => app.deskMode() }, 'go').name('🖥 Desk mode (typing arms, body still)');
   const rigPick = { pose: '' }, rigCtl = fRig.add(rigPick, 'pose', ['']).name('Start from pose');
   Promise.all([fetch('/pngtuber/poses.json').then((r) => r.json()), fetch('/pngtuber/thumbs.json').then((r) => r.json())]).then(([P, T]) => {
@@ -572,6 +575,11 @@ export function buildQuickPanel(app) {
     ['🖥 Desk · arms fwd', 'Body locked, straight arms angled forward', () => app.deskMode('forward')],
     ['🧍 Desk · arms down', 'Body locked, arms hanging', () => app.deskMode('down')],
     ['🔓 Full tracking', 'Unlock the body: shoulders, arms, legs all tracked', () => app.unlockBody()],
+  ]);
+  group('Custom idle', [
+    ['⏺ Record idle', 'Record 10 s of yourself (3 s countdown). It loops whenever the webcam is off or loses your face', () => app.recordIdle(10)],
+    ['💤 Idle on / off', 'Use your recorded idle when tracking is idle', () => app.toggleIdle()],
+    ['👁 Preview', 'Play the idle now even while you are tracked (click again to stop)', () => { const R = app.settings.rig; R.idleAlways = !R.idleAlways; if (R.idleAlways && !R.idle) app.toggleIdle(true); app.toast(R.idleAlways ? 'Idle preview on' : 'Idle preview off'); }],
   ]);
   group('Background', [
     ['◻ Transparent', 'No scene, transparent background (for OBS)', () => { Object.assign(sc(), { world: 'none', background: 'transparent' }); save(); }],

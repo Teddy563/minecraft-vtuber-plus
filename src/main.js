@@ -62,6 +62,7 @@ class App {
     this.smoother = new RenderSmoother();
     this.recorder = new Recorder(this);
     this.motion = new Motion(this);
+    if (this.settings.rig?.idle) this.motion.loadIdle('/clips/idle.json');
     this.offline = new Offline(this);
 
     // Background: server copy first; otherwise the browser's own copy (and share it).
@@ -232,6 +233,8 @@ class App {
     this.idle.update(pose, this.settings.face, dt, this.tracker.running && !!this.tracker.raw);
     if (this.settings.rig.lock) applyRig(pose, this.settings.rig);   // body lock: only head / face / mouth tracked
     this.motion.update(pose, dt);
+    const R = this.settings.rig, away = !this.tracker.running || performance.now() - (this.tracker.lastSeen || 0) > R.idleAfter * 1000;
+    this.motion.updateIdle(pose, dt, R.idle && (away || R.idleAlways) && !this.motion.rec);
     if (this.debugPose) Object.assign(pose, this.debugPose);
     const forced = this.editor.previewState();
     if (forced) pose = { ...pose, blinkR: forced.eyeR, blinkL: forced.eyeL, mouthLevel: forced.mouth, forceMouth: true, noEyeLayer: true, talk: 0, lookX: 0, lookY: 0, brow: 0 };
@@ -432,6 +435,27 @@ class App {
     this.applyScene(); this.refreshGui(); this.save();
     this.toast(`Desk mode: body still, ${arms === 'typing' ? 'typing' : arms === 'forward' ? 'arms forward' : 'arms down'}, head + face + arms tracked`);
   }
+  /** Record your own idle: a 3 s countdown, then `seconds` of your tracked motion, saved as /clips/idle.json and looped
+   *  whenever tracking is idle. Tip: sit / stand how you want to look while away, breathe, glance around, blink. */
+  async recordIdle(seconds = 10) {
+    if (this.motion.rec) return;
+    if (!this.tracker.running) { this.toast('Start the webcam first: the idle is recorded from your tracking'); return; }
+    for (let i = 3; i > 0; i--) { this.toast(`Recording your idle in ${i}…`); await new Promise((r) => setTimeout(r, 1000)); }
+    this.motion.recStart();
+    for (let i = seconds; i > 0; i--) { this.toast(`⏺ Recording idle… ${i}s (move naturally: breathe, glance, blink)`); await new Promise((r) => setTimeout(r, 1000)); }
+    const frames = this.motion.rec; this.motion.rec = null;
+    if (!frames?.length) return;
+    await fetch('/api/clip/idle', { method: 'PUT', body: JSON.stringify({ name: 'idle', fps: 60, frames }) });
+    this.settings.rig.idle = true; this.save(); this.refreshGui();
+    await this.motion.loadIdle('/clips/idle.json');
+    this.toast(`Custom idle saved (${frames.at(-1)[0].toFixed(1)} s). It plays when the webcam is off or loses your face`);
+  }
+  toggleIdle(on = !this.settings.rig.idle) {
+    this.settings.rig.idle = on; this.save(); this.refreshGui();
+    if (on && !this.motion.idleClip) this.motion.loadIdle('/clips/idle.json').then((ok) => { if (!ok) this.toast('No idle recorded yet: press ⏺ Record idle'); });
+    this.toast(on ? 'Custom idle on' : 'Custom idle off');
+  }
+
   unlockBody() { this.settings.rig.lock = false; this.refreshGui(); this.save(); this.toast('Body unlocked: full tracking'); }
 
   /** Example animations (motion timelines): poses tween, the character walks / turns, cameras follow. */
