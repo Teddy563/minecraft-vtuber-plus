@@ -55,7 +55,11 @@ export class Director {
   view(shot, a = this.anchor()) { return shotView(shot, a); }
 
   /** Stop following (the user grabbed the view, a saved camera was picked, or the scene stopped). */
-  release() { this.follow = this.blend = null; this.tweens = []; }
+  release() {
+    const was = this.follow, st = this.app.stage;
+    this.follow = this.blend = null; this.tweens = [];
+    if (was && this.app.overlays) this.app.link?.send({ type: 'camera', camera: st.getCamera(), fov: st.camera.fov });   // overlays stop following too
+  }
 
   /** Scene camera item: { cam, dur, ease, fov } cut / move to a shot (saved camera by name first, then SHOTS),
    *  { orbit: { deg, dur, ease } }, { push: { to, dur, ease } } (camera-to-target distance factor), { fov, dur } zoom. */
@@ -136,6 +140,13 @@ export class Director {
     } else app.link?.send({ type: 'camera', camera: app.settings.scene.camera, fov: st.camera.fov });
   }
 
+  /** Shadows follow the character once it has walked more than 4 px from where they were fitted (control page and overlays). */
+  followShadow() {
+    const p = this.app.avatar.root.position;
+    if (!this._sp || Math.hypot(p.x - this._sp.x, p.z - this._sp.z) > 4) { this._sp = { x: p.x, z: p.z }; this.app.stage.followShadow(this._sp); }
+    return p;
+  }
+
   /** Called every frame (control page). Runs follow shots, smooth moves and the auto director. */
   tick(dt) {
     const F = this.follow;
@@ -159,9 +170,10 @@ export class Director {
       this.apply(mix(A.from.pos, A.to.pos, u), mix(A.from.target, A.to.target, u), A.fov0 + ((A.to.fov || A.fov0) - A.fov0) * u, null, done);
       if (done) { this.anim = null; if (!A.quiet) this.app.save(); }
     }
+    const p = this.followShadow();
     if (!this.cfg.auto) return;
     // Director: the smallest zone containing the character wins; outside every zone -> the home camera.
-    const p = this.app.avatar.root.position, bx = p.x / 16, bz = p.z / 16;
+    const bx = p.x / 16, bz = p.z / 16;
     let best = this.cfg.home ?? 0, bestR = Infinity;
     this.cfg.list.forEach((c, i) => {
       const z = c.zone;

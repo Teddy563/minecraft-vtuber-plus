@@ -236,7 +236,7 @@ class App {
     if (this.settings.perf.interpolate) pose = this.smoother.apply(pose, dt);
     // Stream the pose to OBS overlays (at most ~60 times a second).
     if (this.overlays && now - this.lastPoseSent > 15) { this.lastPoseSent = now; this.link.send({ ...packPose(pose), live: !!this.tracker.running }); }
-    if (hidden && !this.recording) return;   // nobody can see this window: skip drawing, keep tracking (but a recording needs frames)
+    if (hidden && !this.recording) { this.director.tick(dt); return; }   // nobody can see this window: skip drawing, keep tracking and scene cameras for OBS (a recording needs frames)
     if (this.stepGate(pose, now)) this.avatar.update(pose, this.settings);
     this.world.tick(dt);
     this.director.tick(dt);
@@ -315,6 +315,7 @@ class App {
       }
     }
     if (this.stepGate(p, now)) this.avatar.update(p, this.settings);
+    this.director.followShadow();
     const S = this.camShot;
     if (S) {
       const v = shotView({ pos: S.off, target: S.target, facing: S.facing }, { p: this.avatar.root.position, yaw: this.avatar.root.rotation.y, s: this.settings.model.scale });
@@ -447,6 +448,7 @@ class App {
     // Block scenes: the shader sky only replaces a solid-colour background (transparent / green / image keep theirs).
     const skyOn = eff.scene.background === 'color', hasWorld = this.world.apply(s.scene, s.model.scale, skyOn);
     this.world.bake(s.lighting.bounce ?? 1);
+    if (this.stage.shadowBox !== this.world.setBox) { this.stage.shadowBox = this.world.setBox; this.stage.followShadow(); }   // shadows cover the set too
     if (hasWorld) this.stage.floor.visible = false;
     this.stage.setPost(hasWorld && skyOn ? { dof: s.scene.dof, bloom: s.scene.bloom, ao: s.scene.ao ?? 0.8 } : null);
     if (!this.overlay) {

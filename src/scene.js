@@ -130,10 +130,11 @@ export class Stage {
       light.color.set(cfg.color);
       light.intensity = cfg.enabled === false ? 0 : cfg.intensity;
       light.position.set(cfg.x, cfg.y, cfg.z);
+      light.userData.base = light.position.clone();   // fitShadow shifts directional lights along with what they shade
       light.castShadow = L.shadows && !!cfg.castShadow;
       light.shadow.radius = L.shadowRadius * s.perf.shadowSize / 2048;   // radius is in texels: keep the same soft look at higher resolution
       light.shadow.intensity = L.shadowIntensity;
-      if (light.isDirectionalLight) this.fitShadow(light, L.fitShadow, s.model.scale);
+      if (light.isDirectionalLight) this.fitShadow(light, L.fitShadow, s.model.scale, this.shadowBox);
       const size = s.perf.shadowSize;
       if (light.shadow.mapSize.x !== size) {
         light.shadow.mapSize.set(size, size);
@@ -145,13 +146,29 @@ export class Stage {
       gizmo.material.color.set(cfg.color);
     });
     this.helpers.visible = L.showHelpers;
+    this._fit = { fit: L.fitShadow, scale: s.model.scale };
   }
 
-  /** Fit a directional light's shadow frustum tightly around the model so the map is sharp. */
-  fitShadow(light, fit, scale) {
+  /** Re-fit the shadows around the character at `at` ({ x, z }, skin pixels; default: where it was last) and the set box. Cheap. */
+  followShadow(at = this.shadowAt) {
+    this.shadowAt = at;
+    if (!this._fit?.fit) return;
+    for (const { light } of this.lightObjs) if (light.isDirectionalLight) this.fitShadow(light, true, this._fit.scale, this.shadowBox);
+  }
+
+  /** Fit a directional light's shadow frustum tightly around the model (at this.shadowAt) so the map is sharp;
+   *  box (THREE.Box3, e.g. the left-side set) widens the fit to the union of both. */
+  fitShadow(light, fit, scale, box) {
     const cam = light.shadow.camera;
     if (fit) {
-      const h = 22 * scale, dist = light.position.distanceTo(light.target.position.set(0, 16 * scale, 0));
+      const c = this.shadowAt || { x: 0, z: 0 }, B = (this._fitBox ||= new THREE.Box3());
+      B.min.set(c.x - 10 * scale, 0, c.z - 10 * scale); B.max.set(c.x + 10 * scale, 34 * scale, c.z + 10 * scale);
+      if (box) B.union(box);
+      const S = B.getBoundingSphere(this._fitS ||= new THREE.Sphere()), h = Math.max(22 * scale, S.radius);
+      // keep the light's direction: move it and its target together onto the fitted centre
+      light.target.position.copy(S.center);
+      if (light.userData.base) { light.position.copy(light.userData.base).add(S.center); light.position.y -= 16 * scale; }
+      const dist = light.position.distanceTo(light.target.position);
       light.target.updateMatrixWorld();
       Object.assign(cam, { left: -h, right: h, top: h, bottom: -h, near: Math.max(1, dist - 3 * h), far: dist + 3 * h });
       light.shadow.bias = -0.0002;
