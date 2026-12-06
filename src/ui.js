@@ -1,7 +1,7 @@
 // Settings panel (lil-gui). Every change writes into app.settings and calls back into the app.
 import GUI from 'lil-gui';
 import { rigFromSpec } from './motion.js';
-import { SHOTS } from './cameras.js';
+import { SHOTS, CAM_PRESETS } from './cameras.js';
 
 const THREE_DEG = Math.PI / 180;
 
@@ -273,7 +273,7 @@ export function buildGui(app) {
   fCam.add(C, 'autoDelay', 0, 3, 0.1).name('Auto: seconds in zone before cut').onChange(save);
   const homeCtl = fCam.add(C, 'home', 0, 8, 1).name('Auto: home camera # (0 = first)').onChange(save);
   fCam.add({ add: () => { D.saveHere(); recam(); } }, 'add').name('＋ Save current view as new camera');
-  const slotF = fCam.addFolder('🎬 Scene slots (Alt+1-4 recall, Alt+Shift+1-4 save)');
+  const slotF = fCam.addFolder('🎬 Scene slots (Ctrl+Alt+1-4 recall, Ctrl+Alt+Shift+1-4 save)');
   const loadBtns = [];
   for (let n = 0; n < 4; n++) {
     loadBtns.push(slotF.add({ go: () => D.loadSlot(n) }, 'go'));
@@ -564,9 +564,13 @@ export function buildQuickPanel(app) {
   const group = (label, buttons, closed = false) => {
     const sec = document.createElement('div'); sec.className = 'sec' + (closed ? ' closed' : '');
     const g = document.createElement('div'); g.className = 'g';
-    for (const [text, title, fn] of buttons) { const b = document.createElement('button'); b.textContent = text; b.title = title; b.onclick = fn; g.append(b); }
+    for (const [text, title, fn, isOn] of buttons) {
+      const b = document.createElement('button'); b.textContent = text; b.title = title; b.onclick = () => { fn(); sync(); }; g.append(b);
+      if (isOn) toggles.push([b, isOn]);
+    }
     sec.append(head(label, sec), g); el.append(sec);
   };
+  const toggles = [], sync = () => toggles.forEach(([b, on]) => b.classList.toggle('on', !!on()));
   const top = Object.assign(document.createElement('div'), { className: 'h', textContent: '⚡ Presets  ▾' });
   top.onclick = () => el.classList.toggle('closed'); el.append(top);
   const sc = () => app.settings.scene;
@@ -575,20 +579,48 @@ export function buildQuickPanel(app) {
     ['🖥 Desk · arms fwd', 'Body locked, straight arms angled forward', () => app.deskMode('forward')],
     ['🧍 Desk · arms down', 'Body locked, arms hanging', () => app.deskMode('down')],
     ['🔓 Full tracking', 'Unlock the body: shoulders, arms, legs all tracked', () => app.unlockBody()],
+    ['🧘 Steady hands', 'Smoother, calmer tracked hands (a little more lag)', () => { const A = app.settings.arms; A.smoothing = A.smoothing >= 0.75 ? 0.55 : 0.8; save(); }, () => app.settings.arms.smoothing >= 0.75],
+  ]);
+  // Face: number keys 1-4 / 9 / - toggle a mood (1 = happy = smiling, squinted eyes). Shown here so it is never a mystery.
+  const moodChip = document.createElement('button'); moodChip.style.cssText = 'display:none;width:100%;margin:4px 0;background:#5c3b1e;border-color:#a8692c';
+  moodChip.title = 'A mood is forced by a number key (1 happy, 2 sad, 3 angry, 4 surprised, 9 confused, - suspicious). Click or press 0 to clear.';
+  moodChip.onclick = () => { app.forcedMood = ''; };
+  el.append(moodChip);
+  group('Camera angles (Alt+1-9)', [...CAM_PRESETS.map(([, label], i) => [`${i + 1} ${label}`, `Alt+${i + 1}`, () => app.cameraPreset(i + 1)]),
+    ['0 Free', 'Alt+0: free camera (drag to orbit)', () => app.cameraPreset(0)]]);
+  const an = () => app.settings.animation, fc = () => app.settings.face;
+  const flip = (o, k) => { o()[k] = !o()[k]; save(); };
+  group('Idle animations', [
+    ['🙆 Idle actions', 'Scratch head / stretch / check watch when the arms are idle', () => flip(an, 'idleActions'), () => an().idleActions],
+    ['👀 Glances', 'Natural eye glances and drift', () => flip(fc, 'idleGlances'), () => fc().idleGlances],
+    ['🫁 Breathing', 'Breathing + body sway', () => { const o = an(), on = o.breathing > 0; o.breathing = on ? 0 : 1; o.idleSway = on ? 0 : 1; o.bodySway = on ? 0 : 1; save(); }, () => an().breathing > 0],
+    ['✋ Hand moves', 'Small idle hand movements', () => { an().armLife = an().armLife > 0 ? 0 : 1; save(); }, () => an().armLife > 0],
+    ['🦵 Weight shift', 'Standing weight shift between legs', () => { an().legIdle = an().legIdle > 0 ? 0 : 1; save(); }, () => an().legIdle > 0],
+    ['▶ Scratch', 'Preview: scratch head', () => app.previewIdleAction('scratch')],
+    ['▶ Stretch', 'Preview: stretch', () => app.previewIdleAction('stretch')],
+    ['▶ Watch', 'Preview: check watch', () => app.previewIdleAction('watch')],
   ]);
   group('Custom idle', [
     ['⏺ Record idle', 'Record 10 s of yourself (3 s countdown). It loops whenever the webcam is off or loses your face', () => app.recordIdle(10)],
-    ['💤 Idle on / off', 'Use your recorded idle when tracking is idle', () => app.toggleIdle()],
-    ['👁 Preview', 'Play the idle now even while you are tracked (click again to stop)', () => { const R = app.settings.rig; R.idleAlways = !R.idleAlways; if (R.idleAlways && !R.idle) app.toggleIdle(true); app.toast(R.idleAlways ? 'Idle preview on' : 'Idle preview off'); }],
+    ['💤 Idle on / off', 'Use your recorded idle when tracking is idle', () => app.toggleIdle(), () => app.settings.rig.idle],
+    ['👁 Preview', 'Play the idle now even while you are tracked (click again to stop)', () => { const R = app.settings.rig; R.idleAlways = !R.idleAlways; if (R.idleAlways && !R.idle) app.toggleIdle(true); app.toast(R.idleAlways ? 'Idle preview on' : 'Idle preview off'); }, () => app.settings.rig.idleAlways],
   ]);
   group('Background', [
-    ['◻ Transparent', 'No scene, transparent background (for OBS)', () => { Object.assign(sc(), { world: 'none', background: 'transparent' }); save(); }],
-    ['⬛ Clean colour', 'No scene, plain colour background', () => { Object.assign(sc(), { world: 'none', background: 'color' }); save(); }],
-    ['🟩 Green', 'Green screen', () => { Object.assign(sc(), { world: 'none', background: 'green' }); save(); }],
-    ['🌿 Grass', 'Grass field block scene', () => { Object.assign(sc(), { world: 'grass', background: 'color' }); save(); }],
-    ['🧱 Room', 'Minecraft room', () => { Object.assign(sc(), { world: 'room', background: 'color' }); save(); app.roomLook(); }],
-    ['🟦 Studio', 'Dark blue studio', () => { Object.assign(sc(), { world: 'studio', background: 'color' }); save(); }],
+    ['◻ Transparent', 'No scene, transparent background (for OBS)', () => { Object.assign(sc(), { world: 'none', background: 'transparent' }); save(); }, () => sc().world === 'none' && sc().background === 'transparent'],
+    ['⬛ Clean colour', 'No scene, plain colour background (pick the colour below)', () => { Object.assign(sc(), { world: 'none', background: 'color' }); save(); }, () => sc().world === 'none' && sc().background === 'color'],
+    ['🟩 Green', 'Green screen', () => { Object.assign(sc(), { world: 'none', background: 'green' }); save(); }, () => sc().world === 'none' && sc().background === 'green'],
+    ['🌿 Grass', 'Grass field block scene', () => { Object.assign(sc(), { world: 'grass', background: 'color' }); save(); }, () => sc().world === 'grass'],
+    ['🧱 Room', 'Minecraft room', () => { Object.assign(sc(), { world: 'room', background: 'color' }); save(); app.roomLook(); }, () => sc().world === 'room'],
+    ['🟦 Studio', 'Dark blue studio', () => { Object.assign(sc(), { world: 'studio', background: 'color' }); save(); }, () => sc().world === 'studio'],
   ]);
+  { // clean colour picker (also used behind the character when there is no scene)
+    const row = document.createElement('div'); row.className = 'g'; row.style.marginTop = '4px';
+    const pick = Object.assign(document.createElement('input'), { type: 'color', title: 'Clean background colour' });
+    pick.style.cssText = 'width:100%;height:22px;border:1px solid #3a4152;border-radius:4px;background:#232838;cursor:pointer';
+    pick.value = sc().bgColor || '#1d2230';
+    pick.oninput = () => { Object.assign(sc(), { bgColor: pick.value, world: 'none', background: 'color' }); save(); sync(); };
+    row.append(pick); el.lastChild.append(row);
+  }
   group('Lighting', [
     ['📸 Thumbnail', 'Punchy rim-lit thumbnail look', () => app.renderLookPreset('thumb')],
     ['💡 Studio', 'Front key + fill', () => app.renderLookPreset('studio')],
@@ -610,6 +642,10 @@ export function buildQuickPanel(app) {
   ], true);
   // sit right under the mouth meter when it is showing
   const mic = document.getElementById('mic');
-  setInterval(() => { const r = mic.offsetParent ? mic.getBoundingClientRect() : null; el.style.top = (r ? r.bottom + 6 : 48) + 'px'; }, 500);
+  setInterval(() => {
+    const r = mic.offsetParent ? mic.getBoundingClientRect() : null; el.style.top = (r ? r.bottom + 6 : 48) + 'px';
+    const m = app.forcedMood; moodChip.style.display = m ? '' : 'none'; if (m) moodChip.textContent = `😶 Mood forced: ${m} (key) ✕ clear`;
+    sync();
+  }, 500);
   return el;
 }

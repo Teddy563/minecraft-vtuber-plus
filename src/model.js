@@ -282,7 +282,7 @@ const _shDir = new THREE.Vector3(), _elbowIdle = new THREE.Quaternion(), _emoQ =
 //   lid = both lids part-closed, lidL / lidR = one eye extra, lidTilt = lids slanted (+ inner corners down: angry,
 //   - outer corners down: worried / sad), eyeH / eyeHL / eyeHR = eye whites taller, gazeX / gazeY = pupils pulled aside.
 const MOODS = {
-  happy: { lid: 0.12, lidLow: 0.35, bob: 0.03, tilt: 0.1, pitch: -0.04, bounce: 1 },   // smiling eyes: lower lids rise
+  happy: { lid: 0.12, lidLow: 0.35, tilt: 0.06, pitch: -0.04 },   // smiling eyes: lower lids rise (no bounce: it read as a constant up-down wobble)
   sad: { lid: 0.3, lidTilt: -0.55, gazeY: -0.8, pitch: 0.2, torso: 0.06, arm: 0.07, tilt: 0.04 },
   angry: { lid: 0.22, lidTilt: 0.45, still: 1, pitch: 0.12, torso: 0.1 },
   surprised: { pupil: 0.3, still: 1, eyeH: 0.25, noblink: 1, pitch: -0.12, torso: -0.06, arm: -0.06 },
@@ -623,7 +623,7 @@ export class Avatar {
       group.quaternion.copy(_idleQ).slerp(_armQ, arm.w * walkW);
       // Tracked arms held still would freeze: add a faint living sway on top (scaled by how tracked the arm is).
       const ph = side === 'left' ? 1.7 : 0, lw = (a.armLife ?? 1) * arm.w * walkW;
-      if (lw > 0.001) group.quaternion.multiply(_emoQ.setFromEuler(_emoE.set(Math.sin(t * 1.25 + ph) * 0.025 * lw, 0, Math.sin(t * 0.8 + ph) * 0.02 * lw)));
+      if (lw > 0.001) group.quaternion.multiply(_emoQ.setFromEuler(_emoE.set(Math.sin(t * 0.9 + ph) * 0.008 * lw, 0, Math.sin(t * 0.6 + ph) * 0.006 * lw)));   // barely: tracking already moves
     }
 
     // Elbows: a slight idle bend, blended towards the tracked bend. Knees: walk + weight shift.
@@ -690,13 +690,13 @@ export class Avatar {
     // ---- Idle actions: arms untracked for a while -> scratch head / stretch / check watch now and then.
     const armSeen = Math.max(pose.arms?.left?.w || 0, pose.arms?.right?.w || 0) > 0.05;
     const IA = (this.act ||= { id: '', t0: 0, dur: 0, next: t + 12, quiet: t });
-    if (armSeen || pose.emote || !a.idleActions) { IA.quiet = t; if (IA.id && t - IA.t0 < IA.dur - 0.6) IA.t0 = t - IA.dur + 0.6; }
+    if (((armSeen || !a.idleActions) && !IA.preview) || pose.emote) { IA.quiet = t; if (IA.id && t - IA.t0 < IA.dur - 0.6) IA.t0 = t - IA.dur + 0.6; }
     if (!IA.id && t > IA.next && t - IA.quiet > (a.idleActDelay ?? 8)) {
       IA.id = ['scratch', 'stretch', 'watch'][Math.floor(Math.random() * 3)]; IA.t0 = t; IA.dur = IA.id === 'stretch' ? 3.2 : 2.8;
     }
     if (IA.id) {
       const u = (t - IA.t0) / IA.dur;
-      if (u >= 1) { IA.id = ''; IA.next = t + 10 + Math.random() * 14; }
+      if (u >= 1) { IA.id = ''; IA.preview = false; IA.next = t + 10 + Math.random() * 14; }
       else {
         const w = Math.min(1, u / 0.18, (1 - u) / 0.2), ww = w * w * (3 - 2 * w);
         const arm = (group, x, y, zr) => { _emoQ.setFromEuler(_emoE.set(x, y, zr)); group.quaternion.slerp(_emoQ, ww); };

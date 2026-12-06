@@ -195,7 +195,7 @@ export class Stage {
       this.gtao.updateGtaoMaterial({ radius: 10, distanceExponent: 1.5, thickness: 4, scale: 1, samples: 16 });
       this.composer.addPass(this.gtao);
       this.bokeh = new BokehPass(this.scene, this.camera, { focus: 100, aperture: 0, maxblur: 0 });
-      this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0, 0.5, 0.92);
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0, 0.4, 0.985)   // high threshold: lights / sky glow, not the eye whites;
       this.composer.addPass(this.bokeh); this.composer.addPass(this.bloom); this.composer.addPass(new OutputPass());
       this.sizeComposer();
     }
@@ -206,7 +206,7 @@ export class Stage {
     this.bokeh.uniforms.aperture.value = dof * 0.00008;
     this.bokeh.uniforms.maxblur.value = dof * 0.012;
     this.bloom.enabled = bloom > 0;
-    this.bloom.strength = bloom * 0.6;
+    this.bloom.strength = bloom * 0.45;
   }
   sizeComposer() {
     if (!this.composer) return;

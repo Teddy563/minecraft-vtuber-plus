@@ -227,7 +227,7 @@ export const DEFAULTS = () => ({
     auto: false,              // director: cut to a camera when the character walks into its zone
     autoDelay: 0.6,           // seconds in a zone before cutting
     home: 0,                  // camera used outside every zone
-    slots: [null, null, null, null],   // whole-scene snapshots: Alt+1-4
+    slots: [null, null, null, null],   // whole-scene snapshots: Ctrl+Alt+1-4
   },
   scene: {
     background: 'color',     // color | image | transparent | green

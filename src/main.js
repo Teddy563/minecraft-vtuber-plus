@@ -10,7 +10,7 @@ import { FaceEditor } from './editor.js';
 import { autoPatches } from './faces.js';
 import { drawOverlay, drawBody } from './overlay.js';
 import { World } from './world.js';
-import { Director, shotView } from './cameras.js';
+import { Director, shotView, CAM_PRESETS } from './cameras.js';
 import { ScreenGlow } from './screenglow.js';
 import { buildSimpleBar, buildQuickPanel } from './ui.js';
 import { ArmFilter, BodyFilter } from './arms.js';
@@ -454,6 +454,19 @@ class App {
     this.settings.rig.idle = on; this.save(); this.refreshGui();
     if (on && !this.motion.idleClip) this.motion.loadIdle('/clips/idle.json').then((ok) => { if (!ok) this.toast('No idle recorded yet: press ⏺ Record idle'); });
     this.toast(on ? 'Custom idle on' : 'Custom idle off');
+  }
+
+  /** Alt+1-9 camera angles (follow the character), Alt+0 / 0 = free view. */
+  cameraPreset(n) {
+    const name = CAM_PRESETS[n - 1]?.[0];
+    if (!name) { this.director.release(); this.toast('Free camera'); return; }
+    this.director.shot({ cam: name, dur: this.settings.cameras.transition === 'smooth' ? this.settings.cameras.smoothTime : 0 });
+    this.toast(`📷 Alt+${n}: ${CAM_PRESETS[n - 1][1]}`);
+  }
+  /** Play one built-in idle action now (preview), even while the arms are tracked / posed. */
+  previewIdleAction(id) {
+    const A = this.avatar, t = A.lastT ?? 0;
+    A.act = { id, t0: t, dur: id === 'stretch' ? 3.2 : 2.8, next: t + 12, quiet: t, preview: true };
   }
 
   unlockBody() { this.settings.rig.lock = false; this.refreshGui(); this.save(); this.toast('Body unlocked: full tracking'); }
@@ -903,9 +916,12 @@ class App {
     window.addEventListener('keydown', (e) => {
       this.shiftDown = e.shiftKey;
       if (typing(e)) return;
-      // Studio cameras: Numpad 1-9 or Shift+1-9; scene slots: Alt+1-4 (Alt+Shift+1-4 saves).
-      const dig = /^(Digit|Numpad)([1-9])$/.exec(e.code);
-      if (dig && e.altKey && !e.ctrlKey && +dig[2] <= 4) { e.preventDefault(); if (e.shiftKey) this.director.saveSlot(+dig[2] - 1); else this.director.loadSlot(+dig[2] - 1); return; }
+      // Studio cameras: Numpad 1-9 or Shift+1-9; camera angle presets: Alt+1-9 (Alt+0 = free view);
+      // scene slots: Ctrl+Alt+1-4 (Ctrl+Alt+Shift+1-4 saves).
+      const dig = /^(Digit|Numpad)([0-9])$/.exec(e.code);
+      if (dig && e.altKey && e.ctrlKey && +dig[2] >= 1 && +dig[2] <= 4) { e.preventDefault(); if (e.shiftKey) this.director.saveSlot(+dig[2] - 1); else this.director.loadSlot(+dig[2] - 1); return; }
+      if (dig && e.altKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); if (!e.repeat) this.cameraPreset(+dig[2]); return; }
+      if (dig && dig[2] === '0' && (dig[1] === 'Numpad' || e.shiftKey)) return;
       if (dig && !e.ctrlKey && !e.altKey && !e.metaKey && (dig[1] === 'Numpad' || e.shiftKey)) { e.preventDefault(); if (!e.repeat) this.director.go(+dig[2] - 1); return; }
       if (e.ctrlKey || e.altKey || e.metaKey) return;
       if (e.key === 'h' || e.key === 'H') document.body.classList.toggle('hide-ui');

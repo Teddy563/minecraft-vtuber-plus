@@ -212,7 +212,8 @@ const frameAt = (F, t) => { let lo = 0, hi = F.length - 1; while (lo < hi) { con
 const _bq = new THREE.Quaternion();
 /** Blend a packed clip frame into the live pose by weight w (0 = live, 1 = clip). */
 function blendFrame(pose, p, w) {
-  for (const k of ['headYaw', 'headPitch', 'headRoll', 'lean', 'lookX', 'lookY', 'brow', 'lidL', 'lidR', 'squint', 'blinkL', 'blinkR'])
+  // head and gaze only: eyelids, squint, blinks and brows stay live / natural (a recorded squint must not stick)
+  for (const k of ['headYaw', 'headPitch', 'headRoll', 'lean', 'lookX', 'lookY'])
     if (typeof p[k] === 'number') pose[k] = lerp(pose[k] ?? 0, p[k], w);
   if (p.arms) {
     const out = {};

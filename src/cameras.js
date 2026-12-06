@@ -220,3 +220,7 @@ export class Director {
     app.toast?.(`🎬 Scene ${n + 1}`);
   }
 }
+
+/** Alt+1..9 camera angles: built-in follow shots (SHOTS above). */
+export const CAM_PRESETS = [['full', 'Full body'], ['medium', 'Medium (waist up)'], ['mcu', 'Upper body'], ['close', 'Close-up'], ['three4', 'Three-quarter'],
+  ['side', 'Side'], ['hero', 'Hero (low angle)'], ['high', 'High angle'], ['wide', 'Wide']];
