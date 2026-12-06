@@ -91,6 +91,7 @@ export function buildGui(app) {
   app.camButton = fTrack.add(camState, 'toggle').name('▶ Start webcam');
   app.deviceCtrl = fTrack.add(s.tracking, 'deviceId', { 'Default camera': '' }).name('Camera').onChange(() => { save(); if (app.tracker.running) app.startCamera(); });
   fTrack.add({ cal: () => app.calibrate() }, 'cal').name('🎯 Calibrate (look straight ahead)');
+  fTrack.add({ cal: () => app.calibrateGaze() }, 'cal').name('👁 Calibrate gaze (G): look at the lens or your screen');
   fTrack.add(s.tracking, 'showPreview').name('Show webcam preview').onChange(() => { app.applyScene(); save(); });
   fTrack.add(s.tracking, 'overlay', { 'Face outline': 'contours', 'Full mesh': 'mesh', 'Points': 'points', 'Off': 'off' }).name('Tracking overlay').onChange(save);
   fTrack.add(s.tracking, 'previewSize', { Small: 'small', Medium: 'medium', Large: 'large' }).name('Preview size').onChange(() => { app.applyScene(); save(); });
@@ -612,6 +613,7 @@ export function buildQuickPanel(app) {
     ['👀 Vanilla eyes', 'Eye whites exactly as the skin draws them', () => { Object.assign(fa(), { eyeExtra: 0, pupilSize: 1 }); reEyes(); }, () => (fa().eyeExtra ?? 0) === 0],
     ['✨ Fresh eyes', 'Slightly bigger: half a pixel of white on top, pupils exactly the skin size', () => { Object.assign(fa(), { eyeExtra: 0.5, pupilSize: 1 }); reEyes(); }, () => fa().eyeExtra === 0.5],
     ['😳 Big eyes', 'One pixel of white on top, pupils exactly the skin size', () => { Object.assign(fa(), { eyeExtra: 1, pupilSize: 1 }); reEyes(); }, () => fa().eyeExtra === 1],
+    ['🎯 Gaze centre (G)', 'Look at the lens (or your screen, if that is where you look while streaming) and click: that spot becomes eye contact', () => app.calibrateGaze()],
     ['🎭 Expressive', 'Eyes open taller when you look up, raise your brows or make a big expression; top lid drops a little when you look down', () => { fa().gazeHeight = (fa().gazeHeight ?? 1) > 0 ? 0 : 1; save(); }, () => (fa().gazeHeight ?? 1) > 0],
     ['● Pupils normal', 'Pupils as drawn on the skin', () => { fa().pupilSize = 1; reEyes(); }, () => fa().pupilSize === 1],
     ['• Small', 'Smaller pupils (more white around: reads as looking at you)', () => { fa().pupilSize = 0.75; reEyes(); }, () => fa().pupilSize === 0.75],

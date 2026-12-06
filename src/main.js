@@ -847,6 +847,27 @@ class App {
     this.toast('Calibrated: this is now your neutral pose and starting spot');
   }
 
+  /** Gaze centre only: average ~1 s of eye direction while you look where "eye contact" should be (the lens, or
+   *  your screen if that is where you look while streaming). Head and body neutral are left alone. */
+  calibrateGaze(ms = 1000) {
+    if (!this.tracker.raw) return this.toast('Start the webcam and face the camera first', true);
+    if (this._gazeCal) return;
+    const keys = ['gazeX', 'gazeY', 'irisX', 'irisY'], sum = {}, cnt = {};
+    this.toast('Keep looking where eye contact should be (the lens or your screen)…');
+    const t0 = performance.now();
+    this._gazeCal = setInterval(() => {
+      const r = this.tracker.raw;
+      if (r && r.blinkL < 0.5 && r.blinkR < 0.5) for (const k of keys) if (Number.isFinite(r[k])) { sum[k] = (sum[k] || 0) + r[k]; cnt[k] = (cnt[k] || 0) + 1; }
+      if (performance.now() - t0 < ms) return;
+      clearInterval(this._gazeCal); this._gazeCal = null;
+      if (!cnt.gazeX) return this.toast('No eyes seen: face the camera and try again', true);
+      const avg = Object.fromEntries(keys.filter((k) => cnt[k]).map((k) => [k, sum[k] / cnt[k]]));
+      Object.assign(this.settings.tracking.neutral, avg);
+      this.save();
+      this.toast('Gaze calibrated: looking there now reads as looking into the camera');
+    }, 33);
+  }
+
   // ---------------------------------------------------------------- recording
   async toggleRecording(over) {
     const r = this.recorder;
@@ -926,7 +947,7 @@ class App {
       const f = e.dataTransfer.files[0];
       if (f) this.loadImageFile(f);
     });
-    // Keys: H hide UI, C calibrate, W A S D walk / strafe (Shift runs), 1-4 9 - moods (0 clears), 5-8 wave / nod / headbang / dance.
+    // Keys: H hide UI, C calibrate, G gaze centre, W A S D walk / strafe (Shift runs), 1-4 9 - moods (0 clears), 5-8 wave / nod / headbang / dance.
     this.keys ||= new Set();
     const typing = (e) => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || e.target.isContentEditable;
     window.addEventListener('keydown', (e) => {
@@ -942,6 +963,7 @@ class App {
       if (e.ctrlKey || e.altKey || e.metaKey) return;
       if (e.key === 'h' || e.key === 'H') document.body.classList.toggle('hide-ui');
       if (e.key === 'c' || e.key === 'C') this.calibrate();
+      if ((e.key === 'g' || e.key === 'G') && !e.repeat) this.calibrateGaze();
       if ((e.key === 'r' || e.key === 'R') && !e.repeat) this.toggleRecording();
       if (/^Key[WASD]$/.test(e.code)) this.keys.add(e.code);
       if (e.repeat || !this.settings.emotes.hotkeys) return;
