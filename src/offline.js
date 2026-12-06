@@ -5,6 +5,7 @@
 //   await app.offline.mocap(videoFile, { fps: 30, name: 'dance' })  -> clip saved to /clips/dance.json (and returned)
 //   await app.offline.render({ timeline: [...] | clip: '/clips/dance.json', seconds, fps: 30, size: [1920, 1080], name, alpha })
 //                                                                   -> renders/<name>.mp4 (alpha: .webm with transparency)
+import { smoothLandmarks, smoothFace } from './clipsmooth.js';
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
 
 export class Offline {
@@ -21,8 +22,9 @@ export class Offline {
     perf.maxFps = 0;            // every stepped frame renders
     app.recording = true;       // render even when the tab is hidden
     app.last = app.lastRender = clock;
+    const advance = (ms) => { clock += ms; };
     const step = (ms) => { clock += ms; this.stepping = true; try { app.frame(); } finally { this.stepping = false; } };
-    try { return await fn(step); } finally {
+    try { return await fn(step, advance); } finally {
       performance.now = real;
       Object.assign(perf, { maxFps: keep.maxFps, interpolate: keep.interpolate });
       app.recording = keep.recording;
@@ -31,9 +33,14 @@ export class Offline {
     }
   }
 
-  /** Frame-accurate motion capture: seek every frame of the video, track it, record the pose at exactly 1/fps. */
-  async mocap(file, { fps = 30, name = (file.name || 'clip').replace(/\.\w+$/, ''), save = true, onProgress } = {}) {
-    const app = this.app, tr = app.tracker;
+  /**
+   * Frame-accurate motion capture in two passes.
+   * 1) Track every video frame (exact 1/fps seek) and keep the raw face + body landmarks.
+   * 2) Smooth the whole clip at once (visibility-weighted, past AND future frames: no lag, short dropouts filled),
+   *    then replay the cleaned landmarks through the normal solvers with light live filtering and record the pose.
+   */
+  async mocap(file, { fps = 30, name = (file.name || 'clip').replace(/\.\w+$/, ''), save = true, smooth = true, onProgress } = {}) {
+    const app = this.app, tr = app.tracker, S = app.settings;
     await app.trackerReady;
     app.motion.stop();
     await app.startVideo(file);                      // same path as live video tracking (filters reset, mirror setting)
@@ -42,20 +49,44 @@ export class Offline {
     const n = Math.floor(v.duration * fps);
     let frames;
     const keepEvery = tr.bodyEvery; tr.bodyEvery = 1;   // body tracked on every video frame (live may skip frames)
+    const keepSmooth = [S.tracking.smoothing, S.arms.smoothing, S.legs.smoothing];
     try {
-      frames = await this.withClock(async (step) => {
-        app.motion.recStart();
+      frames = await this.withClock(async (step, advance) => {
+        // Pass 1: raw landmarks of every frame
+        const raw = [];
         for (let i = 0; i < n; i++) {
           await new Promise((ok) => { v.onseeked = ok; v.currentTime = Math.min(v.duration - 1e-3, (i + 0.5) / fps); });
-          tr.newFrame = true; tr.lastVideoTime = -1;   // let poll() take this frame
-          step(1000 / fps);
-          this.progress = (i + 1) / n; onProgress?.(this.progress);
-          if (i % 15 === 0) { app.status?.(`Motion capture ${Math.round(this.progress * 100)}%`, 'warn', true); await nextFrame(); }
+          tr.newFrame = true; tr.lastVideoTime = -1;
+          advance(1000 / fps);
+          tr.poll();
+          raw.push({ face: tr.raw && { ...tr.raw }, landmarks: tr.landmarks, image: tr.poseImage?.map((p) => ({ ...p })) ?? null, world: tr.poseWorld?.map((p) => ({ ...p })) ?? null });
+          this.progress = (i + 1) / n / 2; onProgress?.(this.progress);
+          if (i % 15 === 0) { app.status?.(`Motion capture: tracking ${Math.round(this.progress * 200)}%`, 'warn', true); await nextFrame(); }
         }
+        if (smooth) { smoothLandmarks(raw); smoothFace(raw.map((r) => r.face)); }
+        // Pass 2: replay through the solvers. The clip is already clean, so the live filters only need to be light.
+        if (smooth) { S.tracking.smoothing = Math.min(S.tracking.smoothing, 0.2); S.arms.smoothing = Math.min(S.arms.smoothing, 0.15); S.legs.smoothing = Math.min(S.legs.smoothing, 0.15); }
+        for (const f of [app.filter, app.armFilter, app.bodyFilter, app.legFilter]) f?.reset();
+        let k = -1;
+        const poll = tr.poll;
+        tr.poll = () => { if (k < 0) return false; const r = raw[k]; k = -1;
+          tr.raw = r.face; tr.landmarks = r.landmarks; if (r.landmarks) tr.lastLandmarks = r.landmarks;
+          tr.poseImage = r.image; tr.poseWorld = r.world; tr.seq++; tr.lastSeen = performance.now(); return true; };
+        try {
+          app.motion.recStart();
+          for (let i = 0; i < n; i++) {
+            k = i; step(1000 / fps);
+            this.progress = 0.5 + (i + 1) / n / 2; onProgress?.(this.progress);
+            if (i % 30 === 0) { app.status?.(`Motion capture: solving ${Math.round((i + 1) / n * 100)}%`, 'warn', true); await nextFrame(); }
+          }
+        } finally { tr.poll = poll; }
         const f = app.motion.rec; app.motion.rec = null;
         return f;
       });
-    } finally { tr.bodyEvery = keepEvery; app.endVideo?.(); tr.stop(); }
+    } finally {
+      [S.tracking.smoothing, S.arms.smoothing, S.legs.smoothing] = keepSmooth;
+      tr.bodyEvery = keepEvery; app.endVideo?.(); tr.stop();
+    }
     const clip = { name, fps, frames };
     if (save) await fetch(`/api/clip/${encodeURIComponent(name)}`, { method: 'PUT', body: JSON.stringify(clip) });
     app.status?.(`Motion clip saved: /clips/${name}.json (${frames.length} frames)`, 'ok');

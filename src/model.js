@@ -546,8 +546,8 @@ export class Avatar {
       else if (F.kind === 1) arm.rotation.z += F.side * 0.14 * fw;
       else arm.rotation.x -= 0.08 * fw;
     }
-    g.rightLeg.rotation.set(0, 0, 0);
-    g.leftLeg.rotation.set(0, 0, 0);
+    g.rightLeg.rotation.set(0, 0, 0, 'YXZ');   // YXZ: a tracked pelvis turn (y) is applied outside swing / splay
+    g.leftLeg.rotation.set(0, 0, 0, 'YXZ');
 
     // ---- Locomotion: walk / strafe / run (Fresh-Moves-like), plus a weight shift when standing.
     // Works with bendable knees (shin bones) and with rigid legs (whole-limb swing).
@@ -600,6 +600,7 @@ export class Avatar {
         const swing = jk ? T.rx : T.rx + 0.5 * T.knee;   // rigid legs point between thigh and shin
         leg.rotation.x += (swing - leg.rotation.x) * T.w;
         leg.rotation.z += (T.rz - leg.rotation.z) * T.w;
+        leg.rotation.y += ((T.ry || 0) - leg.rotation.y) * T.w;
         const kt = jk ? T.knee : 0;
         if (side === 'left') kL += (kt - k) * T.w; else kR += (kt - k) * T.w;
         feet.push(12 + ((jk ? l1 * Math.cos(T.rx) + l2 * Math.cos(T.rx + T.knee) : 12 * Math.cos(swing)) - 12) * T.w);   // how far below the hip this foot is

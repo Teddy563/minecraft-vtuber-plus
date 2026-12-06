@@ -293,7 +293,7 @@ class App {
     const p = (this._rp ||= {
       headYaw: 0, headPitch: 0, headRoll: 0, lean: 0, blinkL: false, blinkR: false, mouthLevel: 0, talk: 0, t: 0, lookX: 0, lookY: 0, brow: 0, lidL: 0, lidR: 0, squint: 0, walk: { x: 0, z: 0, run: false }, mood: '', emote: '', emoteT: 0, turn: 0, eyes: null,
       body: { roll: 0, yaw: 0, lean: 0, fwd: 0, shift: 0, w: 0, spaceX: 0, spaceZ: 0 },
-      legs: { sit: 0, left: { rx: 0, rz: 0, knee: 0, w: 0 }, right: { rx: 0, rz: 0, knee: 0, w: 0 } },
+      legs: { sit: 0, left: { rx: 0, rz: 0, knee: 0, w: 0, ry: 0 }, right: { rx: 0, rz: 0, knee: 0, w: 0, ry: 0 } },
       arms: { left: { q: new THREE.Quaternion(), qe: new THREE.Quaternion(), w: 0, seen: false }, right: { q: new THREE.Quaternion(), qe: new THREE.Quaternion(), w: 0, seen: false } },
     });
     p.t += dt;
@@ -308,7 +308,7 @@ class App {
       for (const k in pb) pb[k] += ((rb?.[k] ?? 0) - pb[k]) * a;
       const pl = p.legs;
       pl.sit += ((r.legs?.sit ?? 0) - pl.sit) * a;
-      for (const side of ['left', 'right']) { const s = r.legs?.[side] ?? [0, 0, 0, 0], d = pl[side]; d.rx += (s[0] - d.rx) * a; d.rz += (s[1] - d.rz) * a; d.knee += (s[2] - d.knee) * a; d.w += (s[3] - d.w) * a; }
+      for (const side of ['left', 'right']) { const s = r.legs?.[side] ?? [0, 0, 0, 0], d = pl[side]; d.rx += (s[0] - d.rx) * a; d.rz += (s[1] - d.rz) * a; d.knee += (s[2] - d.knee) * a; d.w += (s[3] - d.w) * a; d.ry += ((s[4] || 0) - d.ry) * a; }
       for (const side of ['left', 'right']) {
         const src = r.arms?.[side], dst = p.arms[side];
         if (!src) { dst.w = 0; continue; }
@@ -742,7 +742,7 @@ class App {
     const r = this.tracker.raw, b = this.bodyFilter.raw, old = this.settings.tracking.neutral;
     if (!r && !b.valid) return this.toast('Start the webcam and face the camera first', true);
     // Shoulders and hips (hip centre / width = the room-scale origin) are always taken; the face only when it is visible.
-    const sh = b.valid ? { shoulderX: b.sx, shRoll: b.roll, shYaw: b.yaw, shFwd: b.fwd ?? 0, shW: b.width, hipX: b.hx || 0.5, hipW: b.hw } : {};
+    const sh = b.valid ? { shoulderX: b.sx, shRoll: b.roll, shYaw: b.yaw, shFwd: b.fwd ?? 0, shW: b.width, hipX: b.hx || 0.5, hipW: b.hw, spineLean: b.tilt ?? 0 } : {};
     const face = r ? { yaw: r.yaw, pitch: r.pitch, roll: r.roll, x: r.x, y: r.y, gazeX: r.gazeX, gazeY: r.gazeY, irisX: r.irisX, irisY: r.irisY, browUp: r.browUp, browDown: r.browDown } : {};
     this.settings.tracking.neutral = { ...old, ...sh, ...face };
     this.bodyFilter.auto = {};

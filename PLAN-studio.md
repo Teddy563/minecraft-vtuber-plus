@@ -58,7 +58,7 @@ DONE (commit 1eec437):
   - Glass and water sorting.
   - Map size: cap the face count.
 
-## 4. Tracking accuracy (tracking.js, arms.js, legs.js)
+## 4. Tracking accuracy (tracking.js, arms.js, legs.js) — items 3-5 DONE (clipsmooth.js, two-pass `offline.mocap`)
 Ranked by win per effort:
 1. ~~Frame-stepped offline video~~ (DONE: `offline.mocap`).
 2. Heavy model for offline (DONE: option).

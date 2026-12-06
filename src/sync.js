@@ -53,7 +53,7 @@ export class Link {
 
 /** Pose -> compact JSON-able object (quaternions as arrays). */
 export function packPose(p) {
-  const leg = (l) => [l.rx, l.rz, l.knee, l.w].map((v) => +v.toFixed(4));   // swing, splay, knee bend, weight
+  const leg = (l) => [l.rx, l.rz, l.knee, l.w, l.ry || 0].map((v) => +v.toFixed(4));   // swing, splay, knee bend, weight, yaw (pelvis turn)
   const arm = (a) => a && { q: a.q.toArray(), qe: a.qe.toArray(), w: +a.w.toFixed(3), seen: a.seen };
   return {
     type: 'pose',

@@ -5,7 +5,7 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node tests/migrate.test.mjs && node tests/body.test.mjs && node tests/mapnbt.test.mjs"
+    "test": "node tests/migrate.test.mjs && node tests/body.test.mjs && node tests/mapnbt.test.mjs && node tests/clipsmooth.test.mjs"
   },
   "type": "commonjs",
   "dependencies": {

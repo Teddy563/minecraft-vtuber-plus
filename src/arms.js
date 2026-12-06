@@ -345,9 +345,10 @@ export class BodyFilter {
   constructor() {
     this.out = { roll: 0, yaw: 0, lean: 0, fwd: 0, shift: 0, w: 0, spaceX: 0, spaceZ: 0 };
     this.raw = { valid: false, roll: 0, yaw: 0, sx: 0.5, fwd: 0, width: 0, hx: 0, hw: 0 };   // unfiltered-ish measurement, for calibrate()
-    this.eu = { roll: new OneEuro(), yaw: new OneEuro(), sx: new OneEuro(), fwd: new OneEuro(), spx: new OneEuro(), spw: new OneEuro() };
+    this.eu = { roll: new OneEuro(), yaw: new OneEuro(), sx: new OneEuro(), fwd: new OneEuro(), tilt: new OneEuro(), spx: new OneEuro(), spw: new OneEuro() };
+    this.hipK = 0;   // 0..1 blend: lean from the spine (hips in view) vs from the shoulder offset
     this.auto = {}; this.spSrc = '';   // room-scale origin used when the user hasn't calibrated (first frame seen), and which landmarks measured last
-    this.vis = false; this.lost = 0; this.img = undefined; this.acc = 0; this.m = { roll: 0, yaw: 0, sx: 0.5, fwd: 0, width: 0 };
+    this.vis = false; this.lost = 0; this.img = undefined; this.acc = 0; this.m = { roll: 0, yaw: 0, sx: 0.5, fwd: 0, width: 0, tilt: 0 };
   }
 
   reset() { this.vis = false; this.out.w = 0; for (const e of Object.values(this.eu)) e.reset(); this.raw.valid = false; this.auto = {}; this.spSrc = ''; }
@@ -365,7 +366,7 @@ export class BodyFilter {
       const th = this.vis ? 0.3 : 0.5;
       this.vis = on && vis(11) >= th && vis(12) >= th && fr(11) && fr(12);
       if (this.vis) {
-        const sgn = mirror ? -1 : 1, mc = minCutoff(tr.smoothing);
+        const sgn = mirror ? -1 : 1, mc = minCutoff(tr.smoothing) * (0.3 + 0.7 * Math.min(vis(11), vis(12)));   // less trusted landmarks: smoother
         // avatar-left shoulder is the subject's right one when mirrored
         const L = mirror ? 12 : 11, R = mirror ? 11 : 12, f = this.eu;
         const dx = (world[L].x - world[R].x) * sgn, dy = -(world[L].y - world[R].y), dz = -(world[L].z - world[R].z);
@@ -374,16 +375,22 @@ export class BodyFilter {
         const sx = ((image[11].x + image[12].x) / 2) * sgn;   // image midpoint, avatar-x orientation (offset cancels vs neutral below)
         m.width = Math.hypot(image[11].x - image[12].x, image[11].y - image[12].y);
         if (vis(23) >= 0.5 && vis(24) >= 0.5) {
-          const hy = (world[23].y + world[24].y) / 2, hz = (world[23].z + world[24].z) / 2, sy = (world[11].y + world[12].y) / 2, sz = (world[11].z + world[12].z) / 2;
+          const hx = (world[23].x + world[24].x) / 2, hy = (world[23].y + world[24].y) / 2, hz = (world[23].z + world[24].z) / 2;
+          const sx3 = (world[11].x + world[12].x) / 2, sy = (world[11].y + world[12].y) / 2, sz = (world[11].z + world[12].z) / 2;
           m.fwd = Math.atan2(-(sz - hz), -(sy - hy));
-        } else m.fwd = null;
+          m.tilt = Math.atan2((sx3 - hx) * sgn, -(sy - hy));   // sideways spine tilt, + = shoulders towards avatar-left
+          // torso yaw: shoulder line and hip line together (the shoulders alone twist with every arm reach)
+          const hdx = (world[L + 12].x - world[R + 12].x) * sgn, hdz = -(world[L + 12].z - world[R + 12].z);
+          if (Math.abs(hdx) > 0.05 && Math.abs(dx) > 0.05) m.yaw = 0.6 * m.yaw + 0.4 * -Math.atan2(hdz, hdx);
+        } else { m.fwd = null; m.tilt = null; }
         m.sx = sx;
         const hipsOK = vis(23) >= th && vis(24) >= th && fr(23) && fr(24);
         const hx = hipsOK ? (image[23].x + image[24].x) / 2 : 0, hw = hipsOK ? Math.hypot(image[23].x - image[24].x, image[23].y - image[24].y) : 0;
-        this.raw = { valid: true, roll: m.roll, yaw: m.yaw, sx: (image[11].x + image[12].x) / 2, fwd: m.fwd, width: m.width, hx, hw };
+        this.raw = { valid: true, roll: m.roll, yaw: m.yaw, sx: (image[11].x + image[12].x) / 2, fwd: m.fwd, width: m.width, hx, hw, tilt: m.tilt };
         this.t = {
           roll: f.roll.step(m.roll, dtF, mc, 2), yaw: f.yaw.step(m.yaw, dtF, mc * 0.7, 1),
           sx: f.sx.step(sx, dtF, mc, 2),
+          tilt: m.tilt == null ? null : f.tilt.step(m.tilt, dtF, mc, 2),
           fwd: m.fwd == null ? (n.shW > 0 ? (m.width / n.shW - 1) * 0.8 : 0) + (n.shFwd || 0) : f.fwd.step(m.fwd, dtF, mc, 2),
           sp: settings.space.enabled ? this.space(this.raw, n, sgn, dtF, mc) : null,
         };
@@ -398,7 +405,9 @@ export class BodyFilter {
       const w = o.w;
       o.roll = clampN((t.roll - (n.shRoll || 0)) * b.roll, -1, 1) * w;
       o.yaw = clampN((t.yaw - (n.shYaw || 0)) * b.yaw, -1.6, 1.6) * w;
-      o.lean = clampN(-ex * b.lean * 1.5, -0.8, 0.8) * w;
+      this.hipK += ((t.tilt == null ? 0 : 1) - this.hipK) * Math.min(1, dt * 4);   // ease between the two lean sources
+      const lean = t.tilt == null ? -ex * 1.5 : this.hipK * -(t.tilt - (n.spineLean || 0)) + (1 - this.hipK) * -ex * 1.5;
+      o.lean = clampN(lean * b.lean, -0.8, 0.8) * w;
       o.shift = clampN(ex * b.shift * 30, -6, 6) * w;
       o.fwd = clampN((t.fwd - (n.shFwd || 0)) * b.forward, -0.6, 0.9) * w;
       // Room scale: metres -> blocks (1 block = 16 px), scaled and clamped to a radius.

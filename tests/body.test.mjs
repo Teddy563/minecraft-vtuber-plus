@@ -88,4 +88,22 @@ S.space.enabled = false; r = place(() => frame({ legs: false, cx: 0.9 })); asser
 S.tracking.neutral = DEFAULTS().tracking.neutral; const B2 = new BodyFilter();
 for (let i = 0; i < 60; i++) { const { img, wld } = frame({ legs: false, cx: 0.7 }); r = B2.update(img, wld, S, 1 / 30); }
 near(r.spaceX, 0, 0.05, 'uncalibrated: first spot is the origin');
+// 7. Turned body (whole subject rotated about the vertical): straight legs read as yawed legs, not splayed; leg yaw follows the torso yaw.
+const turn = (fr, a) => { for (const p of fr.wld) { const x = p.x, z = p.z; p.x = x * Math.cos(a) + z * Math.sin(a); p.z = -x * Math.sin(a) + z * Math.cos(a); } return fr; };
+L = new LegFilter(); o = run(L, () => turn(frame({ thigh: [0, -s45, s45] }), 0.5));
+near(o.left.rz, 0, 0.05, 'turned: no false splay'); near(o.left.rx, -Math.PI / 4, 0.05, 'turned: swing still measured in the pelvis frame');
+near(Math.abs(o.left.ry), 0.5, 0.05, 'turned: leg yaw = pelvis turn');
+const BT = new BodyFilter(); S.tracking.neutral = DEFAULTS().tracking.neutral; let bt;
+for (let i = 0; i < 90; i++) { const { img, wld } = turn(frame(), 0.5); bt = BT.update(img, wld, S, 1 / 30); }
+assert(Math.sign(bt.yaw) === Math.sign(o.left.ry) && Math.abs(bt.yaw) > 0.3, `leg yaw turns with the torso (${bt.yaw} / ${o.left.ry})`);
+
+// 8. Bone-length gate: one frame with a 60% too long, wrong-way thigh is ignored.
+L = new LegFilter(); run(L, () => frame({ thigh: [0, -s45, s45] }));
+o = run(L, () => { const fr = frame({ thigh: [0, -s45, -s45] }); fr.wld[25].y += 0.25; return fr; }, 1);
+near(o.left.rx, -Math.PI / 4, 0.02, 'implausible bone length is rejected'); assert(o.left.w > 0.9, 'gated frame keeps the leg');
+
+// 9. Lean from the spine: shoulders shifted sideways over the hips (in world space) = lean, no image offset needed.
+const BL = new BodyFilter(); S.tracking.neutral = DEFAULTS().tracking.neutral; let bl;
+for (let i = 0; i < 90; i++) { const fr = frame(); fr.wld[11].x += 0.1; fr.wld[12].x += 0.1; bl = BL.update(fr.img, fr.wld, S, 1 / 30); }
+near(bl.lean, -Math.atan2(0.1, 0.5), 0.03, 'spine tilt lean (shoulders to the subject left = avatar left, negative lean)');
 console.log('body ok');

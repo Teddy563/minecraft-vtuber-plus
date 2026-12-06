@@ -176,4 +176,4 @@ export class Motion {
     pose.turn = C.turn; pose.eyes = null;
   }
 }
-const leg = (a) => ({ rx: a[0], rz: a[1], knee: a[2], w: a[3] });
+const leg = (a) => ({ rx: a[0], rz: a[1], knee: a[2], w: a[3], ry: a[4] || 0 });
