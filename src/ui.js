@@ -312,6 +312,7 @@ export function buildGui(app) {
   fLight.add(s.lighting, 'hemiIntensity', 0, 3, 0.01).name('Sky/ground intensity').onChange(relight);
   fLight.add(s.lighting, 'shadows').name('Shadows').onChange(relight);
   fLight.add({ go: () => app.renderLookPreset() }, 'go').name('🎬 Render look (Mine-imator style)');
+  fLight.add({ go: () => app.renderLookPreset('thumb') }, 'go').name('📸 Thumbnail (punchy, rim-lit)');
   fLight.add({ go: () => app.renderLookPreset('studio') }, 'go').name('💡 Studio (front key + fill)');
   fLight.add({ go: () => app.renderLookPreset('sunset') }, 'go').name('🌅 Backlit (sunset)');
   const fLook = fLight.addFolder('Render look');

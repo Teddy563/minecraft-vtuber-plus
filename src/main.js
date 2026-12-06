@@ -428,6 +428,15 @@ class App {
         rimFresnel: 0, edgeGlimmer: 1.0, edgeWidth: 0.07, edgeAmbient: 0.06 });
       L.lights = [light('Front key (softbox)', '#fff4e6', 2.2, 25, 35, 70, true), light('Front fill', '#dde8ff', 0.8, -35, 12, 55),
         light('Sun (side)', '#ffe2b8', 1.0, 60, 45, 10), light('Back rim (white)', '#ffffff', 1.3, -40, 40, -55), light('Back rim (warm)', '#ffd9a8', 1.1, 45, 35, -50)];
+    } else if (kind === 'thumb') {
+      // Mine-imator / Blender thumbnail look: punchy ACES colour, bright warm key from top-front-left with crisp shadows,
+      // shadow side filled by blue sky (never grey), strong cool + warm back rims and bright pixel-edge highlights.
+      Object.assign(L, { toneMapping: 'aces', exposure: 1.0, contrast: 1.15, saturation: 1.22, ambientColor: '#d6e8ff', ambientIntensity: 0.3,
+        skyColor: '#86bcff', groundColor: '#7a8f5a', hemiIntensity: 1.1, shadows: true, shadowRadius: 2.5, shadowIntensity: 0.75, fitShadow: true,
+        rimFresnel: 0, edgeGlimmer: 1.1, edgeWidth: 0.07, edgeAmbient: 0.08 });
+      L.lights = [light('Sun key (top-front-left)', '#fff8ef', 3.2, -32, 52, 46, true), light('Sky fill (front-right)', '#bcd8ff', 0.7, 40, 18, 50),
+        light('Rim (cool, back-right)', '#dff0ff', 3.4, 42, 38, -50), light('Rim (warm, back-left)', '#ffd7a0', 2.2, -48, 30, -42)];
+      Object.assign(s.scene, { ao: 1.0, bloom: 0.15, dof: Math.min(s.scene.dof ?? 0, 0.2) });   // crisp background, light glow
     } else if (kind === 'sunset') {
       Object.assign(L, { toneMapping: 'agx', exposure: 1.1, ambientColor: '#ffd9ee', ambientIntensity: 0.3, skyColor: '#ff9fc8', groundColor: '#4a3a7a', hemiIntensity: 0.85, shadows: true,
         shadowRadius: 4, shadowIntensity: 0.6, fitShadow: true, contrast: 1.1, saturation: 1.25, rimFresnel: 0, edgeGlimmer: 0.6, edgeAmbient: 0.04, edgeWidth: 0.06 });
@@ -439,7 +448,8 @@ class App {
     }
     Object.assign(s.model, { ao: 0.6, aoOuter: 0.2 });
     this.applyLighting(); this.rebuildModel(); this.renderLights?.(); this.refreshGui(); this.save();
-    this.toast(kind === 'sunset' ? 'Backlit sunset look applied' : kind === 'studio' ? 'Studio lights applied (front key + fill, sun on the side)' : 'Render look applied');
+    if (kind === 'thumb') this.applyScene();
+    this.toast(kind === 'thumb' ? 'Thumbnail look applied (Mine-imator style)' : kind === 'sunset' ? 'Backlit sunset look applied' : kind === 'studio' ? 'Studio lights applied (front key + fill, sun on the side)' : 'Render look applied');
   }
   applyScene() {
     // In OBS the background is usually transparent so the model sits on top of your scene.
