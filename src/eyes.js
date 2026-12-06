@@ -102,7 +102,7 @@ export class EyeLayer {
       const open = settings.face.trackOpenness ? Math.max(Math.max(0, (pose.squint || 0) - 0.5) * 0.5, (Math.max(0, -ly) * 0.5) / E.h) : 0;
       // Mood lids: both, plus a per-eye extra; a slant needs a little lid showing so its diagonal edge reads.
       const tiltAmt = Math.abs(md.lidTilt || 0), moodLid = (md.lid || 0) + (E.left ? md.lidL || 0 : md.lidR || 0) + 0.2 * tiltAmt;
-      const target = Math.max(lid, open, moodLid, (settings.face.gazeHeight ?? 1) * 0.35 * Math.max(0, -ly));
+      const target = Math.max(lid, open, moodLid, (settings.face.gazeHeight ?? 1) * 0.25 * Math.max(0, -ly));
       E.close += (target - E.close) * Math.min(1, dt * (target > E.close ? 32 : 18));   // the lid slides down (~0.1 s) and back up a bit slower, like Fresh Animations
       const lowT = (md.lidLow || 0) + (E.left ? md.lidLowL || 0 : md.lidLowR || 0);   // lower lid rising: smiling / sleepy eyes
       E.low += (lowT - E.low) * Math.min(1, dt * 20);
@@ -110,9 +110,9 @@ export class EyeLayer {
       const tilt = (md.lidTilt || 0) * (1 - Math.max(0, lid - 0.5) * 2);   // a blink flattens the slant
       // Fresh-style gaze height (gazeHeight): looking up / raising brows opens the eye taller, looking down drops the top lid a little.
       const gh = settings.face.gazeHeight ?? 1, up = Math.max(0, ly), br = Math.max(0, pose.brow || 0);
-      const gT = gh * (0.75 * up + 1.0 * br);
+      const gT = gh * Math.min(0.5, 0.5 * up + 0.5 * br);   // vanilla-friendly: at most half a pixel
       E.gx = (E.gx ?? 0) + (gT - (E.gx ?? 0)) * Math.min(1, dt * 14);
-      const ext = (md.eyeH || 0) + (E.left ? md.eyeHL || 0 : md.eyeHR || 0) + 0.6 * Math.abs(tilt) + E.gx;
+      const ext = Math.max((md.eyeH || 0) + (E.left ? md.eyeHL || 0 : md.eyeHR || 0), E.gx) + 0.6 * Math.abs(tilt);   // gaze and mood growth don't stack
       E.white.scale.y = 1 + ext / E.h; E.white.position.y = E.cy0 + ext / 2;
       this.shapeLid(E, E.top0 + ext, E.h + ext, tilt);
       // closed: 0..1 (+ closedL / closedR per eye), closedStyle: 'line' | 'happy' | 'sad'

@@ -256,18 +256,19 @@ class App {
   stepGate(pose, now) {
     const mode = this.settings.animation.stepping;
     if (mode !== 'twos' && mode !== 'auto') return true;
-    const S = (this._step ||= { last: -1e9, t: now, yaw: 0, pitch: 0, roll: 0, ql: null, qr: null, speed: 0 });
+    const S = (this._step ||= { last: -1e9, t: now, speed: 0 });
     let fast = false;
     if (mode === 'auto') {
-      // Motion speed: head turn rate + arm rotation rate, smoothed; walking and emotes count as fast.
-      const dt = Math.max(1e-3, (now - S.t) / 1000), arm = (a, k) => {
-        if (!a?.q || a.w < 0.05) return 0;
-        const prev = S[k]; S[k] = a.q.clone?.() ?? null;
-        return prev ? 2 * Math.acos(Math.min(1, Math.abs(prev.dot(a.q)))) * a.w : 0;
-      };
-      const head = Math.abs(pose.headYaw - S.yaw) + Math.abs(pose.headPitch - S.pitch) + Math.abs(pose.headRoll - S.roll);
-      const rate = (head + arm(pose.arms?.left, 'ql') + arm(pose.arms?.right, 'qr')) / dt;
-      S.yaw = pose.headYaw; S.pitch = pose.headPitch; S.roll = pose.headRoll; S.t = now;
+      // Motion speed: how fast the character itself turns (head, arms, body), whatever drives it (tracking,
+      // timelines, emotes, idle actions); changes land only on held updates, so the smoothing averages them.
+      const dt = Math.max(1e-3, (now - S.t) / 1000), G = this.avatar.groups;
+      let ang = 0;
+      for (const k of ['head', 'rightArm', 'leftArm', 'body']) {
+        const q = G[k]?.quaternion; if (!q) continue;
+        if (S[k]) ang += 2 * Math.acos(Math.min(1, Math.abs(S[k].dot(q))));
+        (S[k] ||= q.clone()).copy(q);
+      }
+      const rate = ang / dt; S.t = now;
       S.speed += (rate - S.speed) * Math.min(1, dt * 10);
       const w = pose.walk, moving = w && (w.x || w.z);
       fast = S.speed > (this.settings.animation.stepFast ?? 2.5) || moving || !!pose.emote;
