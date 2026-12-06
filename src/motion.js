@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { packPose } from './sync.js';
 
 const X = new THREE.Vector3(1, 0, 0), E = new THREE.Euler();
-const EASE = {
+export const EASE = {
   linear: (u) => u,
   smooth: (u) => u * u * (3 - 2 * u),
   pop: (u) => 1 + 2.7 * (u - 1) ** 3 + 1.7 * (u - 1) ** 2,   // ease-out-back: overshoots a little, then settles
@@ -80,15 +80,25 @@ export class Motion {
     this.active = true;
   }
 
-  /** Timeline: [{ t, pose | clip, dur, ease, x, z, turn, speed, loop }] (seconds from now). */
+  /** Timeline (a scene): [{ t, pose | clip, dur, ease, x, z, turn, speed, loop }] (seconds from now), plus camera items
+   *  { t, cam | orbit | push | fov } (see Director.shot) and { t, end: true }. Or { items, record: { res, fps } } to record it. */
   async play(items) {
     const list = [...(Array.isArray(items) ? items : items?.items || [])].sort((a, b) => a.t - b.t);
     await Promise.all(list.filter((k) => typeof k.clip === 'string').map(async (k) => { k.clip = await (await fetch(k.clip)).json(); }));
-    this.timeline = { items: list, t: 0, i: 0 };
-    this.active = true;
+    const rec = !Array.isArray(items) && items?.record, R = this.app.recorder;
+    // live recording (never the mic); an offline render already captures every frame itself
+    const recording = !!(rec && R && !R.active && !this.app.offline?.busy);
+    if (recording) await R.start({ ...rec, audio: false });
+    this.timeline = { items: list, t: 0, i: 0, rec: recording };
+    if (list.some((k) => k.pose || k.clip)) this.active = true;   // camera-only scenes keep live tracking
   }
 
-  stop() { this.active = false; this.tw = this.clip = this.timeline = null; const A = this.app.avatar; if (A?.act?.held) A.act = null; }
+  stop() {
+    if (this.timeline?.rec) this.app.recorder.stop();
+    this.active = false; this.tw = this.clip = this.timeline = null;
+    this.app.director?.release();
+    const A = this.app.avatar; if (A?.act?.held) A.act = null;
+  }
 
   /** Commands from the link / HTTP: { pose, clip, timeline, stop, rec: 'start'|'stop', ...options }. */
   command(m) {
@@ -119,9 +129,11 @@ export class Motion {
       T.t += dt;
       while (T.i < T.items.length && T.items[T.i].t <= T.t) {
         const k = T.items[T.i++];
+        if (k.end) { this.stop(); return; }
         if (k.clip) this.playClip(k.clip, k); else if (k.pose) this.to(k.pose, k);
+        if (k.cam != null || k.orbit || k.push || k.fov) this.app.director?.shot(k);
       }
-      if (T.i >= T.items.length && !this.tw && !this.clip) this.timeline = null;
+      if (T.i >= T.items.length && !this.tw && !this.clip && !T.rec) this.timeline = null;
     }
     if (!this.active) return;
     if (this.clip) return this.applyClip(pose, dt);

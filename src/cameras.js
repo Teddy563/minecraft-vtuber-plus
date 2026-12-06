@@ -1,53 +1,179 @@
 // Studio cameras: saved shots (PC front, side, CCTV corner...), switched by hotkey with a cut or a smooth move,
-// plus an optional "director" that cuts to a camera when the character walks into that camera's zone.
+// plus an optional "director" that cuts to a camera when the character walks into that camera's zone,
+// and follow shots (SHOTS) that stay framed on the character while it moves, driven by scene timelines.
 // Units: positions in skin pixels (1 block = 16); zones in blocks around the room origin.
 
 import { DEFAULT_CAMERAS } from './settings.js';
+import { EASE } from './motion.js';
 export { DEFAULT_CAMERAS };
 
-const ease = (u) => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+/** Follow shots: pos / target offsets in skin pixels from the character root (feet at y 0, character 32 tall), fov in degrees.
+ *  facing: the shot turns with the character; otherwise it only translates with it. */
+export const SHOTS = {
+  establish: { pos: [-50, 64, 240], target: [-56, 18, 0], fov: 36 },
+  wide: { pos: [-24, 30, 160], target: [-32, 18, 0], fov: 30 },
+  full: { pos: [0, 18, 80], target: [0, 16, 0], fov: 30 },
+  medium: { pos: [0, 24, 48], target: [0, 22, 0], fov: 30 },
+  mcu: { pos: [0, 27, 36], target: [0, 26, 0], fov: 30 },
+  close: { pos: [0, 28, 32], target: [0, 27.5, 0], fov: 28 },
+  ecu: { pos: [0, 27.5, 20], target: [0, 27.5, 0], fov: 24 },
+  side: { pos: [58, 26, 2], target: [0, 24, 0], fov: 32, facing: true },
+  three4: { pos: [-42, 26, 52], target: [0, 22, 0], fov: 30 },
+  ots: { pos: [14, 32, -30], target: [-6, 22, 80], fov: 36, facing: true },
+  hero: { pos: [10, 4, 44], target: [0, 22, 0], fov: 40 },
+  high: { pos: [0, 84, 52], target: [0, 12, 0], fov: 34 },
+  top: { pos: [0, 160, 1], target: [0, 0, 0], fov: 40 },
+};
+
+/** Absolute { pos, target, fov } of a shot from an anchor { p, yaw, s }. Heights are from the floor (no hop / bob). */
+export function shotView(shot, a) {
+  const c = shot.facing ? Math.cos(a.yaw) : 1, n = shot.facing ? Math.sin(a.yaw) : 0;
+  const at = (v) => [a.p.x + (v[0] * c + v[2] * n) * a.s, v[1] * a.s, a.p.z + (-v[0] * n + v[2] * c) * a.s];
+  return { pos: at(shot.pos), target: at(shot.target), fov: shot.fov };
+}
+/** Inverse of shotView: absolute point -> offset from the anchor. */
+function offset(v, a, facing) {
+  const x = (v[0] - a.p.x) / a.s, z = (v[2] - a.p.z) / a.s, c = facing ? Math.cos(a.yaw) : 1, n = facing ? Math.sin(a.yaw) : 0;
+  return [x * c - z * n, v[1] / a.s, x * n + z * c];
+}
+const mix = (a, b, u) => a.map((v, k) => v + (b[k] - v) * u);
 
 export class Director {
-  constructor(app) { this.app = app; this.anim = null; this.current = -1; this.pending = -1; this.pendingT = 0; }
+  constructor(app) {
+    this.app = app; this.anim = null; this.current = -1; this.pending = -1; this.pendingT = 0;
+    this.follow = null;   // { shot, deg, push, fov }: the camera stays framed on the character every frame
+    this.blend = null;    // smooth move into a follow shot: { from, t, dur, ease }
+    this.tweens = [];     // orbit / push / zoom on the follow shot
+    this.sent = -1e9;
+  }
 
   get cfg() { return this.app.settings.cameras; }
 
-  /** Switch to camera i (0-based). smooth: true / false, or undefined = the transition setting. */
-  go(i, smooth) {
+  /** Who the camera follows: { p: root position, yaw, s: model scale }. `of`: any actor with a root (later: other characters). */
+  anchor(of = this.app.avatar) { return { p: of.root.position, yaw: of.root.rotation.y, s: this.app.settings.model.scale }; }
+
+  view(shot, a = this.anchor()) { return shotView(shot, a); }
+
+  /** Stop following (the user grabbed the view, a saved camera was picked, or the scene stopped). */
+  release() {
+    const was = this.follow, st = this.app.stage;
+    this.follow = this.blend = null; this.tweens = [];
+    if (was && this.app.overlays) this.app.link?.send({ type: 'camera', camera: st.getCamera(), fov: st.camera.fov });   // overlays stop following too
+  }
+
+  /** Scene camera item: { cam, dur, ease, fov } cut / move to a shot (saved camera by name first, then SHOTS),
+   *  { orbit: { deg, dur, ease } }, { push: { to, dur, ease } } (camera-to-target distance factor), { fov, dur } zoom. */
+  shot(k) {
+    const ease = (e) => EASE[e] || EASE.smooth;
+    if (k.cam != null) {
+      const i = this.cfg.list.findIndex((c) => c.name === k.cam);
+      if (i >= 0) this.go(i, !!k.dur, { dur: k.dur, ease: k.ease, quiet: true });
+      else if (SHOTS[k.cam]) {
+        const s = SHOTS[k.cam], st = this.app.stage;
+        if (k.dur) this.blend = { from: { ...st.getCamera(), fov: st.camera.fov }, t: 0, dur: k.dur, ease: ease(k.ease) };
+        else this.blend = null;
+        this.anim = null; this.tweens = [];
+        this.follow = { shot: s, deg: 0, push: 1, fov: k.fov || s.fov };
+      } else console.warn('unknown camera / shot', k.cam);
+    }
+    if (!k.orbit && !k.push && !(k.fov && k.cam == null)) return;
+    const F = (this.follow ||= this.freeFollow());
+    const tw = (key, to, dur, e) => {
+      this.tweens = this.tweens.filter((w) => w.key !== key);
+      if (dur > 0) this.tweens.push({ key, a: F[key], b: to, t: 0, dur, ease: ease(e) }); else F[key] = to;
+    };
+    if (k.orbit) tw('deg', F.deg + (k.orbit.deg || 0), k.orbit.dur, k.orbit.ease);
+    if (k.push) tw('push', k.push.to ?? 1, k.push.dur, k.push.ease);
+    if (k.fov && k.cam == null) tw('fov', k.fov, k.dur, k.ease);
+  }
+
+  /** The current view as a follow shot (no facing), so orbit / push / zoom also work from a free or saved view. */
+  freeFollow() {
+    const st = this.app.stage, v = st.getCamera(), a = this.anchor();
+    this.anim = null;
+    return { shot: { pos: offset(v.pos, a), target: offset(v.target, a), fov: st.camera.fov }, deg: 0, push: 1, fov: st.camera.fov };
+  }
+
+  /** Follow shot -> absolute view: orbit turns pos and target around the anchor, push scales the camera-to-target distance. */
+  followView(F, a = this.anchor()) {
+    const v = shotView(F.shot, a);
+    if (F.deg) {
+      const r = F.deg * Math.PI / 180, c = Math.cos(r), n = Math.sin(r);
+      const rot = (q) => { const x = q[0] - a.p.x, z = q[2] - a.p.z; return [a.p.x + x * c + z * n, q[1], a.p.z - x * n + z * c]; };
+      v.pos = rot(v.pos); v.target = rot(v.target);
+    }
+    if (F.push !== 1) v.pos = mix(v.target, v.pos, F.push);
+    v.fov = F.fov;
+    return v;
+  }
+
+  /** Switch to camera i (0-based). smooth: true / false, or undefined = the transition setting. o: { dur, ease, quiet }. */
+  go(i, smooth, o = {}) {
     const cam = this.cfg.list[i];
     if (!cam) return;
     const app = this.app, st = app.stage;
     this.current = i;
+    this.release();
     const useSmooth = smooth ?? this.cfg.transition === 'smooth';
     if (useSmooth) {
-      this.anim = { t: 0, dur: Math.max(0.1, this.cfg.smoothTime || 0.8), from: st.getCamera(), fov0: st.camera.fov, to: cam };
+      this.anim = { t: 0, dur: Math.max(0.1, o.dur || this.cfg.smoothTime || 0.8), ease: EASE[o.ease] || EASE.smooth, quiet: o.quiet, from: st.getCamera(), fov0: st.camera.fov, to: cam };
     } else {
       this.anim = null;
-      this.apply(cam.pos, cam.target, cam.fov);
+      this.apply(cam.pos, cam.target, cam.fov, null, true);
     }
-    app.toast?.(`🎥 ${i + 1}: ${cam.name}`);
+    if (!o.quiet) app.toast?.(`🎥 ${i + 1}: ${cam.name}`);
   }
 
-  apply(pos, target, fov) {
+  /** Set the view. F: the follow shot behind it (overlays then frame their own, eased character). force: send now. */
+  apply(pos, target, fov, F = null, force = false) {
     const app = this.app, st = app.stage;
-    st.setCamera({ pos, target });
+    this.applying = true;
+    try { st.setCamera({ pos, target }); } finally { this.applying = false; }
     if (fov && st.camera.fov !== fov) { st.camera.fov = fov; st.camera.updateProjectionMatrix(); app.settings.scene.fov = fov; }
-    app.settings.scene.camera = st.getCamera();
-    if (app.overlays) app.link?.send({ type: 'camera', camera: app.settings.scene.camera, fov: st.camera.fov });
+    app.settings.scene.camera = { pos: pos.map((v) => +v.toFixed(2)), target: target.map((v) => +v.toFixed(2)) };
+    const now = performance.now();
+    if (!app.overlays || (!force && now - this.sent < 40)) return;
+    this.sent = now;
+    if (F) {
+      const a = this.anchor(), f = !!F.shot.facing;
+      app.link?.send({ type: 'camera', shot: { off: offset(pos, a, f), target: offset(target, a, f), fov: st.camera.fov, facing: f } });
+    } else app.link?.send({ type: 'camera', camera: app.settings.scene.camera, fov: st.camera.fov });
   }
 
-  /** Called every frame (control page). Runs smooth moves and the auto director. */
+  /** Shadows follow the character once it has walked more than 4 px from where they were fitted (control page and overlays). */
+  followShadow() {
+    const p = this.app.avatar.root.position;
+    if (!this._sp || Math.hypot(p.x - this._sp.x, p.z - this._sp.z) > 4) { this._sp = { x: p.x, z: p.z }; this.app.stage.followShadow(this._sp); }
+    return p;
+  }
+
+  /** Called every frame (control page). Runs follow shots, smooth moves and the auto director. */
   tick(dt) {
+    const F = this.follow;
+    if (F) {
+      for (const w of this.tweens) { w.t += dt; F[w.key] = w.a + (w.b - w.a) * w.ease(Math.min(1, w.t / w.dur)); }
+      this.tweens = this.tweens.filter((w) => w.t < w.dur);
+      let v = this.followView(F);
+      const B = this.blend;
+      if (B) {
+        B.t += dt;
+        const u = B.ease(Math.min(1, B.t / B.dur));
+        v = { pos: mix(B.from.pos, v.pos, u), target: mix(B.from.target, v.target, u), fov: B.from.fov + (v.fov - B.from.fov) * u };
+        if (B.t >= B.dur) this.blend = null;
+      }
+      this.apply(v.pos, v.target, v.fov, F);
+    }
     const A = this.anim;
     if (A) {
       A.t += dt;
-      const u = ease(Math.min(1, A.t / A.dur)), mix = (a, b) => a.map((v, k) => v + (b[k] - v) * u);
-      this.apply(mix(A.from.pos, A.to.pos), mix(A.from.target, A.to.target), A.fov0 + ((A.to.fov || A.fov0) - A.fov0) * u);
-      if (u >= 1) { this.anim = null; this.app.save(); }
+      const u = A.ease(Math.min(1, A.t / A.dur)), done = A.t >= A.dur;
+      this.apply(mix(A.from.pos, A.to.pos, u), mix(A.from.target, A.to.target, u), A.fov0 + ((A.to.fov || A.fov0) - A.fov0) * u, null, done);
+      if (done) { this.anim = null; if (!A.quiet) this.app.save(); }
     }
+    const p = this.followShadow();
     if (!this.cfg.auto) return;
     // Director: the smallest zone containing the character wins; outside every zone -> the home camera.
-    const p = this.app.avatar.root.position, bx = p.x / 16, bz = p.z / 16;
+    const bx = p.x / 16, bz = p.z / 16;
     let best = this.cfg.home ?? 0, bestR = Infinity;
     this.cfg.list.forEach((c, i) => {
       const z = c.zone;

@@ -239,6 +239,8 @@ export const DEFAULTS = () => ({
     map: '',                 // world 'import': file in data/maps (.schem / .nbt)
     mapBrightness: 1,        // imported map colour multiplier
     mapLight: true,          // imported map: Minecraft-style baked sky / block light
+    set: 'none',             // none | corner | patch  (left-side set, screen-left of the character, on top of any world except an imported map)
+    setX: 0,                 // shift the set further left (blocks, -6..0)
     sky: 'day',              // day | sunset  (shader sky + rounded clouds, shown with the 'Solid colour' background)
     dof: 0.6,                // background blur in block scenes (0 = off), Mine-imator thumbnail style
     ao: 0.8,                  // ambient occlusion (soft contact shadows) in block scenes

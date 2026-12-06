@@ -1,6 +1,7 @@
 // Settings panel (lil-gui). Every change writes into app.settings and calls back into the app.
 import GUI from 'lil-gui';
 import { rigFromSpec } from './motion.js';
+import { SHOTS } from './cameras.js';
 
 const THREE_DEG = Math.PI / 180;
 
@@ -401,6 +402,9 @@ export function buildGui(app) {
   const rescene2 = () => { rescene(); app.refreshGui(); };
   fScene.add({ go: () => app.webcamStudio() }, 'go').name('🎥 Webcam studio setup (one click)');
   fScene.add(s.scene, 'world', { 'None': 'none', '🌿 Grass field': 'grass', '🏠 Dark oak house': 'house', '🧱 Minecraft room': 'room', '🟦 Dark blue studio': 'studio', '🗺 Imported Minecraft map': 'import' }).name('Block scene').onChange((v) => { rescene2(); if (v === 'room') app.roomLook(); });
+  fScene.add(s.scene, 'set', { 'None': 'none', '📚 Reading corner': 'corner', '🌳 Garden patch': 'patch' }).name('Set (left side)').onChange(rescene2);
+  fScene.add(s.scene, 'setX', -6, 0, 1).name('Set further left (blocks)').onChange(rescene);
+  fScene.add({ shot: '' }, 'shot', ['', ...Object.keys(SHOTS)]).name('Shot (follows the character)').onChange((v) => v && app.director.shot({ cam: v }));
   fScene.add(s.scene, 'sky', { '☀ Day': 'day', '🌇 Sunset': 'sunset', '🌙 Night': 'night' }).name('Sky (solid-colour background)').onChange(rescene2);
   fScene.add(s.scene, 'dof', 0, 1, 0.05).name('Background blur (scenes)').onChange(rescene);
   fScene.add(s.scene, 'bloom', 0, 1, 0.05).name('Glow (scenes)').onChange(rescene);

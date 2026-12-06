@@ -10,7 +10,7 @@ import { FaceEditor } from './editor.js';
 import { autoPatches } from './faces.js';
 import { drawOverlay, drawBody } from './overlay.js';
 import { World } from './world.js';
-import { Director } from './cameras.js';
+import { Director, shotView } from './cameras.js';
 import { ScreenGlow } from './screenglow.js';
 import { buildSimpleBar } from './ui.js';
 import { ArmFilter, BodyFilter } from './arms.js';
@@ -93,7 +93,9 @@ class App {
     if (OVERLAY) return;   // the overlay only draws what the control page sends
 
     this.stage.controls.addEventListener('end', () => { this.settings.scene.camera = this.stage.getCamera(); this.save(); });
+    this.stage.controls.addEventListener('start', () => this.director.release());   // grabbing the view ends a follow shot
     this.stage.controls.addEventListener('change', () => {
+      if (this.director.applying) return;   // the director sends its own (throttled, maybe relative) camera
       const now = performance.now();
       if (this.overlays && now - (this._camSent || 0) > 40) { this._camSent = now; this.link.send({ type: 'camera', camera: this.stage.getCamera() }); }
     });
@@ -128,7 +130,11 @@ class App {
         break;
       case 'state': this.queue(() => this.applyRemoteState(m.state)); break;
       case 'background': this.queue(() => this.refreshRemoteBackground()); break;
-      case 'camera': this.stage.setCamera(m.camera); if (m.fov && this.stage.camera.fov !== m.fov) { this.stage.camera.fov = m.fov; this.stage.camera.updateProjectionMatrix(); } break;
+      case 'camera':
+        // { shot }: a follow shot, framed every frame on this page's own (eased) character; { camera }: an absolute view
+        this.camShot = m.shot || null;
+        if (m.camera) this.stage.setCamera(m.camera);
+        if (m.fov && this.stage.camera.fov !== m.fov) { this.stage.camera.fov = m.fov; this.stage.camera.updateProjectionMatrix(); } break;
       case 'pose': this.remotePose = m; break;
       case 'glow': this.glow.remote(m); break;
     }
@@ -231,7 +237,7 @@ class App {
     if (this.settings.perf.interpolate) pose = this.smoother.apply(pose, dt);
     // Stream the pose to OBS overlays (at most ~60 times a second).
     if (this.overlays && now - this.lastPoseSent > 15) { this.lastPoseSent = now; this.link.send({ ...packPose(pose), live: !!this.tracker.running }); }
-    if (hidden && !this.recording) return;   // nobody can see this window: skip drawing, keep tracking (but a recording needs frames)
+    if (hidden && !this.recording) { this.director.tick(dt); return; }   // nobody can see this window: skip drawing, keep tracking and scene cameras for OBS (a recording needs frames)
     if (this.stepGate(pose, now)) this.avatar.update(pose, this.settings);
     this.world.tick(dt);
     this.director.tick(dt);
@@ -310,6 +316,13 @@ class App {
       }
     }
     if (this.stepGate(p, now)) this.avatar.update(p, this.settings);
+    this.director.followShadow();
+    const S = this.camShot;
+    if (S) {
+      const v = shotView({ pos: S.off, target: S.target, facing: S.facing }, { p: this.avatar.root.position, yaw: this.avatar.root.rotation.y, s: this.settings.model.scale });
+      this.stage.setCamera(v);
+      if (S.fov && this.stage.camera.fov !== S.fov) { this.stage.camera.fov = S.fov; this.stage.camera.updateProjectionMatrix(); }
+    }
     this.world.tick(dt);
     this.glow.tick(dt, now);
     this.stage.render();
@@ -436,6 +449,7 @@ class App {
     // Block scenes: the shader sky only replaces a solid-colour background (transparent / green / image keep theirs).
     const skyOn = eff.scene.background === 'color', hasWorld = this.world.apply(s.scene, s.model.scale, skyOn);
     this.world.bake(s.lighting.bounce ?? 1);
+    if (this.stage.shadowBox !== this.world.setBox) { this.stage.shadowBox = this.world.setBox; this.stage.followShadow(); }   // shadows cover the set too
     if (hasWorld) this.stage.floor.visible = false;
     this.stage.setPost(hasWorld && skyOn ? { dof: s.scene.dof, bloom: s.scene.bloom, ao: s.scene.ao ?? 0.8 } : null);
     if (!this.overlay) {

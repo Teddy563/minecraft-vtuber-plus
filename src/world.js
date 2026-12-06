@@ -116,6 +116,15 @@ function blocks(list, mats, receive = true) {
   return g;
 }
 
+/** A box from (x0,y0,z0) to (x1,y1,z1) in skin pixels, added to g; UVs tile the 16 px textures so nothing is stretched. */
+function addBox(g, m, x0, y0, z0, x1, y1, z1, shadow = true) {
+  const w = x1 - x0, h = y1 - y0, d = z1 - z0, geo = new THREE.BoxGeometry(w, h, d), uv = geo.attributes.uv;
+  const dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
+  for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) { const i = f * 4 + k; uv.setXY(i, uv.getX(i) * dims[f][0] / 16, uv.getY(i) * dims[f][1] / 16); }
+  const mesh = new THREE.Mesh(geo, m); mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+  mesh.castShadow = shadow; mesh.receiveShadow = true; g.add(mesh); return mesh;
+}
+
 /** Crossed-quad plants (flowers, tall grass). */
 function plants(list, mats) {
   const g = new THREE.Group(), m4 = new THREE.Matrix4();
@@ -266,10 +275,11 @@ function oakTree(list, r, tx, ty, tz, h) {
   }
 }
 
-/** room: false, or the floor area { x0, x1, z0, z1, floor, trees } that a building stands on. */
-function grassField(mats, room) {
+/** room: false, or the floor area { x0, x1, z0, z1, floor, trees } that a building stands on. hole: the set's area (left empty). */
+function grassField(mats, room, hole) {
   const r = rng(5), list = [], flora = [], clump = noise2(11), bed = noise2(23);
   for (let x = -20; x < 20; x++) for (let z = -30; z < 8; z++) {
+    if (hole && x >= hole.x0 && x <= hole.x1 && z >= hole.z0 && z <= hole.z1) continue;
     const inRoom = room && x >= room.x0 && x <= room.x1 && z >= room.z0 && z <= room.z1;
     list.push({ type: inRoom ? room.floor : 'grass', x, y: -1, z });
     if (inRoom) continue;
@@ -361,6 +371,64 @@ function studioRoom() {
   return mesh;
 }
 
+/** The left-side set's area in blocks (x0..x1, z0..z1 inclusive): screen-left of the character, at least 3 blocks away.
+ *  Inside the room / house it is clamped so it does not clash with their walls and shelves. */
+function setRect(scene) {
+  const dx = Math.min(0, Math.round(scene.setX || 0)), r = { x0: -9 + dx, x1: -3 + dx, z0: -5, z1: 2 };
+  // inside a building: clear of its walls (room: also of the shelves / plant along the back wall)
+  const inside = scene.world === 'room' ? { x0: MC_ROOM.x0 + 1, z0: -3, z1: 2 } : scene.world === 'house' ? { x0: -5, z0: -3, z1: 2 } : null;
+  if (inside) { r.x0 = Math.max(r.x0, inside.x0); r.z0 = inside.z0; r.z1 = inside.z1; r.x1 = Math.max(r.x1, r.x0 + 3); }
+  return r;
+}
+
+/** Left-side set: 'corner' (a cosy reading corner) or 'patch' (a bit of garden). Returns { group, box } (box in skin pixels). */
+function buildSet(kind, mats, T, r) {
+  const g = new THREE.Group(), list = [], flora = [], put = (type, x, y, z) => list.push({ type, x, y, z });
+  const M = { wood: lit(T.planks), log: lit(T.logSide), oak: lit(T.oakPlanks), pot: lit(T.pot), leaves: lit(T.leaves, { alphaTest: 0.5 }), black: lit(T.black),
+    lantern: new THREE.MeshStandardMaterial({ color: '#ffcf7a', emissive: '#ffa23d', emissiveIntensity: 2.4 }) };
+  let H = 4, light;
+  if (kind === 'corner') {
+    for (let x = r.x0; x <= r.x1; x++) for (let z = r.z0; z <= r.z1; z++) put('oakPlanks', x, -1, z);
+    for (let y = 0; y < H; y++) {
+      for (let x = r.x0; x <= r.x1; x++) put(x === r.x0 || x === r.x1 ? 'log' : y === H - 1 && x === r.x0 + 3 ? 'glowstone' : 'planks', x, y, r.z0);   // back wall
+      for (let z = r.z0 + 1; z <= r.z1; z++) put(z === r.z1 ? 'log' : 'planks', r.x0, y, z);                                                       // left wall
+    }
+    for (let y = 0; y < 3; y++) put('bookshelf', r.x0 + 1, y, r.z0 + 1);   // bookshelf column in the corner
+    const B0 = r.x0 * B, Z0 = (r.z0 + 1) * B, dx = B0 + 2.5 * B;            // desk against the back wall
+    addBox(g, M.wood, dx, 12, Z0, dx + 32, 14, Z0 + 14);
+    for (const [x, z] of [[dx + 1, Z0 + 1], [dx + 29, Z0 + 1], [dx + 1, Z0 + 11], [dx + 29, Z0 + 11]]) addBox(g, M.log, x, 0, z, x + 2, 12, z + 2);
+    addBox(g, M.black, dx + 22, 14, Z0 + 4, dx + 28, 15, Z0 + 10);               // lantern on the desk
+    addBox(g, M.lantern, dx + 22.5, 15, Z0 + 4.5, dx + 27.5, 21, Z0 + 9.5, false);
+    addBox(g, M.black, dx + 22, 21, Z0 + 4, dx + 28, 22, Z0 + 10);
+    const px = B0 + B + 4, pz = (r.z1 - 1) * B + 4;                              // potted plant by the left wall
+    addBox(g, M.pot, px, 0, pz, px + 8, 6, pz + 8); addBox(g, M.leaves, px - 1, 6, pz - 1, px + 9, 16, pz + 9);
+    light = [dx + 25, 30, Z0 + 18];
+  } else {
+    const rand = rng(31), path = (x, z) => x === r.x0 + 4 || (x === r.x0 + 3 && z < r.z0 + 2);
+    for (let x = r.x0; x <= r.x1; x++) for (let z = r.z0; z <= r.z1; z++) {
+      put(path(x, z) ? 'dirt' : 'grass', x, -1, z);
+      if (path(x, z) || (x === r.x0 + 1 && z <= r.z0 + 2) || z === r.z0) continue;   // path, tree trunk, fence row
+      const v = rand();
+      if (v < 0.22) flora.push({ type: v < 0.08 ? 'poppy' : v < 0.14 ? 'dandelion' : 'tallGrass', x, z });
+    }
+    H = 7; oakTree(list, rand, r.x0 + 1, 0, r.z0 + 1, 5);
+    for (let x = r.x0; x <= r.x1; x++) {                                         // fence along the back
+      const cx = x * B + 8, cz = r.z0 * B + 8;
+      addBox(g, M.oak, cx - 2, 0, cz - 2, cx + 2, 16, cz + 2);
+      if (x < r.x1) for (const y of [6, 12]) addBox(g, M.oak, cx + 2, y, cz - 1, cx + 14, y + 3, cz + 1);
+    }
+    light = [(r.x0 + 3) * B, 40, (r.z0 + 4) * B];
+  }
+  g.add(blocks(list, mats), plants(flora, mats));
+  g.traverse((o) => { if (o.isInstancedMesh) o.castShadow = true; });
+  const lamp = new THREE.PointLight('#ffb35c', kind === 'corner' ? 0.9 : 0.5, 160, 0);   // its own warm light, no shadow
+  lamp.position.fromArray(light);
+  g.add(lamp);
+  g.position.y = 0.05;   // just above floors it overlaps (studio sweep, shadow floor)
+  const box = new THREE.Box3(new THREE.Vector3(r.x0 * B, 0, r.z0 * B), new THREE.Vector3((r.x1 + 1) * B, H * B, (r.z1 + 1) * B));
+  return { group: g, box };
+}
+
 export class World {
   /** Bounce light (a cheap stand-in for ray-traced global illumination): render the scene around the character
    *  into a small cube map once, blur it (PMREM) and use it as the environment, so walls, floor and sky
@@ -396,14 +464,7 @@ export class World {
       rgb: new THREE.MeshStandardMaterial({ color: '#b86bff', emissive: '#b86bff', emissiveIntensity: 2.5 }) };
     this.screenMat = new THREE.MeshStandardMaterial({ color: '#000', emissive: '#ffffff', emissiveIntensity: 1, emissiveMap: this.screenTex(), roughness: 0.4 });
     M.screen = this.screenMat;
-    // box from (x0,y0,z0) to (x1,y1,z1); UVs tile the 16 px textures so nothing is stretched
-    const box = (m, x0, y0, z0, x1, y1, z1, shadow = true) => {
-      const w = x1 - x0, h = y1 - y0, d = z1 - z0, geo = new THREE.BoxGeometry(w, h, d), uv = geo.attributes.uv;
-      const dims = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
-      for (let f = 0; f < 6; f++) for (let k = 0; k < 4; k++) { const i = f * 4 + k; uv.setXY(i, uv.getX(i) * dims[f][0] / 16, uv.getY(i) * dims[f][1] / 16); }
-      const mesh = new THREE.Mesh(geo, m); mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
-      mesh.castShadow = shadow; mesh.receiveShadow = true; g.add(mesh); return mesh;
-    };
+    const box = (...a) => addBox(g, ...a);
     const wall = -96;   // inner face of the back wall
     // Desk (dark oak) right of the window
     box(M.wood, 30, 12, wall, 90, 14, wall + 22);
@@ -498,29 +559,29 @@ export class World {
 
   /** scene: settings.scene. showSky: false when the background is transparent / green / an image. */
   apply(scene, modelScale, showSky) {
-    const has = scene.world !== 'none';
+    const has = scene.world !== 'none' || (scene.set || 'none') !== 'none';
     if (has && !this.loading) {   // try the installed game's textures once; fall back to the drawn ones
       this.loading = loadMcTextures().then((r) => { this.mc = r; this.T = r.T; this.key = null; this.onChange?.(); })
         .catch(() => console.info('Minecraft textures not found: using the built-in drawn textures'));
     }
-    const key = `${scene.world}|${scene.sky}|${!!this.mc}` + (scene.world === 'import' ? `|${scene.map}|${scene.mapLight}` : '');
+    const key = `${scene.world}|${scene.set}|${scene.setX}|${scene.sky}|${!!this.mc}` + (scene.world === 'import' ? `|${scene.map}|${scene.mapLight}` : '');
     if (key !== this.key) this.build(scene);
     this.key = key;
     if (this.sky) this.sky.visible = has && showSky;
     if (this.clouds) this.clouds.visible = has && showSky;
     for (const m of this.mapMats || []) m.color.copy(m.userData.base).multiplyScalar(scene.mapBrightness ?? 1);
     const S = SKIES[scene.sky] || SKIES.day;
-    this.stage.scene.fog = has && scene.world === 'grass' && showSky ? new THREE.Fog(S.fog, 420, 1400) : null;
-    return has;
+    this.stage.scene.fog = scene.world === 'grass' && showSky ? new THREE.Fog(S.fog, 420, 1400) : null;
+    return scene.world !== 'none';   // a world replaces the shadow floor; the set alone keeps it
   }
 
   build(scene) {
     for (const o of [...this.group.children]) { this.group.remove(o); o.traverse((n) => { n.geometry?.dispose(); }); }
-    this.sky = this.clouds = null;
+    this.sky = this.clouds = this.setBox = null;
     this.mapCams = []; this.mapMats = []; this.mapToken = (this.mapToken || 0) + 1;   // a map still loading is dropped
-    const world = scene.world;
-    if (world === 'none') return;
-    if (world === 'import') { this.addSky(scene); this.loadMap(scene); return; }   // no clouds: they would cut through tall maps
+    const world = scene.world, set = scene.set || 'none';
+    if (world === 'none' && set === 'none') return;
+    if (world === 'import') { this.addSky(scene); this.loadMap(scene); return; }   // no clouds (they cut through tall maps); the map is its own set
     const T = (this.T ||= makeTextures());
     const glass = lit(T.glass, { transparent: true, depthWrite: false });
     const cut = (map) => lit(map, { alphaTest: 0.5, side: THREE.DoubleSide });
@@ -530,11 +591,15 @@ export class World {
       glass, bookshelf: six(T.bookshelf, T.planks), oakLog: six(T.oakLog, T.oakLogTop || T.logTop), leaves: cut(T.leaves),
       poppy: cut(T.poppy), dandelion: cut(T.dandelion), tallGrass: cut(T.tallGrass),
       oakPlanks: lit(T.oakPlanks), concrete: lit(T.concrete),
+      glowstone: lit(T.glowstone, { emissive: '#ffcf8a', emissiveIntensity: 1.4, emissiveMap: T.glowstone }),
     };
     this.T = T;
     if (scene.sky === 'night') for (const k of ['grass', 'dirt', 'leaves', 'oakLog', 'poppy', 'dandelion', 'tallGrass']) [].concat(mats[k]).forEach((m) => m.color.set('#2c3655'));   // moonlit outside
+    const hole = set !== 'none' && setRect(scene);
+    if (hole) { const S = buildSet(set, mats, T, hole); this.group.add(S.group); this.setBox = S.box; }
+    if (world === 'none') return;
     if (world === 'studio') { this.group.add(studioRoom()); return; }   // no sky / clouds: a closed backdrop
-    this.group.add(grassField(mats, world === 'house' ? { x0: -6, x1: 5, z0: -4, z1: 3, floor: 'planks' } : world === 'room' ? MC_ROOM : false));
+    this.group.add(grassField(mats, world === 'house' ? { x0: -6, x1: 5, z0: -4, z1: 3, floor: 'planks' } : world === 'room' ? MC_ROOM : false, hole));
     if (world === 'house') this.group.add(darkOakRoom(mats));
     if (world === 'room') { this.group.add(mcRoom(mats)); this.group.add(this.furniture(T)); }
     const S = this.addSky(scene);
