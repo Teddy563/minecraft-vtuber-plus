@@ -341,9 +341,12 @@ export class ArmFilter {
  * difference, lean / shift = shoulder midpoint offset from the calibrated neutral, forward = torso pitch
  * (hips) or shoulder width growth. Outputs are in avatar space, already scaled by the body settings.
  */
+const EASE_IO = (u) => u * u * (3 - 2 * u);
+
 export class BodyFilter {
   constructor() {
-    this.out = { roll: 0, yaw: 0, lean: 0, fwd: 0, shift: 0, w: 0, spaceX: 0, spaceZ: 0 };
+    this.out = { roll: 0, yaw: 0, lean: 0, fwd: 0, shift: 0, w: 0, spaceX: 0, spaceZ: 0, spin: 0 };
+    this.back = 0; this.backT = 0; this.spinDir = 1;   // turned away from the camera: 0..1, and which way to spin
     this.raw = { valid: false, roll: 0, yaw: 0, sx: 0.5, fwd: 0, width: 0, hx: 0, hw: 0 };   // unfiltered-ish measurement, for calibrate()
     this.eu = { roll: new OneEuro(), yaw: new OneEuro(), sx: new OneEuro(), fwd: new OneEuro(), tilt: new OneEuro(), spx: new OneEuro(), spw: new OneEuro() };
     this.hipK = 0;   // 0..1 blend: lean from the spine (hips in view) vs from the shoulder offset
@@ -384,6 +387,13 @@ export class BodyFilter {
           if (Math.abs(hdx) > 0.05 && Math.abs(dx) > 0.05) m.yaw = 0.6 * m.yaw + 0.4 * -Math.atan2(hdz, hdx);
         } else { m.fwd = null; m.tilt = null; }
         m.sx = sx;
+        // Turned away: shoulders seen but no nose / eyes. MediaPipe then often reports the shoulders mirrored, so the
+        // measured yaw is meaningless: hold it and spin the whole body round instead (direction: the way you were turning).
+        const face = Math.max(vis(0), vis(2), vis(5));
+        // the nose must be inside the picture: a head cropped out of the frame is not a turned back
+        if (b.turnAround !== false) { if (face < 0.25 && fr(0) && image[0].y > 0.02) this.backT = 1; else if (face > 0.6 || !fr(0)) this.backT = 0; } else this.backT = 0;
+        if (this.back < 0.05 && Math.abs(m.yaw) > 0.3) this.spinDir = Math.sign(m.yaw);
+        if (this.back > 0.3) m.yaw = this.m.yawHold ?? 0; else this.m.yawHold = m.yaw;
         const hipsOK = vis(23) >= th && vis(24) >= th && fr(23) && fr(24);
         const hx = hipsOK ? (image[23].x + image[24].x) / 2 : 0, hw = hipsOK ? Math.hypot(image[23].x - image[24].x, image[23].y - image[24].y) : 0;
         this.raw = { valid: true, roll: m.roll, yaw: m.yaw, sx: (image[11].x + image[12].x) / 2, fwd: m.fwd, width: m.width, hx, hw, tilt: m.tilt };
@@ -398,13 +408,16 @@ export class BodyFilter {
       } else this.lost += dtF;
     }
     // Hold briefly after a dropout, then ease back to the idle body.
+    this.back += (this.backT - this.back) * Math.min(1, dt * 2.5);
+    if (!this.vis && this.lost > 2) this.backT = 0;
     const live = this.vis || this.lost < 0.5;
     o.w += ((live && on && this.t ? 1 : 0) - o.w) * Math.min(1, dt * (live ? 6 : 2));
     if (this.t && o.w > 0.001) {
       const t = this.t, sgn = mirror ? -1 : 1, ex = (t.sx - (n.shoulderX ?? 0.5) * sgn);   // avatar-x offset
       const w = o.w;
       o.roll = clampN((t.roll - (n.shRoll || 0)) * b.roll, -1, 1) * w;
-      o.yaw = clampN((t.yaw - (n.shYaw || 0)) * b.yaw, -1.6, 1.6) * w;
+      o.yaw = clampN((t.yaw - (n.shYaw || 0)) * b.yaw, -1.6, 1.6) * w * (1 - this.back);
+      o.spin = this.spinDir * Math.PI * EASE_IO(this.back);
       this.hipK += ((t.tilt == null ? 0 : 1) - this.hipK) * Math.min(1, dt * 4);   // ease between the two lean sources
       const lean = t.tilt == null ? -ex * 1.5 : this.hipK * -(t.tilt - (n.spineLean || 0)) + (1 - this.hipK) * -ex * 1.5;
       o.lean = clampN(lean * b.lean, -0.8, 0.8) * w;
@@ -413,7 +426,7 @@ export class BodyFilter {
       // Room scale: metres -> blocks (1 block = 16 px), scaled and clamped to a radius.
       const sp = settings.space, d = t.sp ? Math.hypot(t.sp.x, t.sp.z) * 16 * sp.scale : 0, k = d > 0 ? Math.min(1, sp.maxDistance * 16 / d) * 16 * sp.scale * w : 0;
       o.spaceX = t.sp ? t.sp.x * k : 0; o.spaceZ = t.sp ? t.sp.z * k : 0;
-    } else { o.roll = o.yaw = o.lean = o.shift = o.fwd = o.spaceX = o.spaceZ = 0; }
+    } else { o.roll = o.yaw = o.lean = o.shift = o.fwd = o.spaceX = o.spaceZ = o.spin = 0; }
     return o;
   }
 

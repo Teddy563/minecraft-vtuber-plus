@@ -296,7 +296,7 @@ class App {
     const r = this.remotePose;
     const p = (this._rp ||= {
       headYaw: 0, headPitch: 0, headRoll: 0, lean: 0, blinkL: false, blinkR: false, mouthLevel: 0, talk: 0, t: 0, lookX: 0, lookY: 0, brow: 0, lidL: 0, lidR: 0, squint: 0, walk: { x: 0, z: 0, run: false }, mood: '', emote: '', emoteT: 0, turn: 0, eyes: null,
-      body: { roll: 0, yaw: 0, lean: 0, fwd: 0, shift: 0, w: 0, spaceX: 0, spaceZ: 0 },
+      body: { roll: 0, yaw: 0, lean: 0, fwd: 0, shift: 0, w: 0, spaceX: 0, spaceZ: 0, spin: 0 },
       legs: { sit: 0, left: { rx: 0, rz: 0, knee: 0, w: 0, ry: 0 }, right: { rx: 0, rz: 0, knee: 0, w: 0, ry: 0 } },
       arms: { left: { q: new THREE.Quaternion(), qe: new THREE.Quaternion(), w: 0, seen: false }, right: { q: new THREE.Quaternion(), qe: new THREE.Quaternion(), w: 0, seen: false } },
     });
@@ -528,8 +528,19 @@ class App {
     const eff = (this.overlay && s.obs.transparent) || this.recording && s.record.transparent ? { ...s, scene: { ...s.scene, background: 'transparent' } } : s;
     this.stage.applyScene(eff);
     // Block scenes: the shader sky only replaces a solid-colour background (transparent / green / image keep theirs).
-    const skyOn = eff.scene.background === 'color', hasWorld = this.world.apply(s.scene, s.model.scale, skyOn);
-    this.world.bake(s.lighting.bounce ?? 1);
+    const skyOn = eff.scene.background === 'color';
+    // Scene change: a quick fade-in instead of a hard cut (never while rendering offline).
+    const sceneKey = s.scene.world + '|' + eff.scene.background + '|' + s.scene.sky;
+    if (this._sceneKey && sceneKey !== this._sceneKey && !this.offline?.busy && s.scene.fade !== false) {
+      const c = this.stage.renderer.domElement;
+      c.style.transition = 'none'; c.style.opacity = '0';
+      void c.offsetWidth;   // commit opacity 0, then fade in (no rAF: it can stall in a hidden window)
+      setTimeout(() => { c.style.transition = 'opacity 0.45s ease-out'; c.style.opacity = '1'; }, 30);
+    }
+    this._sceneKey = sceneKey;
+    const hasWorld = this.world.apply(s.scene, s.model.scale, skyOn);
+    // Steady colours: the scene's bounce light only lightly tints the character, so it looks the same in every scene.
+    this.world.bake((s.lighting.bounce ?? 1) * (s.scene.steadyColors !== false ? 0.3 : 1));
     if (this.stage.shadowBox !== this.world.setBox) { this.stage.shadowBox = this.world.setBox; this.stage.followShadow(); }   // shadows cover the set too
     if (hasWorld) this.stage.floor.visible = false;
     this.stage.setPost(hasWorld && skyOn ? { dof: s.scene.dof, bloom: s.scene.bloom, ao: s.scene.ao ?? 0.8 } : null);

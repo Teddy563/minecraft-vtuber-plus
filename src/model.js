@@ -281,6 +281,7 @@ const _shDir = new THREE.Vector3(), _elbowIdle = new THREE.Quaternion(), _emoQ =
 // Eye keys (no brows: the skin-coloured lids do the brow work):
 //   lid = both lids part-closed, lidL / lidR = one eye extra, lidTilt = lids slanted (+ inner corners down: angry,
 //   - outer corners down: worried / sad), eyeH / eyeHL / eyeHR = eye whites taller, gazeX / gazeY = pupils pulled aside.
+const _armDir = new THREE.Vector3(), _Z_AXIS = new THREE.Vector3(0, 0, 1), _hv = new THREE.Vector3(), _hA = new THREE.Vector3(), _hB = new THREE.Vector3(), _hS = new THREE.Vector3(), _hV = new THREE.Vector3(), _hN = new THREE.Vector3();
 const MOODS = {
   happy: { lid: 0.12, lidLow: 0.35, tilt: 0.06, pitch: -0.04 },   // smiling eyes: lower lids rise (no bounce: it read as a constant up-down wobble)
   sad: { lid: 0.3, lidTilt: -0.55, gazeY: -0.8, pitch: 0.2, torso: 0.06, arm: 0.07, tilt: 0.04 },
@@ -365,6 +366,7 @@ export class Avatar {
     this.slim = settings.skin.arms === 'auto' ? skin.slim : settings.skin.arms === 'slim';
     const defs = partDefs(this.slim);
     const aw = this.slim ? 3 : 4;
+    this.armW = aw;
     this.groups.rightArm.position.set(-4 - aw / 2, 10, 0);
     this.groups.leftArm.position.set(4 + aw / 2, 10, 0);
     this.groups.rightArm.userData.rest = this.groups.rightArm.position.clone();   // shoulder lift moves from here
@@ -385,6 +387,7 @@ export class Avatar {
     // Arm groups pivot at the shoulder; the arm's top is at y = 2.
     const row = Math.max(1, Math.min(10, Math.round(m.elbowRow)));
     const armSplit = 1.5 - row;                  // middle of the joint row
+    this.armSplit = armSplit;
     const kneeRow = Math.max(1, Math.min(10, Math.round(m.kneeRow)));
     const legSplit = -0.5 - kneeRow;             // legs pivot at the hip, row 0 = top
     this.elbows = {};
@@ -488,6 +491,44 @@ export class Avatar {
   }
 
   /** pose: { headYaw, headPitch, headRoll, lean, blinkL, blinkR, mouthLevel, talk, t } */
+  /** Hand centre in torso space (arms pivot at the shoulder; the hand is the bottom ~3 px of the 12 px arm). */
+  handAt(grp, side, out) {
+    const eb = this.elbows?.[side], sp = this.armSplit ?? -3.5;
+    if (eb) out.set(0, -8.5 - sp, 0).applyQuaternion(eb.quaternion).add(_hv.set(0, sp, 0));
+    else out.set(0, -8.5, 0);
+    return out.applyQuaternion(grp.quaternion).add(grp.position);
+  }
+  /**
+   * Hands vs head and each other (torso space, head box ±4 px around x / z, y 12..20):
+   * - a hand inside the head is swung out of it: behind the head when it came from the back half, in front of the face
+   *   (palm on the face) when it came from the front;
+   * - two hands close together in front of the chest (a clap) are pulled the last few pixels so they really touch.
+   */
+  handContacts(g) {
+    for (const [grp, side] of [[g.rightArm, 'right'], [g.leftArm, 'left']]) {
+      let dir = 0;
+      for (let i = 0; i < 24; i++) {
+        const H = this.handAt(grp, side, _hA);
+        if (!(Math.abs(H.x) < 5.6 && H.y > 10.5 && H.y < 21.5 && Math.abs(H.z) < 5.6)) break;
+        dir ||= H.z > 0.5 ? 1 : -1;
+        // turn the arm about the shoulder so the hand moves straight back (or forward): axis = arm x push direction
+        const v = _hV.subVectors(H, grp.position), n = _hN.crossVectors(v, _hS.set(0, 0, dir));
+        if (n.lengthSq() < 1e-6) n.set(1, 0, 0);
+        grp.quaternion.premultiply(_emoQ.setFromAxisAngle(n.normalize(), 0.08));
+      }
+    }
+    const aw = this.armW || 4, R = this.handAt(g.rightArm, 'right', _hA), L = this.handAt(g.leftArm, 'left', _hB);
+    const dist = R.distanceTo(L);
+    if (R.z > 2.5 && L.z > 2.5 && dist > 0.3 && dist < aw + 5) {   // closer than aw: overlapping -> pushed apart to touching
+      const k = Math.min(1, (aw + 5 - dist) / 2), move = (dist - aw) * k / 2;
+      for (const [grp, self, other] of [[g.rightArm, R, L], [g.leftArm, L, R]]) {
+        const s = _hS.subVectors(other, self).normalize(), v = _hV.subVectors(self, grp.position), len = v.length();
+        const n = _hN.crossVectors(v, s); if (n.lengthSq() < 1e-6 || len < 1) continue;
+        grp.quaternion.premultiply(_emoQ.setFromAxisAngle(n.normalize(), move / len));
+      }
+    }
+  }
+
   update(pose, settings) {
     const g = this.groups, a = settings.animation, tr = settings.tracking;
     const t = pose.t;
@@ -590,6 +631,15 @@ export class Avatar {
     g.torso.rotation.z += 0.02 * shift;
     const kIdleR = rad(8) * Math.max(0, shift), kIdleL = rad(8) * Math.max(0, -shift);
     if (jk) { kR += kIdleR; kL += kIdleL; } else { g.rightLeg.rotation.x -= 0.4 * kIdleR; g.leftLeg.rotation.x -= 0.4 * kIdleL; }
+    // Leaning sideways: the weight goes onto the leg on the lean side, the other leg relaxes (knee bends, foot lifts
+    // a little) and both legs angle so the hips follow the tilt. tilt > 0 leans the torso top to avatar-right (-x).
+    const lw = Math.max(-1, Math.min(1, tilt / 0.45)) * (a.leanLegs ?? 1) * (1 - s);
+    if (Math.abs(lw) > 0.01) {
+      const rel = Math.abs(lw), kRel = rad(30) * rel;
+      g.leftLeg.rotation.z -= 0.09 * lw; g.rightLeg.rotation.z -= 0.09 * lw;
+      if (lw > 0) { if (jk) kL += kRel; else g.leftLeg.rotation.x -= 0.4 * kRel; g.leftLeg.rotation.x -= 0.1 * rel; }
+      else { if (jk) kR += kRel; else g.rightLeg.rotation.x -= 0.4 * kRel; g.rightLeg.rotation.x -= 0.1 * rel; }
+    }
     // Tracked legs (webcam sees hips / knees / ankles): blend from the walk / idle legs to the tracked ones.
     // Sitting lowers the root so the feet stay on the ground: hip height = thigh * cos(swing) + shin * cos(swing + knee).
     let drop = 0;
@@ -608,7 +658,7 @@ export class Avatar {
       drop = LG.sit * Math.max(0, 12 - Math.max(...feet));
     }
     this.root.position.set((0.3 * shift + (B?.shift || 0) + (B?.spaceX || 0) + Math.sin(t * 0.45) * 0.25 * bs) * m.scale, (-walkBob - drop) * m.scale, (B?.spaceZ || 0) * m.scale);
-    this.root.rotation.y = pose.turn || 0;   // scripted motion: turn the whole character
+    this.root.rotation.y = (pose.turn || 0) + (B?.spin || 0);   // scripted turn + turned away from the camera (spin round)
 
     // Tracked arms: blend from the idle pose towards the tracked rotation.
     // Arm rotations come in avatar space; the arms hang off the torso, so undo its rotation.
@@ -714,6 +764,14 @@ export class Avatar {
       }
     }
 
+    // Arm collision: an arm swung inwards (into the chest, or across the head when raised) is pushed back out
+    // to the body's edge; the more it points forward, the further across the body it may reach.
+    if (a.armCollide !== false) for (const [grp, side] of [[g.rightArm, 1], [g.leftArm, -1]]) {
+      const d = _armDir.set(0, -1, 0).applyQuaternion(grp.quaternion), inward = d.x * side;   // right arm sits at -x: inward = +x
+      const allow = 0.08 + 0.95 * Math.max(0, d.z);
+      if (inward > allow) grp.quaternion.premultiply(_emoQ.setFromAxisAngle(_Z_AXIS, -side * (Math.asin(Math.min(1, inward)) - Math.asin(Math.min(1, allow)))));
+    }
+    if (a.armCollide !== false) this.handContacts(g);
     // Eyes handled by the 3D eye layer don't need texture patches; the rest fall back to the texture.
     const E = pose.noEyeLayer ? null : this.eyes;
     if (this.eyes) this.eyes.group.visible = !!E;

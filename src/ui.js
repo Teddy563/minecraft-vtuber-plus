@@ -610,7 +610,7 @@ export function buildQuickPanel(app) {
     ['⬛ Clean colour', 'No scene, plain colour background (pick the colour below)', () => { Object.assign(sc(), { world: 'none', background: 'color' }); save(); }, () => sc().world === 'none' && sc().background === 'color'],
     ['🟩 Green', 'Green screen', () => { Object.assign(sc(), { world: 'none', background: 'green' }); save(); }, () => sc().world === 'none' && sc().background === 'green'],
     ['🌿 Grass', 'Grass field block scene', () => { Object.assign(sc(), { world: 'grass', background: 'color' }); save(); }, () => sc().world === 'grass'],
-    ['🧱 Room', 'Minecraft room', () => { Object.assign(sc(), { world: 'room', background: 'color' }); save(); app.roomLook(); }, () => sc().world === 'room'],
+    ['🧱 Room', 'Minecraft room (lighting unchanged; Lighting → room look for its own lights)', () => { Object.assign(sc(), { world: 'room', background: 'color' }); save(); }, () => sc().world === 'room'],
     ['🟦 Studio', 'Dark blue studio', () => { Object.assign(sc(), { world: 'studio', background: 'color' }); save(); }, () => sc().world === 'studio'],
   ]);
   { // clean colour picker (also used behind the character when there is no scene)
@@ -621,6 +621,7 @@ export function buildQuickPanel(app) {
     pick.oninput = () => { Object.assign(sc(), { bgColor: pick.value, world: 'none', background: 'color' }); save(); sync(); };
     row.append(pick); el.lastChild.append(row);
   }
+  group('', [['🎨 Steady colours', 'Keep the character colours the same in every scene (less scene bounce light)', () => { sc().steadyColors = sc().steadyColors === false; save(); }, () => sc().steadyColors !== false]]);
   group('Lighting', [
     ['📸 Thumbnail', 'Punchy rim-lit thumbnail look', () => app.renderLookPreset('thumb')],
     ['💡 Studio', 'Front key + fill', () => app.renderLookPreset('studio')],

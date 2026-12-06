@@ -131,6 +131,7 @@ export const DEFAULTS = () => ({
     lean: 1,                 // sideways lean: spine tilt (hips in view) or shoulder midpoint offset
     shift: 0.5,              // sideways body shift
     forward: 0.8,            // forward / back lean
+    turnAround: true,        // turning your back to the camera spins the character round (face out of view, shoulders seen)
   },
   legs: {
     track: true,             // legs follow your hips / knees / ankles when they are in view (needs arm tracking on)
@@ -182,6 +183,7 @@ export const DEFAULTS = () => ({
     talkBob: 1.0,
     talkScale: 0.02,         // head grows this much (fraction) while talking
     legIdle: 1,              // standing weight shift (0 = legs stay still)
+    leanLegs: 1,             // leaning sideways shifts the weight: one knee relaxes, legs angle with the hips (0 = off)
     walkSpeed: 1,            // step rate multiplier
     stride: 1,               // leg swing multiplier
     walkKeys: true,          // W A S D walk / strafe, Shift to run
@@ -241,6 +243,8 @@ export const DEFAULTS = () => ({
     fov: 30,
     camera: null,            // { pos:[x,y,z], target:[x,y,z] } saved from orbit
     world: 'none',           // none | grass | house | room | studio | import  (block scenes around the player)
+    steadyColors: true,      // the character keeps (almost) the same colours in every scene (bounce light toned down)
+    fade: true,              // soft fade when switching scenes / backgrounds
     map: '',                 // world 'import': file in data/maps (.schem / .nbt)
     mapBrightness: 1,        // imported map colour multiplier
     mapLight: true,          // imported map: Minecraft-style baked sky / block light

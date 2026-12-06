@@ -25,6 +25,7 @@ function frame({ cx = 0.5, sw = 0.2, legs = true, thigh = [0, -1, 0], shin = [0,
   const set = (i, x, y, wx, wy, wz, v = 0.95) => { img[i] = { x, y, z: 0, visibility: v }; wld[i] = { x: wx, y: wy, z: wz, visibility: v }; };
   const hw = sw * 0.6;
   set(11, cx + sw / 2, 0.3, 0.19, -0.5, 0); set(12, cx - sw / 2, 0.3, -0.19, -0.5, 0);
+  for (const i of [0, 2, 5]) set(i, cx, 0.15, 0, -0.65, 0.05);   // face (nose, eyes) in view
   set(23, cx + hw / 2, 0.6, 0.1, 0, 0, legs ? 0.95 : 0.1); set(24, cx - hw / 2, 0.6, -0.1, 0, 0, legs ? 0.95 : 0.1);
   const n = (v) => { const l = Math.hypot(...v); return v.map((c) => (c / l) * 0.4); };
   const t = n(thigh), s = n(shin);
@@ -106,4 +107,17 @@ near(o.left.rx, -Math.PI / 4, 0.02, 'implausible bone length is rejected'); asse
 const BL = new BodyFilter(); S.tracking.neutral = DEFAULTS().tracking.neutral; let bl;
 for (let i = 0; i < 90; i++) { const fr = frame(); fr.wld[11].x += 0.1; fr.wld[12].x += 0.1; bl = BL.update(fr.img, fr.wld, S, 1 / 30); }
 near(bl.lean, -Math.atan2(0.1, 0.5), 0.03, 'spine tilt lean (shoulders to the subject left = avatar left, negative lean)');
+// 10. Turning away: shoulders seen, nose / eyes not -> the body spins round (pi), and back again when the face returns.
+const BS = new BodyFilter(); S.tracking.neutral = DEFAULTS().tracking.neutral; let bs;
+const facing = (faceVis) => { const fr = frame(); for (const i of [0, 2, 5]) fr.img[i] = { x: 0.5, y: 0.2, z: 0, visibility: faceVis }; return fr; };
+for (let i = 0; i < 60; i++) { const fr = facing(0.95); bs = BS.update(fr.img, fr.wld, S, 1 / 30); }
+near(bs.spin, 0, 0.01, 'facing the camera: no spin');
+for (let i = 0; i < 120; i++) { const fr = facing(0.05); bs = BS.update(fr.img, fr.wld, S, 1 / 30); }
+near(Math.abs(bs.spin), Math.PI, 0.05, 'back to the camera: spun round');
+for (let i = 0; i < 120; i++) { const fr = facing(0.95); bs = BS.update(fr.img, fr.wld, S, 1 / 30); }
+near(bs.spin, 0, 0.05, 'face back: spun back');
+// a head cropped out of the picture (nose above the frame) is not a turned back
+const BC = new BodyFilter(); let bc;
+for (let i = 0; i < 120; i++) { const fr = facing(0.05); for (const j of [0, 2, 5]) fr.img[j].y = -0.2; bc = BC.update(fr.img, fr.wld, S, 1 / 30); }
+near(bc.spin, 0, 0.01, 'head out of frame: no spin');
 console.log('body ok');
