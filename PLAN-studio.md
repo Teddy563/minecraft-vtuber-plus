@@ -6,7 +6,7 @@ DONE (commit 1eec437):
 - Body lock + pose setup sliders (`settings.rig`): only the head, face and mouth are tracked.
 - Heavy pose model option.
 
-## 1. Cameras that follow the character, and scenes (cameras.js, motion.js)
+## 1. Cameras that follow the character, and scenes (cameras.js, motion.js) — DONE (branch feat/camera-scenes, see SCENES.md; close / ecu / ots / hero retuned after screenshots)
 - `SHOTS` named offsets relative to the character root (feet), in skin pixels; `fov` in degrees:
 
   | Shot | pos | target | fov |
@@ -16,12 +16,12 @@ DONE (commit 1eec437):
   | full | [0,18,80] | [0,16,0] | 30 |
   | medium | [0,24,48] | [0,22,0] | 30 |
   | mcu | [0,27,36] | [0,26,0] | 30 |
-  | close | [0,28.5,26] | [0,28,0] | 28 |
-  | ecu | [0,29,15] | [0,29,0] | 22 |
+  | close | [0,28,32] | [0,27.5,0] | 28 |
+  | ecu | [0,27.5,20] | [0,27.5,0] | 24 |
   | side | [58,26,2] | [0,24,0] | 32 |
   | three4 | [-42,26,52] | [0,22,0] | 30 |
-  | ots | [9,31,-26] | [-8,24,70] | 36 |
-  | hero | [10,4,44] | [0,27,0] | 40 |
+  | ots | [14,32,-30] | [-6,22,80] | 36 |
+  | hero | [10,4,44] | [0,22,0] | 40 |
   | high | [0,84,52] | [0,12,0] | 34 |
   | top | [0,160,1] | [0,0,0] | 40 |
 
@@ -31,7 +31,7 @@ DONE (commit 1eec437):
   - `play()` sets `active` only if the timeline has pose or clip items, so camera-only scenes keep live tracking.
 - Throttle the camera's overlay send to 40 ms; skip `app.save()` while a timeline runs; send relative shots to the overlay.
 
-## 2. Left-side set (world.js)
+## 2. Left-side set (world.js) — DONE (branch feat/camera-scenes)
 - `scene.set: 'none' | 'corner' | 'patch'` at screen-left (x −9…−3 blocks, z −5…+2), at least 3 blocks from the character.
   - corner: walls, bookshelf, desk, lantern.
   - patch: grass, oak tree, flowers.
