@@ -187,6 +187,36 @@ async function handleOffline(req, res, urlPath) {
   } catch (e) { return send(res, 400, String(e.message || e)); }
 }
 
+// ---- Minecraft maps (data/maps/*.schem | *.nbt): list, parse for the page, upload from the page
+const { parseMap } = require('./mcmap');
+const MAPS = path.join(DATA, 'maps');
+const mapName = (s) => /^[\w -]{1,80}\.(schem|nbt)$/i.test(s) && !s.startsWith('.') ? s : null;
+async function handleMaps(req, res, urlPath) {
+  try {
+    if (urlPath === '/api/maps') {
+      let files = [];
+      try { files = fs.readdirSync(MAPS).filter(mapName).sort(); } catch {}
+      return send(res, 200, JSON.stringify(files), 'application/json');
+    }
+    const name = mapName(urlPath.slice('/api/map/'.length));
+    if (!name) return send(res, 400, 'Bad map name (letters, digits, _ - and spaces, ending .schem or .nbt)');
+    const file = path.join(MAPS, name);
+    if (req.method === 'GET') {
+      let buf; try { buf = fs.readFileSync(file); } catch { return send(res, 404, 'No such map'); }
+      return send(res, 200, JSON.stringify(parseMap(buf, name)), 'application/json');
+    }
+    if (req.method === 'PUT') {
+      const buf = await readBody(req);
+      const map = parseMap(buf, name);   // refuse files we can't read
+      fs.mkdirSync(MAPS, { recursive: true });
+      fs.writeFileSync(file, buf);
+      console.log(`  map ${name}: ${map.size.join('x')}, ${map.palette.length} block states, spawn ${map.markers.spawn ? 'found' : 'missing'}, ${map.markers.cams.length} cameras`);
+      return send(res, 200, JSON.stringify({ ok: true, size: map.size, spawn: !!map.markers.spawn, cams: map.markers.cams.length }), 'application/json');
+    }
+    return send(res, 405, 'Method not allowed');
+  } catch (e) { return send(res, 400, 'Could not read the map: ' + (e.message || e)); }
+}
+
 const server = http.createServer((req, res) => {
   let urlPath = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   // Scripted motion from local tools: curl -X POST localhost:8417/api/motion -d '{"pose":"wave"}'.
@@ -210,6 +240,7 @@ const server = http.createServer((req, res) => {
     return serveFile(res, STATE_FILE, 'application/json');
   }
   if (urlPath === '/api/background') return handleBackground(req, res);
+  if (urlPath === '/api/maps' || urlPath.startsWith('/api/map/')) return handleMaps(req, res, urlPath);
   if (urlPath.startsWith('/api/mc/')) return handleMcTexture(urlPath.slice(8), res);
   if (urlPath === '/' || urlPath === '/overlay' || urlPath === '/overlay/') urlPath = '/index.html';
   if (urlPath === '/pngtuber') { res.writeHead(301, { Location: '/pngtuber/' + (req.url.split('?')[1] ? '?' + req.url.split('?')[1] : '') }); return res.end(); }
