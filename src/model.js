@@ -602,6 +602,7 @@ export class Avatar {
       drop = LG.sit * Math.max(0, 12 - Math.max(...feet));
     }
     this.root.position.set((0.3 * shift + (B?.shift || 0) + (B?.spaceX || 0) + Math.sin(t * 0.45) * 0.25 * bs) * m.scale, (-walkBob - drop) * m.scale, (B?.spaceZ || 0) * m.scale);
+    this.root.rotation.y = pose.turn || 0;   // scripted motion: turn the whole character
 
     // Tracked arms: blend from the idle pose towards the tracked rotation.
     // Arm rotations come in avatar space; the arms hang off the torso, so undo its rotation.

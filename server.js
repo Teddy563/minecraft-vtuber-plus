@@ -144,6 +144,19 @@ function handleMcTexture(name, res) {
 
 const server = http.createServer((req, res) => {
   let urlPath = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  // Scripted motion from local tools: curl -X POST localhost:8417/api/motion -d '{"pose":"wave"}'.
+  // Browsers always send Origin on a cross-site POST, so this only refuses other websites.
+  if (urlPath === '/api/motion' && req.method === 'POST') {
+    if (!allowedOrigin(req.headers.origin)) return send(res, 403, 'Forbidden');
+    let body = '';
+    req.on('data', (c) => { body += c; if (body.length > 5e6) req.destroy(); });
+    req.on('end', () => {
+      let msg; try { msg = JSON.parse(body || '{}'); } catch { return send(res, 400, 'Bad JSON'); }
+      broadcast({ ...msg, type: 'motion' }, null, 'control');
+      send(res, 200, 'ok');
+    });
+    return;
+  }
   // Writes only from our own pages (blocks other websites from changing your setup).
   if (req.method !== 'GET' && req.method !== 'HEAD' && !allowedOrigin(req.headers.origin, true)) return send(res, 403, 'Forbidden');
   if (urlPath === '/api/state') {
@@ -214,6 +227,9 @@ wss.on('connection', (ws) => {
         broadcast(raw.toString(), ws, 'overlay');
         break;
       }
+      case 'motion':          // scripted motion (pose tweens, clips): from any page or script to the control page
+        broadcast(raw.toString(), ws, 'control');
+        break;
       case 'camera':
       case 'png':             // PNGtuber player: show pose / play cues (from its control panel)
         if (ws.role === 'control') broadcast(raw.toString(), ws, 'overlay');

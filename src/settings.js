@@ -136,6 +136,7 @@ export const DEFAULTS = () => ({
     mirror: false,           // mirror a video file (the webcam setting is restored afterwards)
     loop: false,
     autoRecord: false,       // start recording when the video starts, stop at its end (needs loop off)
+    saveClip: false,         // save the tracked motion as a clip (JSON) at the video's end, for replay (app.motion)
   },
   emotes: {
     moodFromFace: true,      // detect happy / sad / angry / surprised from the webcam

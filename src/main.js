@@ -21,6 +21,7 @@ import { prepareSkin, loadImage } from './skin.js';
 import { IdleGaze } from './eyes.js';
 import { RenderSmoother } from './smooth.js';
 import { Recorder } from './recorder.js';
+import { Motion } from './motion.js';
 
 const $ = (id) => document.getElementById(id);
 // /overlay = the OBS Browser Source: no UI, no webcam, just the model driven by the control page.
@@ -58,6 +59,7 @@ class App {
     this.overlays = 0;
     this.smoother = new RenderSmoother();
     this.recorder = new Recorder(this);
+    this.motion = new Motion(this);
 
     // Background: server copy first; otherwise the browser's own copy (and share it).
     this.bg = new Background($('bg'));
@@ -111,6 +113,7 @@ class App {
       if (m.type === 'open') this.pushState(true);              // (re)connected: make sure the server is current
       if (m.type === 'overlays') { this.overlays = m.count; this.obsStatus?.(); }
       if (m.type === 'closed') { this.overlays = 0; this.obsStatus?.(); }
+      if (m.type === 'motion') this.motion.command(m);
       return;
     }
     switch (m.type) {
@@ -214,6 +217,7 @@ class App {
     // From here on the pose is a per-frame copy: idle glances / debug values must not feed back into the filter's own state.
     pose = { ...pose };
     this.idle.update(pose, this.settings.face, dt, this.tracker.running && !!this.tracker.raw);
+    this.motion.update(pose, dt);
     if (this.debugPose) Object.assign(pose, this.debugPose);
     const forced = this.editor.previewState();
     if (forced) pose = { ...pose, blinkR: forced.eyeR, blinkL: forced.eyeL, mouthLevel: forced.mouth, forceMouth: true, noEyeLayer: true, talk: 0, lookX: 0, lookY: 0, brow: 0 };
@@ -274,7 +278,7 @@ class App {
     this.last = now;
     const r = this.remotePose;
     const p = (this._rp ||= {
-      headYaw: 0, headPitch: 0, headRoll: 0, lean: 0, blinkL: false, blinkR: false, mouthLevel: 0, talk: 0, t: 0, lookX: 0, lookY: 0, brow: 0, lidL: 0, lidR: 0, squint: 0, walk: { x: 0, z: 0, run: false }, mood: '', emote: '', emoteT: 0,
+      headYaw: 0, headPitch: 0, headRoll: 0, lean: 0, blinkL: false, blinkR: false, mouthLevel: 0, talk: 0, t: 0, lookX: 0, lookY: 0, brow: 0, lidL: 0, lidR: 0, squint: 0, walk: { x: 0, z: 0, run: false }, mood: '', emote: '', emoteT: 0, turn: 0, eyes: null,
       body: { roll: 0, yaw: 0, lean: 0, fwd: 0, shift: 0, w: 0, spaceX: 0, spaceZ: 0 },
       legs: { sit: 0, left: { rx: 0, rz: 0, knee: 0, w: 0 }, right: { rx: 0, rz: 0, knee: 0, w: 0 } },
       arms: { left: { q: new THREE.Quaternion(), qe: new THREE.Quaternion(), w: 0, seen: false }, right: { q: new THREE.Quaternion(), qe: new THREE.Quaternion(), w: 0, seen: false } },
@@ -283,7 +287,8 @@ class App {
     if (r) {
       // Packets arrive at the control page's rate (30-60/s), not OBS's frame rate: ease toward them so motion stays smooth.
       const a = Math.min(1, dt * 25);
-      for (const k of ['headYaw', 'headPitch', 'headRoll', 'lean', 'mouthLevel', 'talk', 'lookX', 'lookY', 'brow', 'lidL', 'lidR', 'squint']) p[k] += ((r[k] ?? 0) - p[k]) * a;
+      for (const k of ['headYaw', 'headPitch', 'headRoll', 'lean', 'mouthLevel', 'talk', 'lookX', 'lookY', 'brow', 'lidL', 'lidR', 'squint', 'turn']) p[k] += ((r[k] ?? 0) - p[k]) * a;
+      p.eyes = r.eyes || null;
       for (const k of ['blinkL', 'blinkR', 'emoteT']) p[k] = r[k] ?? 0;
       p.walk = r.walk || { x: 0, z: 0, run: false }; p.mood = r.mood || ''; p.emote = r.emote || '';
       const rb = r.body, pb = p.body;
@@ -579,6 +584,7 @@ class App {
       this.status(`Tracking video: ${file.name}`, 'ok');
       this.videoButton?.name('⏸ Pause video');
       if (v.autoRecord && !this.recorder.active) this.toggleRecording({ audio: false });   // never the microphone for this
+      if (v.saveClip) { this.motion.stop(); this.motion.recStart(); }
     } catch (e) { console.error(e); this.endVideo(); this.toast(`Could not play that video: ${e.message}`, true); }
   }
   toggleVideoPlay() {
@@ -589,6 +595,7 @@ class App {
   onVideoEnded() {
     this.videoButton?.name('▶ Play video');
     if (this.settings.video.autoRecord && this.recorder.active) this.toggleRecording();
+    if (this.motion.rec) this.motion.recStop((this.videoName || 'clip').replace(/\.\w+$/, ''));
   }
   /** Back to the idle model, webcam mirror setting restored. */
   endVideo() {

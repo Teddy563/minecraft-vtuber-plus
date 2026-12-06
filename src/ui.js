@@ -146,6 +146,7 @@ export function buildGui(app) {
   fFull.add(s.video, 'loop').name('Loop video').onChange(save);
   fFull.add(s.video, 'mirror').name('Mirror video').onChange(() => { if (app.camMirror != null) { s.tracking.mirror = s.video.mirror; app.applyScene(); } save(); });
   fFull.add(s.video, 'autoRecord').name('Record the video (no mic, no loop)').onChange(save);
+  fFull.add(s.video, 'saveClip').name('Save motion clip at the end (replay / dances)').onChange(save);
   fFull.close();
 
   // ---- Animation

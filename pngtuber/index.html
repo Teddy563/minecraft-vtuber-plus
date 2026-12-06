@@ -67,7 +67,7 @@ function show(id, { send = false } = {}) {
   img.classList.remove('pop'); void img.offsetWidth; img.classList.add('pop');   // restart the pop-in
   $('name').textContent = byId[id].name;
   document.querySelectorAll('.grid button').forEach((b) => b.classList.toggle('on', b.dataset.id === id));
-  if (send) link?.send({ type: 'png', id });
+  if (send) { link?.send({ type: 'png', id }); link?.send({ type: 'motion', pose: id }); }   // the 3D app tweens to the same pose
 }
 
 // ---- Cycling and cue playback

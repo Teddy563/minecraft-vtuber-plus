@@ -1,0 +1,148 @@
+// Scripted motion: tween the character between PNGtuber poses, move it around the canvas, and record / replay
+// motion clips (e.g. body tracking of a dance video). Driven from code, the WebSocket link or POST /api/motion.
+//
+//   app.motion.to('wave', { dur: 0.4, x: 10, z: -8, turn: 0.5, ease: 'pop' })
+//   app.motion.play([{ t: 0, pose: 'wave' }, { t: 2, pose: 'explain', x: 12 }, { t: 5, clip: '/clips/dance.json', loop: true }])
+//   app.motion.recStart() ... app.motion.recStop()   -> downloads a clip JSON of the tracked motion
+//   Video file + 'Save motion clip' (Full body tracking)  -> mocap a dance video into a clip
+//   app.motion.stop()                                  -> hand the character back to tracking / idle
+import * as THREE from 'three';
+import { packPose } from './sync.js';
+
+const X = new THREE.Vector3(1, 0, 0), E = new THREE.Euler();
+const EASE = {
+  linear: (u) => u,
+  smooth: (u) => u * u * (3 - 2 * u),
+  pop: (u) => 1 + 2.7 * (u - 1) ** 3 + 1.7 * (u - 1) ** 2,   // ease-out-back: overshoots a little, then settles
+};
+const lerp = (a, b, u) => a + (b - a) * u;
+
+/** A pose spec from pngtuber/poses.json -> target values (arms as shoulder + elbow quaternions). */
+function target(spec = {}, o = {}) {
+  const arm = (v) => v
+    ? { q: new THREE.Quaternion().setFromEuler(E.set(v[0], v[1], v[2])), qe: new THREE.Quaternion().setFromAxisAngle(X, -(v[3] || 0) * Math.PI / 180), w: 1 }
+    : { q: new THREE.Quaternion(), qe: new THREE.Quaternion().setFromAxisAngle(X, -0.1), w: 1 };   // hanging
+  const free = spec.act ? 0 : 1;   // a pose that plays an idle action (head scratch) leaves the arms to it
+  const R = arm(spec.B || spec.R), L = arm(spec.B ? [spec.B[0], -spec.B[1], -spec.B[2], spec.B[3]] : spec.L);
+  R.w = L.w = free;
+  return { yaw: spec.yaw || 0, pitch: spec.pitch || 0, roll: spec.roll || 0, lx: spec.lx || 0, ly: spec.ly || 0, eyes: spec.eyes || {}, act: spec.act || '',
+    right: R, left: L, x: o.x, z: o.z, turn: o.turn };
+}
+
+export class Motion {
+  constructor(app) {
+    this.app = app;
+    this.active = false;
+    this.cur = { ...target(), x: 0, z: 0, turn: 0 };
+    this.tw = null;        // current tween { from, to, t, dur, ease }
+    this.clip = null;      // clip playing { frames, t, speed, loop, x, z, turn }
+    this.timeline = null;  // { items, t, i }
+    this.rec = null;       // recording frames
+    this.poses = fetch('/pngtuber/poses.json').then((r) => r.json()).then((s) => Object.fromEntries(s.poses.map((p) => [p.id, p.spec]))).catch(() => ({}));
+  }
+
+  /** Tween to a pose (id from pngtuber/poses.json, or a spec object). x / z move on the floor (skin pixels), turn in radians. */
+  async to(pose, o = {}) {
+    const spec = typeof pose === 'string' ? (await this.poses)[pose] : pose;
+    if (!spec) throw new Error('unknown pose ' + pose);
+    const c = this.cur, to = target(spec, o);
+    to.x ??= c.x; to.z ??= c.z; to.turn ??= c.turn;
+    const from = { ...c, eyes: c.eyes, right: { q: c.right.q.clone(), qe: c.right.qe.clone(), w: c.right.w }, left: { q: c.left.q.clone(), qe: c.left.qe.clone(), w: c.left.w } };
+    this.clip = null;
+    this.tw = { from, to, t: 0, dur: o.dur ?? 0.35, ease: EASE[o.ease] || EASE.pop };
+    this.active = true;
+  }
+
+  /** Play a clip (recorded motion). clip = object or URL. */
+  async playClip(clip, o = {}) {
+    if (typeof clip === 'string') clip = await (await fetch(clip)).json();
+    this.tw = null;
+    this.clip = { frames: clip.frames, t: 0, i: 0, speed: o.speed ?? 1, loop: !!o.loop, x: o.x ?? this.cur.x, z: o.z ?? this.cur.z, turn: o.turn ?? this.cur.turn };
+    this.active = true;
+  }
+
+  /** Timeline: [{ t, pose | clip, dur, ease, x, z, turn, speed, loop }] (seconds from now). */
+  async play(items) {
+    const list = [...(Array.isArray(items) ? items : items?.items || [])].sort((a, b) => a.t - b.t);
+    await Promise.all(list.filter((k) => typeof k.clip === 'string').map(async (k) => { k.clip = await (await fetch(k.clip)).json(); }));
+    this.timeline = { items: list, t: 0, i: 0 };
+    this.active = true;
+  }
+
+  stop() { this.active = false; this.tw = this.clip = this.timeline = null; const A = this.app.avatar; if (A?.act?.held) A.act = null; }
+
+  /** Commands from the link / HTTP: { pose, clip, timeline, stop, rec: 'start'|'stop', ...options }. */
+  command(m) {
+    if (m.stop) return this.stop();
+    if (m.rec === 'start') return this.recStart();
+    if (m.rec === 'stop') return this.recStop();
+    if (m.timeline) return this.play(m.timeline);
+    if (m.clip) return this.playClip(m.clip, m);
+    if (m.pose) return this.to(m.pose, m).catch((e) => console.warn(e.message));
+  }
+
+  recStart() { this.rec = []; this.recT = 0; }
+  recStop(name = 'clip') {
+    const frames = this.rec; this.rec = null;
+    if (!frames?.length) return null;
+    const clip = { name, fps: Math.round(frames.length / frames.at(-1)[0]) || 30, frames };
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(clip)], { type: 'application/json' }));
+    a.download = `${name}.json`; a.click();
+    return clip;
+  }
+
+  /** Every frame (control page), after tracking: record the tracked pose, then override it with scripted motion. */
+  update(pose, dt) {
+    if (this.rec) { this.recT += dt; if (!this.rec.length || this.recT - this.rec.at(-1)[0] >= 1 / 60) this.rec.push([+this.recT.toFixed(3), packPose(pose)]); }
+    const T = this.timeline;
+    if (T) {
+      T.t += dt;
+      while (T.i < T.items.length && T.items[T.i].t <= T.t) {
+        const k = T.items[T.i++];
+        if (k.clip) this.playClip(k.clip, k); else if (k.pose) this.to(k.pose, k);
+      }
+      if (T.i >= T.items.length && !this.tw && !this.clip) this.timeline = null;
+    }
+    if (!this.active) return;
+    if (this.clip) return this.applyClip(pose, dt);
+    const c = this.cur, W = this.tw;
+    if (W) {
+      W.t += dt;
+      const u = Math.min(1, W.t / Math.max(1e-3, W.dur)), e = W.ease(u), a = W.from, b = W.to;
+      for (const k of ['yaw', 'pitch', 'roll', 'lx', 'ly']) c[k] = lerp(a[k], b[k], e);
+      // floor moves and turns use a plain ease (no overshoot), and take longer than the pose snap
+      const m = EASE.smooth(Math.min(1, W.t / Math.max(W.dur, 0.6 + 0.02 * Math.hypot(b.x - a.x, b.z - a.z))));
+      c.x = lerp(a.x, b.x, m); c.z = lerp(a.z, b.z, m); c.turn = lerp(a.turn, b.turn, m);
+      for (const s of ['right', 'left']) {
+        c[s].q.slerpQuaternions(a[s].q, b[s].q, Math.min(1, Math.max(0, e)));
+        c[s].qe.slerpQuaternions(a[s].qe, b[s].qe, Math.min(1, Math.max(0, e)));
+        c[s].w = lerp(a[s].w, b[s].w, u);
+      }
+      c.eyes = b.eyes; c.act = b.act;   // the model eases eye shapes itself
+      if (u >= 1 && m >= 1) this.tw = null;
+    }
+    // idle-action poses (head scratch): hold the action at its peak; the model plays it while the arms are free
+    const A = this.app.avatar;
+    if (c.act && A) A.act = { id: c.act, t0: (A.lastT ?? 0) - 1.26, dur: 2.8, next: 1e12, quiet: 0, held: true };
+    else if (A?.act?.held) A.act = null;
+    Object.assign(pose, { headYaw: c.yaw, headPitch: c.pitch, headRoll: c.roll, lookX: c.lx, lookY: c.ly, eyes: c.eyes, mood: '', turn: c.turn });
+    pose.arms = { right: { q: c.right.q, qe: c.right.qe, w: c.right.w, seen: true }, left: { q: c.left.q, qe: c.left.qe, w: c.left.w, seen: true } };
+    pose.body = { roll: 0, yaw: 0, lean: 0, fwd: 0, shift: 0, w: 0, spaceX: c.x, spaceZ: c.z };
+  }
+
+  applyClip(pose, dt) {
+    const C = this.clip, F = C.frames, end = F.at(-1)[0];
+    C.t += dt * C.speed;
+    if (C.t > end) { if (C.loop) { C.t %= end; C.i = 0; } else { this.clip = null; this.cur.x = C.x; this.cur.z = C.z; return; } }
+    while (C.i < F.length - 1 && F[C.i + 1][0] <= C.t) C.i++;
+    const p = F[C.i][1], q = (a) => a && { q: new THREE.Quaternion().fromArray(a.q), qe: new THREE.Quaternion().fromArray(a.qe), w: a.w, seen: a.seen };
+    for (const k of ['headYaw', 'headPitch', 'headRoll', 'lean', 'lookX', 'lookY', 'brow', 'lidL', 'lidR', 'squint', 'blinkL', 'blinkR']) if (k in p) pose[k] = p[k];
+    pose.arms = p.arms ? { left: q(p.arms.left), right: q(p.arms.right) } : pose.arms;
+    if (p.legs) pose.legs = { sit: p.legs.sit, left: leg(p.legs.left), right: leg(p.legs.right) };
+    pose.body = { ...(p.body || { roll: 0, yaw: 0, lean: 0, fwd: 0, shift: 0, w: 0, spaceX: 0, spaceZ: 0 }) };
+    pose.body.spaceX += C.x; pose.body.spaceZ += C.z;
+    pose.turn = C.turn; pose.eyes = null;
+  }
+}
+const leg = (a) => ({ rx: a[0], rz: a[1], knee: a[2], w: a[3] });
