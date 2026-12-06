@@ -39,7 +39,7 @@ export class EyeLayer {
       // Pupil rests exactly where the skin drew it (rest = skin pixels); look motion is clamped inside the white.
       // Fresh Animations style: the white grows UP by whole pixels (eyeExtra) from the skin's eye row; the bottom edge,
       // the pupil size and its resting spot stay exactly where the skin drew them, and the pupil gains room to look up.
-      const F = settings.face, extra = Math.max(0, Math.round(F.eyeExtra ?? 0)), bot = top - h;
+      const F = settings.face, extra = Math.max(0, Math.round((F.eyeExtra ?? 0) * 2) / 2), bot = top - h;   // extra: half-pixel steps
       const h2 = h * (F.eyeHeight ?? 1) + extra, cy = F.eyeGrow === 'center' ? top - h / 2 : bot + h2 / 2, top2 = cy + h2 / 2;
       const ps = F.pupilSize ?? 1, qw = pw * ps, qh = ph * ps, lift = Math.max(0, top2 - top);   // lift: brows move up with the taller eye
       const pcx = -4 + (e.p.c0 + e.p.c1 + 1) / 2, pcy = 8 - (e.p.r0 + e.p.r1 + 1) / 2;

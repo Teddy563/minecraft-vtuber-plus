@@ -63,7 +63,7 @@ export const DEFAULTS = () => ({
     eyeContact: 0.8,         // pupils keep looking into the camera while the head turns / tilts (0 = off, 1 = locked)
     trackOpenness: false,    // squint / look-down lowers the lids (off: lids only close for blinks)
     eyeHeight: 1,            // eye white / lid height vs the skin's drawn eye
-    eyeExtra: 1,             // Fresh Animations style: whole pixels added on TOP of the eye white (pupil keeps its size and spot)
+    eyeExtra: 0.5,           // Fresh Animations style: white added on TOP of the eye (px, half steps); the pupil keeps its exact size and spot
     eyeGrow: 'up',           // up (bottom stays on the skin's eye row) | center
     blinkSource: 'random',   // random (natural procedural blinks) | tracked (your blinks) | both
     mouthFaces: false,       // paint the Talking / Loud mouth faces on the head (off: talking = head motion only)

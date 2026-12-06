@@ -49,7 +49,7 @@ export function buildGui(app) {
   fFace.add(s.face, 'trackOpenness').name('Squint lowers lids (off = open)').onChange(save);
   fFace.add(s.face, 'eyeLayer').name('3D eye layer (smooth eyes)').onChange(reFace);
   fFace.add(s.face, 'eyeHeight', 1, 1.6, 0.05).name('Eye height').onChange(reFace);
-  fFace.add(s.face, 'eyeExtra', 0, 3, 1).name('Taller eyes (+px on top, Fresh style)').onChange(reFace);
+  fFace.add(s.face, 'eyeExtra', 0, 2, 0.5).name('Taller eyes (+px on top, Fresh style)').onChange(reFace);
   fFace.add(s.face, 'pupilSize', 0.3, 1, 0.05).name('Pupil size').onChange(reFace);
   fFace.add(s.face, 'eyeContact', 0, 1, 0.05).name('Eye contact (look at camera)').onChange(save);
   fFace.add(s.face, 'lookStep', { 'Whole pixels': 1, 'Half pixels': 0.5, 'Smooth': 0 }).name('Pupil movement step').onChange(save);
@@ -608,9 +608,9 @@ export function buildQuickPanel(app) {
   group('Eyes', [
     ['👁 Eye contact', 'Pupils keep looking into the camera while your head turns / tilts', () => { fa().eyeContact = fa().eyeContact > 0 ? 0 : 0.8; save(); }, () => fa().eyeContact > 0],
     ['🔒 Locked', 'Always straight into the camera (ignores tracked eye movement)', () => { fa().eyeContact = fa().eyeContact === 1 ? 0.8 : 1; save(); }, () => fa().eyeContact === 1],
-    ['👀 Vanilla eyes', 'Eye whites exactly as the skin draws them', () => { fa().eyeExtra = 0; reEyes(); }, () => (fa().eyeExtra ?? 0) === 0],
-    ['✨ Fresh eyes', 'Fresh Animations style: eye white 1 px taller (upwards), same pupil', () => { fa().eyeExtra = 1; reEyes(); }, () => fa().eyeExtra === 1],
-    ['😳 Big eyes', 'Eye white 2 px taller', () => { fa().eyeExtra = 2; reEyes(); }, () => fa().eyeExtra === 2],
+    ['👀 Vanilla eyes', 'Eye whites exactly as the skin draws them', () => { Object.assign(fa(), { eyeExtra: 0, pupilSize: 1 }); reEyes(); }, () => (fa().eyeExtra ?? 0) === 0],
+    ['✨ Fresh eyes', 'Slightly bigger: half a pixel of white on top, pupils exactly the skin size', () => { Object.assign(fa(), { eyeExtra: 0.5, pupilSize: 1 }); reEyes(); }, () => fa().eyeExtra === 0.5],
+    ['😳 Big eyes', 'One pixel of white on top, pupils exactly the skin size', () => { Object.assign(fa(), { eyeExtra: 1, pupilSize: 1 }); reEyes(); }, () => fa().eyeExtra === 1],
     ['● Pupils normal', 'Pupils as drawn on the skin', () => { fa().pupilSize = 1; reEyes(); }, () => fa().pupilSize === 1],
     ['• Small', 'Smaller pupils (more white around: reads as looking at you)', () => { fa().pupilSize = 0.75; reEyes(); }, () => fa().pupilSize === 0.75],
     ['· Tiny', 'Tiny pupils', () => { fa().pupilSize = 0.55; reEyes(); }, () => fa().pupilSize === 0.55],
