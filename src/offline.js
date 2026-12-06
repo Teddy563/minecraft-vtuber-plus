@@ -66,7 +66,8 @@ export class Offline {
   async render({ timeline, clip, seconds, fps = 30, size = [1920, 1080], name = 'render-' + Date.now(), alpha = false, loop = false, onProgress } = {}) {
     const app = this.app, st = app.stage, canvas = st.renderer.domElement;
     if (clip && typeof clip === 'string') clip = await (await fetch(clip)).json();
-    if (!seconds) seconds = clip ? clip.frames.at(-1)[0] : Math.max(...(timeline || []).map((k) => k.t + (k.dur || 0))) + 2;
+    const items = Array.isArray(timeline) ? timeline : timeline?.items || [], end = items.find((k) => k.end);
+    if (!seconds) seconds = clip ? clip.frames.at(-1)[0] : end ? end.t : Math.max(...items.map((k) => k.t + (k.dur || k.orbit?.dur || k.push?.dur || 0))) + 2;
     const n = Math.ceil(seconds * fps);
     const job = encodeURIComponent(name);
     await fetch(`/api/render/${job}/start`, { method: 'POST' });
