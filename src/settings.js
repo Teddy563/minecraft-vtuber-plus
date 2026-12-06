@@ -236,6 +236,8 @@ export const DEFAULTS = () => ({
     fov: 30,
     camera: null,            // { pos:[x,y,z], target:[x,y,z] } saved from orbit
     world: 'none',           // none | grass | house  (block scenes around the player)
+    set: 'none',             // none | corner | patch  (left-side set, screen-left of the character, on top of any world)
+    setX: 0,                 // shift the set further left (blocks, -6..0)
     sky: 'day',              // day | sunset  (shader sky + rounded clouds, shown with the 'Solid colour' background)
     dof: 0.6,                // background blur in block scenes (0 = off), Mine-imator thumbnail style
     ao: 0.8,                  // ambient occlusion (soft contact shadows) in block scenes
