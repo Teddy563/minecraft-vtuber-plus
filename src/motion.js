@@ -30,12 +30,21 @@ function target(spec = {}, o = {}) {
 }
 
 /** Body lock: arms / legs / body / turn come from the rig settings (pose setup sliders); head, face and mouth stay tracked. */
-export function applyRig(pose, R) {
-  const t = target({ R: R.armR, L: R.armL });
-  pose.arms = { right: { ...t.right, seen: true }, left: { ...t.left, seen: true } };
+export function applyRig(pose, R, now = performance.now() / 1000) {
+  const t = target({ R: R.armR, L: R.armL }), tracked = pose.arms;
+  // trackArms (desk mode): a webcam-tracked arm takes over from the set pose while it is in view, then eases back.
+  const arm = (side) => {
+    const a = t[side], k = R.trackArms ? Math.min(1, tracked?.[side]?.w || 0) : 0;
+    if (k > 0.001) { a.q.slerp(tracked[side].q, k); a.qe.slerp(tracked[side].qe, k); }
+    return { ...a, w: 1, seen: true };
+  };
+  pose.arms = { right: arm('right'), left: arm('left') };
   const leg = (v) => ({ rx: v[0], rz: v[1], knee: (v[2] || 0) * Math.PI / 180, w: 1 });
   pose.legs = { sit: R.sit || 0, left: leg(R.legL), right: leg(R.legR) };
-  pose.body = { roll: R.roll || 0, yaw: R.yaw || 0, lean: R.lean || 0, fwd: R.fwd || 0, shift: 0, w: 1, spaceX: R.x || 0, spaceZ: R.z || 0 };
+  // sway: a little life in the locked body (slow, out-of-phase waves), 0 = perfectly still
+  const sw = R.sway ?? 0, wave = (f, p) => Math.sin(now * f + p) * sw;
+  pose.body = { roll: (R.roll || 0) + 0.012 * wave(0.7, 0), yaw: (R.yaw || 0) + 0.03 * wave(0.37, 1), lean: R.lean || 0, fwd: (R.fwd || 0) + 0.012 * wave(0.9, 2),
+    shift: 0.15 * wave(0.45, 3), w: 1, spaceX: R.x || 0, spaceZ: R.z || 0 };
   pose.turn = R.turn || 0;
 }
 /** A pose from pngtuber/poses.json or thumbs.json bodies -> rig values (for the pose setup panel). */

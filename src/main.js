@@ -12,7 +12,7 @@ import { drawOverlay, drawBody } from './overlay.js';
 import { World } from './world.js';
 import { Director, shotView } from './cameras.js';
 import { ScreenGlow } from './screenglow.js';
-import { buildSimpleBar } from './ui.js';
+import { buildSimpleBar, buildQuickPanel } from './ui.js';
 import { ArmFilter, BodyFilter } from './arms.js';
 import { LegFilter } from './legs.js';
 import { Background, loadBackgroundFile, saveBackgroundFile } from './background.js';
@@ -100,6 +100,7 @@ class App {
       if (this.overlays && now - (this._camSent || 0) > 40) { this._camSent = now; this.link.send({ type: 'camera', camera: this.stage.getCamera() }); }
     });
     this.gui = buildGui(this);
+    this.quick = buildQuickPanel(this);
     this.setupInput();
     this.setupBackgroundTicks();
     this.status('Ready. Open “Face tracking” and press Start webcam.', 'warn');
@@ -418,6 +419,39 @@ class App {
     this.applyLighting(); this.applyScene(); this.renderLights?.(); this.refreshGui(); this.save();
     this.toast('Webcam studio ready: camera locked (unlock in Scene & camera)');
   }
+  /** Desk mode: body locked in place with a gentle sway, typing (or straight-forward) arms, head / face / mouth tracked,
+   *  tracked arms take over while in view. Clean transparent background, upper-body camera. */
+  deskMode(arms = 'typing') {
+    const s = this.settings, R = s.rig;
+    const A = { typing: [-0.45, 0, -0.06, 60], forward: [-0.5, 0, -0.02, 8], down: [0, 0, 0, 5] }[arms] || [-0.45, 0, -0.06, 60];
+    R.armR.splice(0, 4, ...A); R.armL.splice(0, 4, A[0], -A[1], -A[2], A[3]);
+    R.legR.splice(0, 3, 0, -0.04, 0); R.legL.splice(0, 3, 0, 0.04, 0);
+    Object.assign(R, { lock: true, trackArms: true, sway: R.sway || 0.6, lean: 0, fwd: 0.04, roll: 0, yaw: 0, turn: 0, x: 0, z: 0, sit: 0 });
+    if (s.space) s.space.enabled = false;
+    this.setView('upper');
+    this.applyScene(); this.refreshGui(); this.save();
+    this.toast(`Desk mode: body still, ${arms === 'typing' ? 'typing' : arms === 'forward' ? 'arms forward' : 'arms down'}, head + face + arms tracked`);
+  }
+  unlockBody() { this.settings.rig.lock = false; this.refreshGui(); this.save(); this.toast('Body unlocked: full tracking'); }
+
+  /** Example animations (motion timelines): poses tween, the character walks / turns, cameras follow. */
+  playDemo(name) {
+    const D = {
+      hello: [{ t: 0, pose: 'wave', dur: 0.4, ease: 'pop' }, { t: 1.6, pose: 'excited', dur: 0.35 }, { t: 2.8, pose: 'double-thumbs', dur: 0.35, ease: 'pop' }, { t: 4.2, pose: 'neutral', dur: 0.5 }, { t: 5, end: true }],
+      explain: [{ t: 0, pose: 'explain', dur: 0.4 }, { t: 1.5, pose: 'explain-both', dur: 0.4 }, { t: 3, pose: 'think', dur: 0.5 }, { t: 4.5, pose: 'idea', dur: 0.3, ease: 'pop' },
+        { t: 5.6, pose: 'point-you', dur: 0.3, ease: 'pop' }, { t: 7, pose: 'neutral', dur: 0.5 }, { t: 7.8, end: true }],
+      react: [{ t: 0, pose: 'surprised', dur: 0.2, ease: 'pop' }, { t: 1.2, pose: 'laugh', dur: 0.3 }, { t: 2.6, pose: 'facepalm', dur: 0.4 }, { t: 4, pose: 'shrug', dur: 0.35 },
+        { t: 5.2, pose: 'thumbs-up', dur: 0.3, ease: 'pop' }, { t: 6.5, pose: 'neutral', dur: 0.5 }, { t: 7.2, end: true }],
+      walk: [{ t: 0, pose: 'neutral', dur: 0.3 }, { t: 0.3, pose: 'wave', dur: 1.5, x: -24, z: 8, turn: -0.5 }, { t: 2.2, pose: 'point-side', dur: 0.4 }, { t: 3.4, pose: 'explain', dur: 1.6, x: 24, z: 0, turn: 0.6 },
+        { t: 5.4, pose: 'neutral', dur: 1.2, x: 0, z: 0, turn: 0 }, { t: 7, end: true }],
+      tour: [{ t: 0, cam: 'wide' }, { t: 0, pose: 'wave', dur: 0.4 }, { t: 0.8, cam: 'medium', dur: 1.2, ease: 'smooth' }, { t: 2.2, pose: 'explain', dur: 0.4 },
+        { t: 2.2, orbit: { deg: 35, dur: 1.6 } }, { t: 4, cam: 'close', dur: 0.8 }, { t: 4, pose: 'smug', dur: 0.4 }, { t: 5.2, push: { to: 0.8, dur: 0.6 } },
+        { t: 6.2, cam: 'hero', dur: 1 }, { t: 6.4, pose: 'cheer', dur: 0.35, ease: 'pop' }, { t: 8.2, pose: 'neutral', dur: 0.4 }, { t: 8.8, end: true }],
+    };
+    if (!D[name]) return;
+    this.motion.stop(); this.motion.play(D[name].map((k) => ({ ...k })));   // the scripted demo drives the body; tracking returns at its end
+  }
+
   renderLookPreset(kind) {
     const s = this.settings, L = s.lighting;
     const light = (name, color, intensity, x, y, z, castShadow = false) => ({ name, type: 'directional', color, intensity, x, y, z, castShadow, range: 0, enabled: true });

@@ -160,6 +160,9 @@ export function buildGui(app) {
   // ---- Body lock & pose setup: arms / legs / body posed by hand, the head, face and mouth stay tracked
   const R = s.rig, fRig = gui.addFolder('Body lock & pose setup');
   fRig.add(R, 'lock').name('🔒 Lock body (only head + face move)').onChange(save);
+  fRig.add(R, 'trackArms').name('✋ Tracked arms override the pose').onChange(save);
+  fRig.add(R, 'sway', 0, 2, 0.05).name('Idle sway').onChange(save);
+  fRig.add({ go: () => app.deskMode() }, 'go').name('🖥 Desk mode (typing arms, body still)');
   const rigPick = { pose: '' }, rigCtl = fRig.add(rigPick, 'pose', ['']).name('Start from pose');
   Promise.all([fetch('/pngtuber/poses.json').then((r) => r.json()), fetch('/pngtuber/thumbs.json').then((r) => r.json())]).then(([P, T]) => {
     const specs = { ...Object.fromEntries(P.poses.map((p) => [p.id, p.spec])), ...Object.fromEntries(Object.entries(T.bodies).map(([k, v]) => ['body: ' + k, v])) };
@@ -547,4 +550,58 @@ export function buildSimpleBar(app) {
     },
   };
   return api;
+}
+
+/** Quick presets on the left, under the mouth meter: desk mode, looks, background, example animations, tracking quality. */
+export function buildQuickPanel(app) {
+  const el = document.getElementById('quick');
+  if (!el) return null;
+  const save = () => { app.applyScene(); app.refreshGui(); app.save(); };
+  const head = (label, sec) => { const h = Object.assign(document.createElement('div'), { className: 'h', textContent: label }); h.onclick = () => sec.classList.toggle('closed'); return h; };
+  const group = (label, buttons, closed = false) => {
+    const sec = document.createElement('div'); sec.className = 'sec' + (closed ? ' closed' : '');
+    const g = document.createElement('div'); g.className = 'g';
+    for (const [text, title, fn] of buttons) { const b = document.createElement('button'); b.textContent = text; b.title = title; b.onclick = fn; g.append(b); }
+    sec.append(head(label, sec), g); el.append(sec);
+  };
+  const top = Object.assign(document.createElement('div'), { className: 'h', textContent: '⚡ Presets  ▾' });
+  top.onclick = () => el.classList.toggle('closed'); el.append(top);
+  const sc = () => app.settings.scene;
+  group('Pose / body', [
+    ['🖥 Desk · typing', 'Body locked in place (gentle sway), arms forward like typing, head + face + tracked arms move', () => app.deskMode('typing')],
+    ['🖥 Desk · arms fwd', 'Body locked, straight arms angled forward', () => app.deskMode('forward')],
+    ['🧍 Desk · arms down', 'Body locked, arms hanging', () => app.deskMode('down')],
+    ['🔓 Full tracking', 'Unlock the body: shoulders, arms, legs all tracked', () => app.unlockBody()],
+  ]);
+  group('Background', [
+    ['◻ Transparent', 'No scene, transparent background (for OBS)', () => { Object.assign(sc(), { world: 'none', background: 'transparent' }); save(); }],
+    ['⬛ Clean colour', 'No scene, plain colour background', () => { Object.assign(sc(), { world: 'none', background: 'color' }); save(); }],
+    ['🟩 Green', 'Green screen', () => { Object.assign(sc(), { world: 'none', background: 'green' }); save(); }],
+    ['🌿 Grass', 'Grass field block scene', () => { Object.assign(sc(), { world: 'grass', background: 'color' }); save(); }],
+    ['🧱 Room', 'Minecraft room', () => { Object.assign(sc(), { world: 'room', background: 'color' }); save(); app.roomLook(); }],
+    ['🟦 Studio', 'Dark blue studio', () => { Object.assign(sc(), { world: 'studio', background: 'color' }); save(); }],
+  ]);
+  group('Lighting', [
+    ['📸 Thumbnail', 'Punchy rim-lit thumbnail look', () => app.renderLookPreset('thumb')],
+    ['💡 Studio', 'Front key + fill', () => app.renderLookPreset('studio')],
+    ['🌅 Sunset', 'Backlit sunset', () => app.renderLookPreset('sunset')],
+    ['🎬 Default', 'Default render look', () => app.renderLookPreset()],
+  ]);
+  group('Example animations', [
+    ['👋 Hello', 'Wave, excited, thumbs up', () => app.playDemo('hello')],
+    ['🗣 Explain', 'Explaining gestures', () => app.playDemo('explain')],
+    ['😂 Reactions', 'Surprised, laugh, facepalm, shrug', () => app.playDemo('react')],
+    ['🚶 Walk', 'Walk around the canvas and back', () => app.playDemo('walk')],
+    ['🎬 Camera tour', 'Moving follow cameras + poses', () => app.playDemo('tour')],
+    ['⏹ Stop', 'Back to tracking', () => app.motion.stop()],
+  ]);
+  group('Tracking quality', [
+    ['⚡ Fast', 'Lite body model, low latency', () => { app.settings.arms.quality = 'lite'; app.settings.tracking.smoothing = 0.6; save(); app.applyArms(); }],
+    ['🎯 Accurate', 'Full body model, steadier', () => { app.settings.arms.quality = 'full'; app.settings.tracking.smoothing = 0.75; save(); app.applyArms(); }],
+    ['🏆 Best (heavy)', 'Heavy model: most accurate, slowest (good for videos)', () => { app.settings.arms.quality = 'heavy'; save(); app.applyArms(); }],
+  ], true);
+  // sit right under the mouth meter when it is showing
+  const mic = document.getElementById('mic');
+  setInterval(() => { const r = mic.offsetParent ? mic.getBoundingClientRect() : null; el.style.top = (r ? r.bottom + 6 : 48) + 'px'; }, 500);
+  return el;
 }

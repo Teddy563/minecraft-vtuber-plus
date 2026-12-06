@@ -46,6 +46,12 @@
     #mic .tick { position: absolute; top: -2px; bottom: -2px; width: 2px; background: #fff; }
     #mic .tick.loud { background: #ff8c96; }
     #mic .row { display: flex; justify-content: space-between; }
+    #quick { left: 12px; top: 48px; width: 230px; padding: 6px 8px 8px; border-radius: 6px; background: #000a; font-size: 11px; max-height: calc(100vh - 300px); overflow-y: auto; }
+    #quick .h { display: flex; justify-content: space-between; cursor: pointer; color: #cfd6e6; margin: 4px 0 3px; font-weight: 600; user-select: none; }
+    #quick .g { display: flex; flex-wrap: wrap; gap: 4px; }
+    #quick button { flex: 1 1 auto; font: 11px system-ui, sans-serif; padding: 3px 6px; border: 1px solid #3a4152; border-radius: 4px; background: #232838; color: #e8ecf5; cursor: pointer; }
+    #quick button:hover { background: #2f3650; } #quick button.on { background: #3b5bdb; border-color: #5c7cfa; }
+    #quick.closed .g, #quick .sec.closed .g { display: none; }
     #mic .meter { display: flex; align-items: center; gap: 6px; margin-top: 5px; }
     #mic .meter .bar { flex: 1; margin-top: 0; }
     #face-editor { left: 12px; top: 112px; width: 300px; padding: 10px 12px 12px; border-radius: 10px; background: #161922f2; box-shadow: 0 10px 34px #000a; display: none; z-index: 8; max-height: calc(100vh - 130px); overflow-y: auto; }
@@ -88,6 +94,7 @@
     <div class="meter" data-m="mic" title="Microphone level"><span>🎤</span><div class="bar"><div class="fill"></div><div class="tick quiet"></div><div class="tick loud"></div></div></div>
     <div class="meter" data-m="face" title="Mouth openness from face tracking"><span>🙂</span><div class="bar"><div class="fill"></div><div class="tick quiet"></div><div class="tick loud"></div></div></div>
   </div>
+  <div id="quick" class="hud"></div>
   <div id="preview" class="hud"><video id="video" playsinline muted></video><canvas id="overlay"></canvas><span class="tag" id="preview-tag">webcam</span></div>
   <div id="fps" class="hud"></div>
   <div id="toast" class="hud"></div>
