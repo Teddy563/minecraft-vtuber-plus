@@ -50,6 +50,7 @@ export function buildGui(app) {
   fFace.add(s.face, 'eyeLayer').name('3D eye layer (smooth eyes)').onChange(reFace);
   fFace.add(s.face, 'eyeHeight', 1, 1.6, 0.05).name('Eye height').onChange(reFace);
   fFace.add(s.face, 'eyeExtra', 0, 2, 0.5).name('Taller eyes (+px on top, Fresh style)').onChange(reFace);
+  fFace.add(s.face, 'gazeHeight', 0, 2, 0.1).name('Eyes open with gaze / brows / expressions').onChange(save);
   fFace.add(s.face, 'pupilSize', 0.3, 1, 0.05).name('Pupil size').onChange(reFace);
   fFace.add(s.face, 'eyeContact', 0, 1, 0.05).name('Eye contact (look at camera)').onChange(save);
   fFace.add(s.face, 'lookStep', { 'Whole pixels': 1, 'Half pixels': 0.5, 'Smooth': 0 }).name('Pupil movement step').onChange(save);
@@ -247,7 +248,7 @@ export function buildGui(app) {
   for (const k of Object.keys(meters)) mF.add(meters, k).name({ browUp: 'Brows up', browDown: 'Brows down (angry)', oneBrowUp: 'One brow up (confused)', squint: 'Eyes narrowed', smile: 'Smile' }[k]).listen().disable();
   setInterval(() => { const mm = app.filter?.moodMeters || app.tracker?.moodMeters; if (mm) for (const k in meters) meters[k] = +(mm[k] || 0).toFixed(2); }, 200);
   const moodPick = { mood: '' };
-  fEmo.add(moodPick, 'mood', { 'Auto / none': '', '😊 Happy (1)': 'happy', '😢 Sad (2)': 'sad', '😠 Angry (3)': 'angry', '😮 Surprised (4)': 'surprised', '🤨 Confused (9)': 'confused', '🧐 Suspicious (-)': 'suspicious', '😪 Sleepy': 'sleepy', '😏 Smug': 'smug' })
+  fEmo.add(moodPick, 'mood', { 'Auto / none': '', '😊 Happy (1)': 'happy', '😢 Sad (2)': 'sad', '😠 Angry (3)': 'angry', '😮 Surprised (4)': 'surprised', '🤨 Confused (9)': 'confused', '🧐 Suspicious (-)': 'suspicious', '😪 Sleepy': 'sleepy', '😏 Smug': 'smug', '😱 Shocked': 'shocked', '🤩 Excited': 'excited', '🧐 Curious': 'curious' })
     .name('Hold a mood').onChange((v) => { app.forcedMood = v; });
   fEmo.add(s.emotes, 'surpriseJaw', 0.2, 0.9, 0.01).name('Surprised: mouth open').onChange(save);
   fEmo.add(s.emotes, 'surpriseJawTalk', 0.3, 1, 0.01).name('Surprised: mouth open (talking)').onChange(save);
@@ -611,6 +612,7 @@ export function buildQuickPanel(app) {
     ['👀 Vanilla eyes', 'Eye whites exactly as the skin draws them', () => { Object.assign(fa(), { eyeExtra: 0, pupilSize: 1 }); reEyes(); }, () => (fa().eyeExtra ?? 0) === 0],
     ['✨ Fresh eyes', 'Slightly bigger: half a pixel of white on top, pupils exactly the skin size', () => { Object.assign(fa(), { eyeExtra: 0.5, pupilSize: 1 }); reEyes(); }, () => fa().eyeExtra === 0.5],
     ['😳 Big eyes', 'One pixel of white on top, pupils exactly the skin size', () => { Object.assign(fa(), { eyeExtra: 1, pupilSize: 1 }); reEyes(); }, () => fa().eyeExtra === 1],
+    ['🎭 Expressive', 'Eyes open taller when you look up, raise your brows or make a big expression; top lid drops a little when you look down', () => { fa().gazeHeight = (fa().gazeHeight ?? 1) > 0 ? 0 : 1; save(); }, () => (fa().gazeHeight ?? 1) > 0],
     ['● Pupils normal', 'Pupils as drawn on the skin', () => { fa().pupilSize = 1; reEyes(); }, () => fa().pupilSize === 1],
     ['• Small', 'Smaller pupils (more white around: reads as looking at you)', () => { fa().pupilSize = 0.75; reEyes(); }, () => fa().pupilSize === 0.75],
     ['· Tiny', 'Tiny pupils', () => { fa().pupilSize = 0.55; reEyes(); }, () => fa().pupilSize === 0.55],

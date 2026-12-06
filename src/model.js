@@ -286,7 +286,10 @@ const MOODS = {
   happy: { lid: 0.12, lidLow: 0.35, tilt: 0.06, pitch: -0.04 },   // smiling eyes: lower lids rise (no bounce: it read as a constant up-down wobble)
   sad: { lid: 0.3, lidTilt: -0.55, gazeY: -0.8, pitch: 0.2, torso: 0.06, arm: 0.07, tilt: 0.04 },
   angry: { lid: 0.22, lidTilt: 0.45, still: 1, pitch: 0.12, torso: 0.1 },
-  surprised: { pupil: 0.3, still: 1, eyeH: 0.25, noblink: 1, pitch: -0.12, torso: -0.06, arm: -0.06 },
+  surprised: { pupil: 0.3, still: 1, eyeH: 1, noblink: 1, pitch: -0.12, torso: -0.06, arm: -0.06 },
+  shocked: { pupil: 0.45, still: 1, eyeH: 1.5, noblink: 1, pitch: -0.16, torso: -0.1, arm: -0.12 },
+  excited: { eyeH: 0.75, lidLow: 0.2, gazeY: 0.3, pitch: -0.08, torso: -0.04, arm: -0.05 },
+  curious: { eyeHL: 1, lidR: 0.2, gazeY: 0.25, gazeX: 0.3, tilt: 0.14, pitch: -0.04 },
   confused: { eyeHL: 0.45, lidR: 0.45, lidTilt: -0.2, gazeY: 0.35, tilt: 0.14, pitch: -0.03 },
   suspicious: { lid: 0.42, lidR: 0.15, lidLow: 0.15, gazeX: 0.75, still: 1, noblink: 0.6, pitch: 0.06, tilt: -0.05, torso: 0.03 },
   sleepy: { lid: 0.55, lidLow: 0.1, gazeY: -0.3, pitch: 0.1, tilt: 0.06, torso: 0.04, arm: 0.04 },
@@ -807,7 +810,9 @@ export class Avatar {
         // dead zone (a camera a little above / beside the eyes is still "looking at you"), then ~26° (x) / ~40° (y) = edge
         const k = (x, dz, full) => Math.sign(x) * Math.min(1, Math.max(0, Math.abs(x) - dz) / full);
         const cx = k(Math.atan2(v.x, v.z), 0.04, 0.42), cy = k(Math.atan2(v.y, Math.hypot(v.x, v.z)), 0.1, 0.6);
-        pose = { ...pose, lookX: cx * ec + (pose.lookX || 0) * (1 - ec), lookY: cy * ec + (pose.lookY || 0) * (1 - ec) };
+        // The camera is the resting centre; your own eye movement still moves the pupils from there (1 = locked: camera only).
+        const tw = ec >= 1 ? 0 : 1, cl = (x) => Math.max(-1, Math.min(1, x));
+        pose = { ...pose, lookX: cl(cx * ec + (pose.lookX || 0) * tw), lookY: cl(cy * ec + (pose.lookY || 0) * tw) };
       }
     }
     E?.update(pose, settings, dt, this.mv);
