@@ -10,7 +10,7 @@ import { FaceEditor } from './editor.js';
 import { autoPatches } from './faces.js';
 import { drawOverlay, drawBody } from './overlay.js';
 import { World } from './world.js';
-import { Director } from './cameras.js';
+import { Director, shotView } from './cameras.js';
 import { ScreenGlow } from './screenglow.js';
 import { buildSimpleBar } from './ui.js';
 import { ArmFilter, BodyFilter } from './arms.js';
@@ -92,7 +92,9 @@ class App {
     if (OVERLAY) return;   // the overlay only draws what the control page sends
 
     this.stage.controls.addEventListener('end', () => { this.settings.scene.camera = this.stage.getCamera(); this.save(); });
+    this.stage.controls.addEventListener('start', () => this.director.release());   // grabbing the view ends a follow shot
     this.stage.controls.addEventListener('change', () => {
+      if (this.director.applying) return;   // the director sends its own (throttled, maybe relative) camera
       const now = performance.now();
       if (this.overlays && now - (this._camSent || 0) > 40) { this._camSent = now; this.link.send({ type: 'camera', camera: this.stage.getCamera() }); }
     });
@@ -127,7 +129,11 @@ class App {
         break;
       case 'state': this.queue(() => this.applyRemoteState(m.state)); break;
       case 'background': this.queue(() => this.refreshRemoteBackground()); break;
-      case 'camera': this.stage.setCamera(m.camera); if (m.fov && this.stage.camera.fov !== m.fov) { this.stage.camera.fov = m.fov; this.stage.camera.updateProjectionMatrix(); } break;
+      case 'camera':
+        // { shot }: a follow shot, framed every frame on this page's own (eased) character; { camera }: an absolute view
+        this.camShot = m.shot || null;
+        if (m.camera) this.stage.setCamera(m.camera);
+        if (m.fov && this.stage.camera.fov !== m.fov) { this.stage.camera.fov = m.fov; this.stage.camera.updateProjectionMatrix(); } break;
       case 'pose': this.remotePose = m; break;
       case 'glow': this.glow.remote(m); break;
     }
@@ -309,6 +315,12 @@ class App {
       }
     }
     if (this.stepGate(p, now)) this.avatar.update(p, this.settings);
+    const S = this.camShot;
+    if (S) {
+      const v = shotView({ pos: S.off, target: S.target, facing: S.facing }, { p: this.avatar.root.position, yaw: this.avatar.root.rotation.y, s: this.settings.model.scale });
+      this.stage.setCamera(v);
+      if (S.fov && this.stage.camera.fov !== S.fov) { this.stage.camera.fov = S.fov; this.stage.camera.updateProjectionMatrix(); }
+    }
     this.world.tick(dt);
     this.glow.tick(dt, now);
     this.stage.render();

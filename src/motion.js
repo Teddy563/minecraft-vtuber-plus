@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { packPose } from './sync.js';
 
 const X = new THREE.Vector3(1, 0, 0), E = new THREE.Euler();
-const EASE = {
+export const EASE = {
   linear: (u) => u,
   smooth: (u) => u * u * (3 - 2 * u),
   pop: (u) => 1 + 2.7 * (u - 1) ** 3 + 1.7 * (u - 1) ** 2,   // ease-out-back: overshoots a little, then settles
