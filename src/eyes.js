@@ -45,7 +45,10 @@ export class EyeLayer {
       const lid = mk(quad(1, 1, e.lid || layout.lid), 0, 0, z + 3 * DZ);
       const lidLow = mk(quad(1, 1, e.lidLow || e.lid || layout.lid), 0, 0, z + 3 * DZ);
       lid.visible = lidLow.visible = false;
+      // Cartoon closed eye: a dark lash line in two halves (flat -, happy ^, relaxed ︶), drawn over the closed lid.
+      const lash = [0, 1].map(() => { const m = mk(quad(1, 0.5, e.pupil), cx, cy, z + 4 * DZ); m.visible = false; return m; });
       return {
+        lash,
         e, w, h: h2, close: 0, low: 0, cxe: cx, left: e.side === 'left', innerDownSign: e.side === 'right' ? -1 : 1, innerRight: cx < 0,
         cy0: cy, top0: top2, bot0: cy - h2 / 2, lidLow,
         white: mk(quad(w, h2, e.white), cx, cy, z + DZ),
@@ -104,6 +107,19 @@ export class EyeLayer {
       const ext = (md.eyeH || 0) + (E.left ? md.eyeHL || 0 : md.eyeHR || 0) + 0.6 * Math.abs(tilt);
       E.white.scale.y = 1 + ext / E.h; E.white.position.y = E.cy0 + ext / 2;
       this.shapeLid(E, E.top0 + ext, E.h + ext, tilt);
+      // closed: 0..1 (+ closedL / closedR per eye), closedStyle: 'line' | 'happy' | 'sad'
+      const shut = (md.closed || 0) + (E.left ? md.closedL || 0 : md.closedR || 0);
+      if (shut > 0.01) { E.close = Math.max(E.close, Math.min(1, shut * 1.4)); E.low = 0; this.shapeLid(E, E.top0, E.h, 0); }
+      const show = shut > 0.6, st = md.closedStyle || 'line', a = st === 'happy' ? 0.55 : st === 'sad' ? -0.45 : 0;
+      const hw = E.w / 2 + 0.12, base = E.cy0 + (st === 'happy' ? 0.15 : st === 'sad' ? -0.1 : 0.05);
+      E.lash.forEach((m, i) => {
+        m.visible = show;
+        if (!show) return;
+        const s = i ? 1 : -1;   // left half / right half of the eye
+        m.scale.x = hw + 0.1;
+        m.rotation.z = -s * a;
+        m.position.set(E.cxe + s * hw / 2, base - Math.sin(Math.abs(a)) * hw / 2 * Math.sign(a), m.position.z);
+      });
       E.brow.position.y = E.browY + 0.75 * b;
       E.brow.rotation.z = E.innerDownSign * 0.35 * Math.max(0, -b);
       E.brow.visible = settings.face.showBrows || Math.abs(b) > 0.3;

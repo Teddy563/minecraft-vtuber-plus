@@ -5,6 +5,15 @@ async () => {
   for (let i = 0; i < 50 && !av?.groups?.head; i++) await w(100);
   const spec = await (await fetch('/pngtuber/poses.json', { cache: 'no-store' })).json();
   const byId = Object.fromEntries(spec.poses.map((p) => [p.id, p]));
+  // Thumbnail set: face + body + combo extras merged into one spec.
+  const TH = await (await fetch('/pngtuber/thumbs.json', { cache: 'no-store' })).json();
+  const thumbSpec = (c) => {
+    const f = TH.faces[c.face] || {}, b = TH.bodies[c.body] || {}, turn = (c.turn ?? 25) * Math.PI / 180;
+    const s = { ...b, eyes: f.eyes || {}, cam: 'thumb', turn };
+    for (const k of ['pitch', 'roll', 'lx', 'ly']) if (c[k] != null) s[k] = c[k];
+    s.yaw = (c.yaw ?? b.yaw ?? 0) - turn * (c.headFollow ?? 0.45);   // head turns back toward the camera
+    return s;
+  };
 
   // Trailer-style light: warm sun key from upper right, cool sky fill, very soft light shadows, bright back rims
   // and a strong edge glint on the block edges. True-to-skin colours (neutral tone mapping).
@@ -40,12 +49,16 @@ async () => {
     };
   }
   const mirror = (v) => v && [v[0], -v[1], -v[2], v[3]];
-  const CAMS = { front: { pos: [0, 18, 100], target: [0, 16, 0] }, low: { pos: [0, 6, 92], target: [0, 19, 0] } };
+  const CAMS = { front: { pos: [0, 18, 100], target: [0, 16, 0] }, low: { pos: [0, 6, 92], target: [0, 19, 0] },
+    thumb: { pos: [0, 13, 64], target: [0, 17, 0], fov: 38 } };   // closer + wider: thumbnail perspective, slightly from below
   const out = (window.__kitOut ||= {});
 
   async function shoot(o, deg = 0) {
     a.forcedMood = o.mood || ''; a.emote = null;
-    over = { eyes: o.eyes || null, headYaw: o.yaw || 0, headPitch: o.pitch || 0, headRoll: o.roll || 0, lookX: o.lx || 0, lookY: o.ly || 0, blinkL: false, blinkR: false };
+    const leg = (v) => v ? { rx: v[0], rz: v[1], knee: (v[2] || 0) * Math.PI / 180, w: 1 } : { rx: 0, rz: 0, knee: 0, w: 0 };
+    over = { eyes: o.eyes || null, headYaw: o.yaw || 0, headPitch: o.pitch || 0, headRoll: o.roll || 0, lookX: o.lx || 0, lookY: o.ly || 0, blinkL: false, blinkR: false,
+      turn: o.turn || 0, body: { roll: 0, yaw: 0, lean: 0, fwd: 0, shift: 0, w: 1, spaceX: 0, spaceZ: 0, ...o.body },
+      legs: { sit: o.legs?.sit || 0, left: leg(o.legs?.left), right: leg(o.legs?.right) } };
     lids = o.lids || null;
     arms = (o.B || o.R || o.L) ? { right: o.B || o.R || null, left: o.B ? mirror(o.B) : (o.L || null) } : null;
     av.act = { id: '', t0: 0, dur: 0, next: 1e12, quiet: 0 };
@@ -53,6 +66,8 @@ async () => {
     if (o.emote) { a.emote = { id: o.emote, t0: performance.now() - (o.at || 0.6) * 1000 }; await w(80); }
     if (o.act) { const dur = o.act === 'stretch' ? 3.2 : 2.8; av.act = { id: o.act, t0: (av.lastT || 0) - dur * 0.45, dur, next: 1e12, quiet: 0 }; await w(150); }
     const cam = CAMS[o.cam] || CAMS.front, r = Math.hypot(cam.pos[0], cam.pos[2]), t = deg * Math.PI / 180;
+    const fov = cam.fov || st._fov0 || (st._fov0 = st.camera.fov);
+    if (st.camera.fov !== fov) { st.camera.fov = fov; st.camera.updateProjectionMatrix(); }
     st.setCamera({ pos: [Math.sin(t) * r, cam.pos[1], Math.cos(t) * r], target: cam.target });
     st.render();
     const c = document.createElement('canvas'); c.width = c.height = 2048;
@@ -64,6 +79,9 @@ async () => {
     spec,
     /** Render a pose from poses.json (optionally with spec overrides while tuning). */
     async render(id, tweak = {}) { const p = byId[id]; if (!p) throw new Error('unknown pose ' + id); out[id] = await shoot({ ...p.spec, ...tweak }); return id; },
+    /** Render a thumbnail combo from thumbs.json (optionally with spec overrides while tuning). */
+    async thumb(id, tweak = {}) { const c = TH.combos.find((x) => x.id === id); if (!c) throw new Error('unknown combo ' + id); out['th-' + id] = await shoot({ ...thumbSpec(c), ...tweak }); return 'th-' + id; },
+    TH, thumbSpec,
     /** Render the neutral pose turned by deg (0 front, 180 back). */
     async angle(deg) { out['turn-' + deg] = await shoot({}, deg); return 'turn-' + deg; },
     /** Show rendered poses as a labelled grid over the page (for a review screenshot). */

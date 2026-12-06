@@ -62,6 +62,20 @@ for r in [[0, 'wave', 2.5, 'Hey guys, welcome back!'], [3, 'explain', '', 'Today
 for c in ex[1]: c.font = Font(bold=True)
 ex.column_dimensions['D'].width = 60
 
+# Thumbnail set: faces x bodies (combine any face with any body) + the rendered combos
+TH = json.load(open(os.path.join(root, 'thumbs.json'), encoding='utf8'))
+for title, hdr2, rows2 in [
+    ('Thumbnails', ['Combo ID', 'File', 'Name', 'Face', 'Body', 'Turn (deg right)', 'When to use'],
+     [[c['id'], f"thumbs/{c['id']}.png", c['name'], c['face'], c['body'], c.get('turn', 25), c.get('when', '')] for c in TH['combos']]),
+    ('Faces', ['Face ID', 'Name', 'Eye values'], [[k, v['name'], json.dumps(v['eyes'])] for k, v in TH['faces'].items()]),
+    ('Bodies', ['Body ID', 'Name', 'Arms / legs / head'], [[k, v['name'], json.dumps({x: y for x, y in v.items() if x != 'name'})] for k, v in TH['bodies'].items()]),
+]:
+    sh = wb.create_sheet(title); sh.append(hdr2)
+    for r in rows2: sh.append(r)
+    for c in sh[1]: c.font = Font(bold=True, color='FFFFFF'); c.fill = hdr
+    for i, wdt in enumerate([16, 26, 28, 14, 16, 14, 50][:len(hdr2)], 1): sh.column_dimensions[get_column_letter(i)].width = wdt if title == 'Thumbnails' else [16, 28, 90][i - 1]
+    sh.freeze_panes = 'B2'
+
 out = os.path.join(root, 'pose-guide.xlsx'); wb.save(out)
 with open(os.path.join(root, 'pose-guide.csv'), 'w', newline='', encoding='utf-8-sig') as f:
     w = csv.writer(f); w.writerow(head); w.writerows(rows)

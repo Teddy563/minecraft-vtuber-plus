@@ -636,8 +636,9 @@ export class Avatar {
     this.knees.left?.quaternion.setFromAxisAngle(X_AXIS, kL);
 
     // ---- Moods (eyes + body, never the mouth) and body emotes. Applied after tracking so emotes win.
-    const mt = pose.eyes || MOODS[pose.mood] || {}, mv = (this.mv ||= { lid: 0, tilt: 0, pupil: 0, pitch: 0, bob: 0, arm: 0, torso: 0, still: 0, gazeY: 0, eyeH: 0, noblink: 0, bounce: 0, lidL: 0, lidR: 0, lidTilt: 0, eyeHL: 0, eyeHR: 0, gazeX: 0, lidLow: 0, lidLowL: 0, lidLowR: 0 });
-    for (const k in mv) mv[k] += ((mt[k] || 0) - mv[k]) * Math.min(1, dt * 6);
+    const mt = pose.eyes || MOODS[pose.mood] || {}, mv = (this.mv ||= { lid: 0, tilt: 0, pupil: 0, pitch: 0, bob: 0, arm: 0, torso: 0, still: 0, gazeY: 0, eyeH: 0, noblink: 0, bounce: 0, lidL: 0, lidR: 0, lidTilt: 0, eyeHL: 0, eyeHR: 0, gazeX: 0, lidLow: 0, lidLowL: 0, lidLowR: 0, closed: 0, closedL: 0, closedR: 0 });
+    for (const k in mv) if (k !== 'closedStyle') mv[k] += ((mt[k] || 0) - mv[k]) * Math.min(1, dt * 6);
+    mv.closedStyle = mt.closedStyle || 'line';
     if (pose.mood === 'surprised' && this.prevMood !== 'surprised') this.hopT = t;
     this.prevMood = pose.mood;
     const hopU = (t - (this.hopT ?? -9)) / 0.3;

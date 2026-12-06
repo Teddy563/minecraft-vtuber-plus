@@ -5,6 +5,7 @@ Pose images of the character, a player with pop-in animation for OBS / recording
 - `poses.json`: the pose set. Each entry has an id, name, emotion, hotkey, **when to use**, **cue words** and **avoid when**, plus the render spec.
 - `poses/<id>.png`: 2048×2048 transparent images (soft trailer-style light with an edge glint, no outline).
 - `sheet-labelled.png` / `sheet-transparent.png`: all poses on one 2048×2048 sheet.
+- `thumbs/<id>.png` + `sheet-thumbs-*.png`: thumbnail set, 1024×1024, turned 15–40° to the right. `thumbs.json` lists faces and bodies that combine freely, plus the 30 rendered combos (render: `__kit.thumb(id)`, then `postprocess.py <dir> --thumbs dump.json`).
 - `pose-guide.xlsx` / `.csv`: the pose table with agent rules and a cue example.
 
 ## Player (served by the app: `npm start`, then open these)
