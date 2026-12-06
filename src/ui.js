@@ -50,6 +50,7 @@ export function buildGui(app) {
   fFace.add(s.face, 'eyeLayer').name('3D eye layer (smooth eyes)').onChange(reFace);
   fFace.add(s.face, 'eyeHeight', 1, 1.6, 0.05).name('Eye height').onChange(reFace);
   fFace.add(s.face, 'pupilSize', 0.3, 1, 0.05).name('Pupil size').onChange(reFace);
+  fFace.add(s.face, 'eyeContact', 0, 1, 0.05).name('Eye contact (look at camera)').onChange(save);
   fFace.add(s.face, 'lookStep', { 'Whole pixels': 1, 'Half pixels': 0.5, 'Smooth': 0 }).name('Pupil movement step').onChange(save);
   fFace.add(s.face, 'eyeLook').name('👀 Eyes follow your gaze').onChange(save);
   fFace.add(s.face, 'lookDeadzone', 0, 0.8, 0.01).name('Eyes stay on camera (dead zone)').onChange(save);
@@ -602,6 +603,14 @@ export function buildQuickPanel(app) {
     ['▶ Watch', 'Preview: check watch', () => app.previewIdleAction('watch')],
   ]);
   const st = () => app.settings.animation;
+  const fa = () => app.settings.face, reEyes = () => { app.avatar.invalidateFaces(); app.save(); };
+  group('Eyes', [
+    ['👁 Eye contact', 'Pupils keep looking into the camera while your head turns / tilts', () => { fa().eyeContact = fa().eyeContact > 0 ? 0 : 0.8; save(); }, () => fa().eyeContact > 0],
+    ['🔒 Locked', 'Always straight into the camera (ignores tracked eye movement)', () => { fa().eyeContact = fa().eyeContact === 1 ? 0.8 : 1; save(); }, () => fa().eyeContact === 1],
+    ['● Pupils normal', 'Pupils as drawn on the skin', () => { fa().pupilSize = 1; reEyes(); }, () => fa().pupilSize === 1],
+    ['• Small', 'Smaller pupils (more white around: reads as looking at you)', () => { fa().pupilSize = 0.75; reEyes(); }, () => fa().pupilSize === 0.75],
+    ['· Tiny', 'Tiny pupils', () => { fa().pupilSize = 0.55; reEyes(); }, () => fa().pupilSize === 0.55],
+  ]);
   group('Animation style', [
     ['〰 Smooth', 'Pose updates every frame', () => { st().stepping = 'smooth'; save(); }, () => st().stepping === 'smooth'],
     ['🎞 On twos', 'Hand-animated look: 12 poses per second (Spider-Verse style)', () => { st().stepping = 'twos'; save(); }, () => st().stepping === 'twos'],

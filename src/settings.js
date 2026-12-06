@@ -60,6 +60,7 @@ export const DEFAULTS = () => ({
     idleGlances: true,       // natural glances, micro drift and head-turn follow
     idleIntensity: 0.8,      // how far the idle eyes move (0..1.5)
     pupilSize: 1,            // pupil size as a fraction of its skin pixels (1 = vanilla)
+    eyeContact: 0.8,         // pupils keep looking into the camera while the head turns / tilts (0 = off, 1 = locked)
     trackOpenness: false,    // squint / look-down lowers the lids (off: lids only close for blinks)
     eyeHeight: 1,            // eye white / lid height vs the skin's drawn eye
     blinkSource: 'random',   // random (natural procedural blinks) | tracked (your blinks) | both

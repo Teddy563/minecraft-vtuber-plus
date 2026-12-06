@@ -242,6 +242,7 @@ class App {
     // Stream the pose to OBS overlays (at most ~60 times a second).
     if (this.overlays && now - this.lastPoseSent > 15) { this.lastPoseSent = now; this.link.send({ ...packPose(pose), live: !!this.tracker.running }); }
     if (hidden && !this.recording) { this.director.tick(dt); return; }   // nobody can see this window: skip drawing, keep tracking and scene cameras for OBS (a recording needs frames)
+    this.avatar.camPos = this.stage.camera.position;   // eye contact
     if (this.stepGate(pose, now)) this.avatar.update(pose, this.settings);
     this.world.tick(dt);
     this.director.tick(dt);
@@ -319,6 +320,7 @@ class App {
         dst.q.slerp(_q.fromArray(src.q), a); dst.qe.slerp(_q.fromArray(src.qe), a); dst.w += (src.w - dst.w) * a; dst.seen = src.seen;
       }
     }
+    this.avatar.camPos = this.stage.camera.position;
     if (this.stepGate(p, now)) this.avatar.update(p, this.settings);
     this.director.followShadow();
     const S = this.camShot;

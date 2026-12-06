@@ -281,7 +281,7 @@ const _shDir = new THREE.Vector3(), _elbowIdle = new THREE.Quaternion(), _emoQ =
 // Eye keys (no brows: the skin-coloured lids do the brow work):
 //   lid = both lids part-closed, lidL / lidR = one eye extra, lidTilt = lids slanted (+ inner corners down: angry,
 //   - outer corners down: worried / sad), eyeH / eyeHL / eyeHR = eye whites taller, gazeX / gazeY = pupils pulled aside.
-const _armDir = new THREE.Vector3(), _Z_AXIS = new THREE.Vector3(0, 0, 1), _hv = new THREE.Vector3(), _hA = new THREE.Vector3(), _hB = new THREE.Vector3(), _hS = new THREE.Vector3(), _hV = new THREE.Vector3(), _hN = new THREE.Vector3();
+const _ecV = new THREE.Vector3(), _armDir = new THREE.Vector3(), _Z_AXIS = new THREE.Vector3(0, 0, 1), _hv = new THREE.Vector3(), _hA = new THREE.Vector3(), _hB = new THREE.Vector3(), _hS = new THREE.Vector3(), _hV = new THREE.Vector3(), _hN = new THREE.Vector3();
 const MOODS = {
   happy: { lid: 0.12, lidLow: 0.35, tilt: 0.06, pitch: -0.04 },   // smiling eyes: lower lids rise (no bounce: it read as a constant up-down wobble)
   sad: { lid: 0.3, lidTilt: -0.55, gazeY: -0.8, pitch: 0.2, torso: 0.06, arm: 0.07, tilt: 0.04 },
@@ -795,6 +795,20 @@ export class Avatar {
       const up = Math.max(0, Math.min(1, (_shDir.set(0, -1, 0).applyQuaternion(grp.quaternion).y + 0.15) / 1.15));
       const k = up * up * (3 - 2 * up);
       grp.position.set(grp.userData.rest.x + sx * 0.35 * k, grp.userData.rest.y + 1.3 * k, grp.userData.rest.z);
+    }
+    // Eye contact: the pupils turn towards the camera (counter to the head), so the character keeps looking into
+    // the lens while you look around / tilt your head. 0 = tracked gaze only, 1 = locked on the camera.
+    const ec = settings.face.eyeContact ?? 0;
+    if (E && ec > 0 && this.camPos) {
+      this.root.updateMatrixWorld(true);
+      const v = g.head.worldToLocal(_ecV.copy(this.camPos));
+      v.y -= 3.5;   // eye height in the head (pivot at the neck)
+      if (v.z > 1) {
+        // dead zone (a camera a little above / beside the eyes is still "looking at you"), then ~26° (x) / ~40° (y) = edge
+        const k = (x, dz, full) => Math.sign(x) * Math.min(1, Math.max(0, Math.abs(x) - dz) / full);
+        const cx = k(Math.atan2(v.x, v.z), 0.04, 0.42), cy = k(Math.atan2(v.y, Math.hypot(v.x, v.z)), 0.1, 0.6);
+        pose = { ...pose, lookX: cx * ec + (pose.lookX || 0) * (1 - ec), lookY: cy * ec + (pose.lookY || 0) * (1 - ec) };
+      }
     }
     E?.update(pose, settings, dt, this.mv);
     const both = E && E.count === 2;
