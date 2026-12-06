@@ -98,6 +98,7 @@ export const DEFAULTS = () => ({
     returnAfter: 1.5,        // seconds before the head goes back to an idle (centre + slow look-around) when the face is lost (0 = hold forever)
     deviceId: '',
     autoStart: false,
+    gazeCalSeconds: 1,       // gaze-centre calibration (G): seconds of eye direction averaged
     neutral: { yaw: 0, pitch: 0, roll: 0, x: 0, y: 0, shoulderX: 0.5, shRoll: 0, shYaw: 0, shFwd: 0, shW: 0, hipX: 0.5, hipW: 0, spineLean: 0 },
   },
   arms: {

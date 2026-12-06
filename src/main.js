@@ -847,24 +847,26 @@ class App {
     this.toast('Calibrated: this is now your neutral pose and starting spot');
   }
 
-  /** Gaze centre only: average ~1 s of eye direction while you look where "eye contact" should be (the lens, or
+  /** Gaze centre only: average the eye direction over gazeCalSeconds while you look where "eye contact" should be (the lens, or
    *  your screen if that is where you look while streaming). Head and body neutral are left alone. */
-  calibrateGaze(ms = 1000) {
+  calibrateGaze(sec = this.settings.tracking.gazeCalSeconds ?? 1) {
     if (!this.tracker.raw) return this.toast('Start the webcam and face the camera first', true);
     if (this._gazeCal) return;
-    const keys = ['gazeX', 'gazeY', 'irisX', 'irisY'], sum = {}, cnt = {};
-    this.toast('Keep looking where eye contact should be (the lens or your screen)…');
+    const keys = ['gazeX', 'gazeY', 'irisX', 'irisY'], sum = {}, cnt = {}, ms = sec * 1000;
     const t0 = performance.now();
+    let shown = -1;
     this._gazeCal = setInterval(() => {
+      const el = performance.now() - t0, left = Math.ceil((ms - el) / 1000);
+      if (left !== shown && left > 0) { shown = left; this.toast(`Keep looking where eye contact should be (lens or screen)… ${left} s`); }
       const r = this.tracker.raw;
       if (r && r.blinkL < 0.5 && r.blinkR < 0.5) for (const k of keys) if (Number.isFinite(r[k])) { sum[k] = (sum[k] || 0) + r[k]; cnt[k] = (cnt[k] || 0) + 1; }
-      if (performance.now() - t0 < ms) return;
+      if (el < ms) return;
       clearInterval(this._gazeCal); this._gazeCal = null;
       if (!cnt.gazeX) return this.toast('No eyes seen: face the camera and try again', true);
       const avg = Object.fromEntries(keys.filter((k) => cnt[k]).map((k) => [k, sum[k] / cnt[k]]));
       Object.assign(this.settings.tracking.neutral, avg);
       this.save();
-      this.toast('Gaze calibrated: looking there now reads as looking into the camera');
+      this.toast(`Gaze calibrated (${sec} s): looking there now reads as looking into the camera`);
     }, 33);
   }
 
