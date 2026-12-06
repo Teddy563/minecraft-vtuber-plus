@@ -400,13 +400,48 @@ export function buildGui(app) {
   fScene.add(s.scene, 'lockCamera').name('Lock camera (no drag)').onChange(rescene);
   const rescene2 = () => { rescene(); app.refreshGui(); };
   fScene.add({ go: () => app.webcamStudio() }, 'go').name('🎥 Webcam studio setup (one click)');
-  fScene.add(s.scene, 'world', { 'None': 'none', '🌿 Grass field': 'grass', '🏠 Dark oak house': 'house', '🧱 Minecraft room': 'room', '🟦 Dark blue studio': 'studio' }).name('Block scene').onChange((v) => { rescene2(); if (v === 'room') app.roomLook(); });
+  fScene.add(s.scene, 'world', { 'None': 'none', '🌿 Grass field': 'grass', '🏠 Dark oak house': 'house', '🧱 Minecraft room': 'room', '🟦 Dark blue studio': 'studio', '🗺 Imported Minecraft map': 'import' }).name('Block scene').onChange((v) => { rescene2(); if (v === 'room') app.roomLook(); });
   fScene.add(s.scene, 'sky', { '☀ Day': 'day', '🌇 Sunset': 'sunset', '🌙 Night': 'night' }).name('Sky (solid-colour background)').onChange(rescene2);
   fScene.add(s.scene, 'dof', 0, 1, 0.05).name('Background blur (scenes)').onChange(rescene);
   fScene.add(s.scene, 'bloom', 0, 1, 0.05).name('Glow (scenes)').onChange(rescene);
   fScene.add(s.scene, 'ao', 0, 1.5, 0.05).name('Ambient occlusion (scenes)').onChange(rescene);
   fScene.add(s.scene, 'frame', { 'Whole window': 'window', '16:9': '16:9', '9:16 (vertical)': '9:16' }).name('Output frame').onChange(rescene2);
   fScene.add({ go: () => { s.scene.simple = true; rescene2(); } }, 'go').name('✨ Simple view (hide settings)');
+  // Imported Minecraft map: the file list comes from the server, map cameras from the loaded map, so the folder is rebuilt.
+  let mapF;
+  const buildMapFolder = async () => {
+    let files = [];
+    try { files = await (await fetch('/api/maps')).json(); } catch {}
+    mapF?.destroy();
+    mapF = fScene.addFolder('🗺 Minecraft map');
+    const useMap = (v) => { s.scene.map = v; s.scene.world = 'import'; rescene2(); };
+    mapF.add(s.scene, 'map', files.length ? files : { '(no maps yet: import one)': '' }).name('Map').onChange(useMap);
+    mapF.add({ up: () => pickMap() }, 'up').name('📁 Import map (.schem / .nbt)…');
+    mapF.add(s.scene, 'mapBrightness', 0.2, 3, 0.05).name('Map brightness').onChange(rescene);
+    mapF.add(s.scene, 'mapLight').name('Baked block light').onChange(rescene);
+    const cams = app.world.mapCams || [];
+    if (cams.length) mapF.add({ cam: '' }, 'cam', { '📷 Map camera…': '', ...Object.fromEntries(cams.map((c) => [c.name, `map:${c.name}`])) }).name('Map camera').onChange((v) => v && app.setView(v));
+    mapF.$title.title = 'WorldEdit: //copy then //schem save <name>, or a structure block Save; put a [vtuber] sign where you stand and [cam:name] signs for cameras';
+  };
+  const pickMap = () => {
+    const inp = Object.assign(document.createElement('input'), { type: 'file', accept: '.schem,.nbt' });
+    inp.onchange = async () => {
+      const f = inp.files[0];
+      if (!f) return;
+      const m = /^(.*)\.(schem|nbt)$/i.exec(f.name);
+      if (!m) return app.toast('Pick a .schem (WorldEdit) or .nbt (structure block) file', true);
+      const name = m[1].replace(/[^\w -]/g, '_').slice(0, 70) + '.' + m[2].toLowerCase();
+      const r = await fetch(`/api/map/${encodeURIComponent(name)}`, { method: 'PUT', body: f });
+      if (!r.ok) return app.toast(await r.text(), true);
+      const info = await r.json();
+      delete app.world.mapCache?.[name];
+      app.toast(`Map ${name} imported (${info.size.join('×')})${info.spawn ? '' : ': no [vtuber] sign, standing in the middle'}`);
+      s.scene.map = name; s.scene.world = 'import'; rescene2(); buildMapFolder();
+    };
+    inp.click();
+  };
+  app.world.onMap = buildMapFolder;
+  buildMapFolder();
   fScene.close();
 
   // ---- OBS
@@ -475,7 +510,7 @@ export function buildSimpleBar(app) {
   const frames = [['window', 'Full'], ['16:9', '16:9'], ['9:16', '9:16']].map(([v, l]) => btn(l, `Output frame ${l}`, () => set('frame', v)));
   sep();
   btn('🎥 Studio', 'One-click webcam studio: dark blue room, locked camera, voice bounce', () => { app.webcamStudio(); api.sync(); });
-  const world = sel([['none', 'No scene'], ['grass', '🌿 Grass field'], ['house', '🏠 Dark oak house'], ['room', '🧱 Minecraft room'], ['studio', '🟦 Studio']], 'world', 'Block scene');
+  const world = sel([['none', 'No scene'], ['grass', '🌿 Grass field'], ['house', '🏠 Dark oak house'], ['room', '🧱 Minecraft room'], ['studio', '🟦 Studio'], ['import', '🗺 Map']], 'world', 'Block scene');
   world.addEventListener('change', () => { if (world.value === 'room') app.roomLook(); });
   const sky = sel([['day', '☀ Day'], ['sunset', '🌇 Sunset'], ['night', '🌙 Night']], 'sky', 'Sky');
   const clear = btn('◻ Transparent', 'Transparent background (sky hidden), for OBS', () => set('background', s().background === 'transparent' ? 'color' : 'transparent'));
@@ -491,8 +526,9 @@ export function buildSimpleBar(app) {
   const glowB = btn('🖥 Glow', 'Light your face with the colours of a screen / window (the game, an OBS projector)', async () => { await (app.glow.on ? app.glow.stop() : app.glow.start()); });
   app.glowBar = () => { glowB.textContent = app.glow.on ? '🖥 Glow ⏹' : '🖥 Glow'; };
   const camSel = document.createElement('select'); camSel.title = 'Studio cameras (Numpad 1-9 / Shift+1-9)';
-  camSel.onfocus = () => { camSel.innerHTML = ''; camSel.append(new Option('🎥 Camera…', '')); app.settings.cameras.list.forEach((c, i) => camSel.append(new Option(`${i + 1}. ${c.name}`, i))); };
-  camSel.onchange = () => { if (camSel.value !== '') app.director.go(+camSel.value); camSel.value = ''; camSel.blur(); };
+  camSel.onfocus = () => { camSel.innerHTML = ''; camSel.append(new Option('🎥 Camera…', '')); app.settings.cameras.list.forEach((c, i) => camSel.append(new Option(`${i + 1}. ${c.name}`, i)));
+    if (app.settings.scene.world === 'import') (app.world.mapCams || []).forEach((c) => camSel.append(new Option(`🗺 ${c.name}`, `map:${c.name}`))); };
+  camSel.onchange = () => { const v = camSel.value; if (v.startsWith('map:')) app.setView(v); else if (v !== '') app.director.go(+v); camSel.value = ''; camSel.blur(); };
   camSel.append(new Option('🎥 Camera…', '')); bar.append(camSel);
   btn('⏺ Rec', 'Record (R)', () => app.toggleRecording());
   btn('⚙ Settings', 'Back to the full settings panel', () => set('simple', false));

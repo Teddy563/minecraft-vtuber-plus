@@ -45,6 +45,7 @@ class App {
     this.stage.scene.add(this.avatar.root);
     this.world = new World(this.stage);
     this.world.onChange = () => this.applyScene();
+    this.world.onWarn = (m) => this.toast?.(m, true);
     this.director = new Director(this);
     this.glow = new ScreenGlow(this);
     this.tracker = new FaceTracker($('video'));
@@ -452,8 +453,11 @@ class App {
     pv.style.width = { small: '220px', medium: '320px', large: '440px' }[tr.previewSize] || '320px';
     if (this.tracker && !tr.showPreview) $('overlay').getContext('2d').clearRect(0, 0, 1e4, 1e4);
   }
+  /** name: a preset (head, upper, full, pfp) or 'map:<name>' for a [cam:name] sign in the imported map. */
   setView(name) {
-    this.stage.setCamera(CAMERA_PRESETS[name]);
+    const v = CAMERA_PRESETS[name] || this.world.mapCams?.find((c) => `map:${c.name}` === name);
+    if (!v) return;
+    this.stage.setCamera(v);
     this.settings.scene.camera = this.stage.getCamera();
     this.save();
   }

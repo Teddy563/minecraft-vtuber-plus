@@ -86,7 +86,7 @@ function handleBackground(req, res) {
 // Nothing from the game ships with this app: if no jar is found the page falls back to its own drawn textures.
 const zlib = require('zlib');
 const os = require('os');
-const MC_CACHE = path.join(DATA, 'mc');
+const MC_CACHE = process.env.MCVT_MC_CACHE || path.join(DATA, 'mc');
 function findMcJar() {
   if (process.env.MCVT_MC_JAR && fs.existsSync(process.env.MCVT_MC_JAR)) return process.env.MCVT_MC_JAR;
   const roots = [path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), '.minecraft', 'versions'),
@@ -127,7 +127,15 @@ function openMcZip() {
   } catch (err) { console.warn('Could not read the Minecraft jar:', err.message); }
   return mcZip;
 }
+/** Block texture names the page can ask for (so map import picks textures without trial-and-error 404s). */
+function mcIndex(res) {
+  const names = new Set(), z = openMcZip();
+  if (z) for (const k of z.entries.keys()) { const m = /^assets\/minecraft\/textures\/block\/([a-z0-9_]+)\.png$/.exec(k); if (m) names.add(m[1]); }
+  try { for (const f of fs.readdirSync(path.join(MC_CACHE, 'block'))) names.add(f.replace(/\.png$/, '')); } catch {}
+  send(res, 200, JSON.stringify([...names]), 'application/json');
+}
 function handleMcTexture(name, res) {
+  if (name === 'index.json') return mcIndex(res);
   name = name.replace(/\.png$/, '');
   if (!/^(block|environment)\/[a-z0-9_]+$/.test(name)) return send(res, 404, 'Not found');
   const cached = path.join(MC_CACHE, name + '.png');

@@ -3,6 +3,7 @@
 // Units: 1 skin pixel = 1, so one block is 16 and the player (32 tall) is two blocks, as in game.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { buildMap, GRASS_TINT, FOLIAGE_TINT } from './mapmesh.js';
 
 const B = 16;
 
@@ -199,7 +200,6 @@ function makeClouds(mask) {
 }
 
 /** The game's own block textures (from the installed Minecraft, via the local server), tinted like a plains biome. */
-const GRASS_TINT = '#91bd59', FOLIAGE_TINT = '#77ab2f';
 async function loadMcTextures() {
   const img = (name) => new Promise((ok, fail) => { const i = new Image(); i.onload = () => ok(i); i.onerror = fail; i.src = `/api/mc/${name}.png`; });
   const toTex = (canvas) => {
@@ -503,10 +503,12 @@ export class World {
       this.loading = loadMcTextures().then((r) => { this.mc = r; this.T = r.T; this.key = null; this.onChange?.(); })
         .catch(() => console.info('Minecraft textures not found: using the built-in drawn textures'));
     }
-    const key = `${scene.world}|${scene.sky}|${!!this.mc}`;
+    const key = `${scene.world}|${scene.sky}|${!!this.mc}` + (scene.world === 'import' ? `|${scene.map}|${scene.mapLight}` : '');
     if (key !== this.key) this.build(scene);
     this.key = key;
-    if (this.sky) this.sky.visible = this.clouds.visible = has && showSky;
+    if (this.sky) this.sky.visible = has && showSky;
+    if (this.clouds) this.clouds.visible = has && showSky;
+    for (const m of this.mapMats || []) m.color.copy(m.userData.base).multiplyScalar(scene.mapBrightness ?? 1);
     const S = SKIES[scene.sky] || SKIES.day;
     this.stage.scene.fog = has && scene.world === 'grass' && showSky ? new THREE.Fog(S.fog, 420, 1400) : null;
     return has;
@@ -515,8 +517,10 @@ export class World {
   build(scene) {
     for (const o of [...this.group.children]) { this.group.remove(o); o.traverse((n) => { n.geometry?.dispose(); }); }
     this.sky = this.clouds = null;
+    this.mapCams = []; this.mapMats = []; this.mapToken = (this.mapToken || 0) + 1;   // a map still loading is dropped
     const world = scene.world;
     if (world === 'none') return;
+    if (world === 'import') { this.addSky(scene); this.loadMap(scene); return; }   // no clouds: they would cut through tall maps
     const T = (this.T ||= makeTextures());
     const glass = lit(T.glass, { transparent: true, depthWrite: false });
     const cut = (map) => lit(map, { alphaTest: 0.5, side: THREE.DoubleSide });
@@ -533,13 +537,38 @@ export class World {
     this.group.add(grassField(mats, world === 'house' ? { x0: -6, x1: 5, z0: -4, z1: 3, floor: 'planks' } : world === 'room' ? MC_ROOM : false));
     if (world === 'house') this.group.add(darkOakRoom(mats));
     if (world === 'room') { this.group.add(mcRoom(mats)); this.group.add(this.furniture(T)); }
+    const S = this.addSky(scene);
+    this.clouds = makeClouds(cloudMask(this.mc?.clouds));
+    this.clouds.material.color.set(S.cloud); this.clouds.material.emissive.set(S.cloudShade);
+    this.group.add(this.clouds);
+  }
+
+  addSky(scene) {
     const S = SKIES[scene.sky] || SKIES.day, u = (this.sky = makeSky()).material.uniforms;
     for (const k of ['top', 'mid', 'horizon', 'ground', 'sun']) u[k].value.set(S[k]);
     u.sunDir.value.fromArray(S.sunDir).normalize();
     u.stars.value = S.stars || 0;
-    this.clouds = makeClouds(cloudMask(this.mc?.clouds));
-    this.clouds.material.color.set(S.cloud); this.clouds.material.emissive.set(S.cloudShade);
-    this.group.add(this.sky, this.clouds);
+    this.group.add(this.sky);
+    return S;
+  }
+
+  /** Imported Minecraft map (data/maps, see mcmap.js / mapmesh.js). Async: adds itself when ready, then onChange re-bakes. */
+  async loadMap(scene) {
+    const token = (this.mapToken = (this.mapToken || 0) + 1), name = scene.map;
+    if (!name) return;
+    try {
+      this.mapCache ||= {};
+      const map = (this.mapCache[name] ||= await fetch(`/api/map/${encodeURIComponent(name)}`).then(async (r) => { if (!r.ok) throw new Error(await r.text()); return r.json(); }));
+      const r = await buildMap(map, { baked: scene.mapLight !== false, skyLight: { day: 1, sunset: 0.75, night: 0.2 }[scene.sky] ?? 1, onWarn: (m) => this.onWarn?.(m) });
+      if (token !== this.mapToken) { r.group.traverse((n) => n.geometry?.dispose()); return; }
+      this.group.add(r.group);
+      this.mapMats = r.mats; this.mapCams = r.cams;
+      console.info(`Map ${name}: ${map.size.join('x')}, ${r.faces} faces, ${r.lights} lights, ${r.cams.length} cameras`);
+      this.onChange?.(); this.onMap?.();
+    } catch (e) {
+      delete this.mapCache?.[name];
+      console.warn('Map import failed:', e); this.onWarn?.(`Could not load map ${name}: ${e.message}`);
+    }
   }
 
   /** Clouds drift slowly along +x and wrap, like in game. */

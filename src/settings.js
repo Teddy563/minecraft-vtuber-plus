@@ -235,7 +235,10 @@ export const DEFAULTS = () => ({
     lockCamera: false,
     fov: 30,
     camera: null,            // { pos:[x,y,z], target:[x,y,z] } saved from orbit
-    world: 'none',           // none | grass | house  (block scenes around the player)
+    world: 'none',           // none | grass | house | room | studio | import  (block scenes around the player)
+    map: '',                 // world 'import': file in data/maps (.schem / .nbt)
+    mapBrightness: 1,        // imported map colour multiplier
+    mapLight: true,          // imported map: Minecraft-style baked sky / block light
     sky: 'day',              // day | sunset  (shader sky + rounded clouds, shown with the 'Solid colour' background)
     dof: 0.6,                // background blur in block scenes (0 = off), Mine-imator thumbnail style
     ao: 0.8,                  // ambient occlusion (soft contact shadows) in block scenes
