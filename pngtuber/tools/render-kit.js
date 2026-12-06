@@ -6,13 +6,15 @@ async () => {
   const spec = await (await fetch('/pngtuber/poses.json', { cache: 'no-store' })).json();
   const byId = Object.fromEntries(spec.poses.map((p) => [p.id, p]));
 
-  // Soft sticker lighting: no hard shadows, bright even front light, coloured rim lights (cyan left, warm right).
+  // Trailer-style light: warm sun key from upper right, cool sky fill, very soft light shadows, bright back rims
+  // and a strong edge glint on the block edges. True-to-skin colours (neutral tone mapping).
   const L = a.settings.lighting;
-  const light = (name, color, intensity, x, y, z) => ({ name, type: 'directional', color, intensity, x, y, z, castShadow: false, range: 0, enabled: true });
-  Object.assign(L, { toneMapping: 'neutral', exposure: 1.1, contrast: 1.0, saturation: 1.1, ambientColor: '#ffffff', ambientIntensity: 0.55,
-    skyColor: '#d6e6ff', groundColor: '#a89880', hemiIntensity: 0.8, shadows: false, edgeGlimmer: 0.7, rimFresnel: 0, bounce: 0 });
-  L.lights = [light('Soft key (front)', '#fff4e8', 1.5, 10, 30, 90), light('Fill', '#e8f0ff', 0.6, -40, 20, 60),
-    light('Rim left (cyan)', '#6fd3ff', 2.2, -60, 35, -45), light('Rim right (warm)', '#ffb46b', 1.8, 60, 35, -45)];
+  const light = (name, color, intensity, x, y, z, castShadow = false) => ({ name, type: 'directional', color, intensity, x, y, z, castShadow, range: 0, enabled: true });
+  Object.assign(L, { toneMapping: 'neutral', exposure: 1.12, contrast: 1.05, saturation: 1.12, ambientColor: '#eaf2ff', ambientIntensity: 0.4,
+    skyColor: '#bcd6ff', groundColor: '#a08c70', hemiIntensity: 0.75, shadows: true, shadowRadius: 8, shadowIntensity: 0.3, fitShadow: true,
+    edgeGlimmer: 1.0, edgeWidth: 0.07, edgeAmbient: 0.06, rimFresnel: 0, bounce: 0 });
+  L.lights = [light('Sun key (warm)', '#fff0d6', 2.4, 35, 50, 55, true), light('Sky fill (cool)', '#cfe0ff', 0.6, -45, 20, 40),
+    light('Back rim (white)', '#ffffff', 1.6, -40, 40, -55), light('Back rim (warm)', '#ffd9a8', 1.4, 45, 35, -50)];
   Object.assign(a.settings.model, { ao: 0.35 });
   Object.assign(a.settings.animation, { idleArms: 'down', armLife: 0, legIdle: 0, bodySway: 0, idleSway: 0, bodySteps: 0, audioBounce: 0, breathing: 0.3, idleActions: true });
   Object.assign(a.settings.face, { blinkSource: 'tracked', mouthFaces: false, idleGlances: false });
@@ -43,7 +45,7 @@ async () => {
 
   async function shoot(o, deg = 0) {
     a.forcedMood = o.mood || ''; a.emote = null;
-    over = { headYaw: o.yaw || 0, headPitch: o.pitch || 0, headRoll: o.roll || 0, lookX: o.lx || 0, lookY: o.ly || 0, blinkL: false, blinkR: false };
+    over = { eyes: o.eyes || null, headYaw: o.yaw || 0, headPitch: o.pitch || 0, headRoll: o.roll || 0, lookX: o.lx || 0, lookY: o.ly || 0, blinkL: false, blinkR: false };
     lids = o.lids || null;
     arms = (o.B || o.R || o.L) ? { right: o.B || o.R || null, left: o.B ? mirror(o.B) : (o.L || null) } : null;
     av.act = { id: '', t0: 0, dur: 0, next: 1e12, quiet: 0 };

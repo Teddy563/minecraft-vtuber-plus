@@ -39,7 +39,7 @@
 <div id="help" class="hidden">
   <b>PNGtuber player</b> — <code>H</code> hides this.<br>
   Pose hotkeys: see <code>?control</code> panel (1–0, letters). <code>←/→</code> previous / next, <code>Space</code> auto-cycle, <code>P</code> play cues, <code>N</code> show name.<br>
-  URL options: <code>?style=plain</code> (no sticker outline) · <code>?bg=green</code> / <code>?bg=%23112233</code> · <code>?mic=1</code> (bounce with your voice) · <code>?cycle=4</code> (auto-cycle seconds) · <code>?cues=cues.json</code> · <code>?control</code> (button panel, remote-controls every player page).
+  URL options: <code>?bg=green</code> / <code>?bg=%23112233</code> · <code>?mic=1</code> (bounce with your voice) · <code>?cycle=4</code> (auto-cycle seconds) · <code>?cues=cues.json</code> · <code>?control</code> (button panel, remote-controls every player page).
 </div>
 <div id="panel" class="hidden"></div>
 
@@ -48,7 +48,6 @@ import { Link } from '../src/sync.js';
 
 const Q = new URLSearchParams(location.search);
 const CONTROL = Q.has('control');
-const style = Q.get('style') === 'plain' ? '' : 'sticker/';
 const bg = Q.get('bg');
 if (bg) document.documentElement.style.setProperty('--bg', bg === 'green' ? '#00b140' : bg);
 const $ = (id) => document.getElementById(id);
@@ -56,7 +55,7 @@ const $ = (id) => document.getElementById(id);
 const spec = await (await fetch('poses.json', { cache: 'no-store' })).json();
 const poses = [...spec.poses, ...spec.angles.map((a) => ({ ...a, category: 'Turn', angle: true }))];
 const byId = Object.fromEntries(poses.map((p) => [p.id, p]));
-const src = (id) => `poses/${style}${id}.png`;
+const src = (id) => `poses/${id}.png`;
 for (const p of poses) new Image().src = src(p.id);   // preload so swaps are instant
 
 let current = null;

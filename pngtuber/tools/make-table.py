@@ -9,16 +9,20 @@ root = sys.argv[1]
 spec = json.load(open(os.path.join(root, 'poses.json'), encoding='utf8'))
 wb = Workbook()
 ws = wb.active; ws.title = 'Poses'
-head = ['#', 'Pose ID', 'File (sticker)', 'Name', 'Category', 'Emotion', 'Hotkey', 'When to use', 'Cue words / phrases', 'Avoid when', 'Eyes', 'Meme']
+head = ['#', 'Pose ID', 'File', 'Name', 'Category', 'Emotion', 'Hotkey', 'When to use', 'Cue words / phrases', 'Avoid when', 'Eyes', 'Meme']
 ws.append(head)
 rows = []
 for i, p in enumerate(spec['poses'], 1):
-    eyes = {'': 'fully open', 'surprised': 'wide open', 'angry': 'angled (angry)', 'sad': 'angled (sad)', 'happy': 'happy (lower lids up)',
-            'smug': 'half-lidded (smug)', 'suspicious': 'narrowed (suspicious)', 'sleepy': 'droopy (sleepy)', 'confused': 'one eye bigger'}.get(p['spec'].get('mood', ''), p['spec'].get('mood', ''))
-    r = [i, p['id'], f"poses/sticker/{p['id']}.png", p['name'], p['category'], p['emotion'], p.get('key', ''), p['when'], p['cues'], p['avoid'], eyes, 'yes' if p.get('meme') else '']
+    e = p['spec'].get('eyes') or {}
+    bits = [('wide' if e.get('eyeH', 0) > 0.2 else ''), ('angry slant' if e.get('lidTilt', 0) > 0.3 else 'sad slant' if e.get('lidTilt', 0) < -0.3 else ''),
+            ('half-lidded' if e.get('lid', 0) >= 0.3 else ''), ('smiling (lower lids up)' if e.get('lidLow', 0) >= 0.2 else ''),
+            ('one eye bigger' if e.get('eyeHL') else ''), ('small pupils' if e.get('pupil', 0) >= 0.3 else ''),
+            ('looking aside' if abs(e.get('gazeX', 0)) > 0.4 else ''), ('looking up' if e.get('gazeY', 0) > 0.4 else 'looking down' if e.get('gazeY', 0) < -0.4 else '')]
+    eyes = ', '.join(b for b in bits if b) or 'fully open'
+    r = [i, p['id'], f"poses/{p['id']}.png", p['name'], p['category'], p['emotion'], p.get('key', ''), p['when'], p['cues'], p['avoid'], eyes, 'yes' if p.get('meme') else '']
     ws.append(r); rows.append(r)
 for a in spec['angles']:
-    r = ['', a['id'], f"poses/sticker/{a['id']}.png", a['name'], 'Turn', 'neutral, turned', '', 'Character facing away/sideways: looking at something on screen, walking off, transitions.', 'look over there, turn around, leaving, behind', 'Talking straight to camera', 'fully open', '']
+    r = ['', a['id'], f"poses/{a['id']}.png", a['name'], 'Turn', 'neutral, turned', '', 'Character facing away/sideways: looking at something on screen, walking off, transitions.', 'look over there, turn around, leaving, behind', 'Talking straight to camera', 'fully open', '']
     ws.append(r); rows.append(r)
 
 hdr = PatternFill('solid', fgColor='1D2230')

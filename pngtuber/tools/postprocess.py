@@ -1,8 +1,7 @@
-"""PNGtuber post-process: dump JSON(s) from render-kit -> cropped PNGs, sticker versions and sheets.
+"""PNGtuber post-process: dump JSON(s) from render-kit -> cropped PNGs and sheets.
 
 usage: python -I postprocess.py <pngtuber dir> <dump1.json> [dump2.json ...]
 writes <dir>/poses/<id>.png        transparent, 2048x2048, character centred (same crop for every pose)
-       <dir>/poses/sticker/<id>.png same + white sticker outline + soft edge
        <dir>/sheet-labelled.png, <dir>/sheet-transparent.png   (2048x2048 grids of the poses)
 """
 import base64, io, json, os, sys
@@ -27,25 +26,13 @@ side = max(x1 - x0, y1 - y0) * 1.12
 cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
 crop = tuple(int(v) for v in (cx - side / 2, cy - side / 2, cx + side / 2, cy + side / 2))
 
-def sticker(im, r=18):
-    """White outline (dilated alpha) with a faint grey outer edge, like printed stickers."""
-    a = im.getchannel('A')
-    outer = a.filter(ImageFilter.MaxFilter(r * 2 + 1)).filter(ImageFilter.GaussianBlur(1.2))
-    edge = a.filter(ImageFilter.MaxFilter(r * 2 + 5)).filter(ImageFilter.GaussianBlur(3))
-    base = Image.new('RGBA', im.size, (0, 0, 0, 0))
-    base.paste((120, 130, 150, 90), mask=edge)
-    base.paste((255, 255, 255, 255), mask=outer)
-    base.alpha_composite(im)
-    return base
-
-os.makedirs(os.path.join(root, 'poses', 'sticker'), exist_ok=True)
+os.makedirs(os.path.join(root, 'poses'), exist_ok=True)
 final = {}
 for k in order:
     if k not in ims: continue
     c = ims[k].crop(crop).resize((2048, 2048), Image.LANCZOS)
     c.save(os.path.join(root, 'poses', f'{k}.png'))
-    s = sticker(c); s.save(os.path.join(root, 'poses', 'sticker', f'{k}.png'))
-    final[k] = s
+    final[k] = c
 
 try: font = ImageFont.truetype('C:/Windows/Fonts/segoeuib.ttf', 22)
 except Exception: font = ImageFont.load_default()
