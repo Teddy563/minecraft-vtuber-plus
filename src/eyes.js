@@ -37,7 +37,11 @@ export class EyeLayer {
       for (let c = e.c0; c <= e.c1; c++) this.cols.add(c);
       this.has[e.side] = true;
       // Pupil rests exactly where the skin drew it (rest = skin pixels); look motion is clamped inside the white.
-      const cy = top - h / 2, h2 = h * (settings.face.eyeHeight ?? 1), top2 = cy + h2 / 2, ps = settings.face.pupilSize ?? 1, qw = pw * ps, qh = ph * ps;
+      // Fresh Animations style: the white grows UP by whole pixels (eyeExtra) from the skin's eye row; the bottom edge,
+      // the pupil size and its resting spot stay exactly where the skin drew them, and the pupil gains room to look up.
+      const F = settings.face, extra = Math.max(0, Math.round(F.eyeExtra ?? 0)), bot = top - h;
+      const h2 = h * (F.eyeHeight ?? 1) + extra, cy = F.eyeGrow === 'center' ? top - h / 2 : bot + h2 / 2, top2 = cy + h2 / 2;
+      const ps = F.pupilSize ?? 1, qw = pw * ps, qh = ph * ps, lift = Math.max(0, top2 - top);   // lift: brows move up with the taller eye
       const pcx = -4 + (e.p.c0 + e.p.c1 + 1) / 2, pcy = 8 - (e.p.r0 + e.p.r1 + 1) / 2;
       const pupil = mk(quad(qw, qh, e.pupil), pcx, pcy, z + 2 * DZ);
       // Lids are shapes rebuilt each frame inside the eye's own rectangle (see shapeLid): a slant never shows
@@ -53,7 +57,7 @@ export class EyeLayer {
         cy0: cy, top0: top2, bot0: cy - h2 / 2, lidLow,
         white: mk(quad(w, h2, e.white), cx, cy, z + DZ),
         pupil, cx: pcx, cy: pcy, x0: cx - w / 2 + qw / 2, x1: cx + w / 2 - qw / 2, y0: cy - h2 / 2 + qh / 2, y1: cy + h2 / 2 - qh / 2, lid,
-        brow: mk(quad(w, 1, layout.brow), cx, 7.5 - e.browRow, zb + DZ), browY: 7.5 - e.browRow,
+        brow: mk(quad(w, 1, layout.brow), cx, 7.5 - e.browRow + lift, zb + DZ), browY: 7.5 - e.browRow + lift,
       };
     });
     this.count = this.eyes.length;
@@ -99,7 +103,7 @@ export class EyeLayer {
       // Mood lids: both, plus a per-eye extra; a slant needs a little lid showing so its diagonal edge reads.
       const tiltAmt = Math.abs(md.lidTilt || 0), moodLid = (md.lid || 0) + (E.left ? md.lidL || 0 : md.lidR || 0) + 0.2 * tiltAmt;
       const target = Math.max(lid, open, moodLid);
-      E.close += (target - E.close) * Math.min(1, dt * 60);
+      E.close += (target - E.close) * Math.min(1, dt * (target > E.close ? 32 : 18));   // the lid slides down (~0.1 s) and back up a bit slower, like Fresh Animations
       const lowT = (md.lidLow || 0) + (E.left ? md.lidLowL || 0 : md.lidLowR || 0);   // lower lid rising: smiling / sleepy eyes
       E.low += (lowT - E.low) * Math.min(1, dt * 20);
       // The white grows upwards for surprise / confusion, and under a slanted "brow" lid so the open side reads taller.
