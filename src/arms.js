@@ -396,11 +396,11 @@ export class BodyFilter {
     if (this.t && o.w > 0.001) {
       const t = this.t, sgn = mirror ? -1 : 1, ex = (t.sx - (n.shoulderX ?? 0.5) * sgn);   // avatar-x offset
       const w = o.w;
-      o.roll = clampN((t.roll - (n.shRoll || 0)) * b.roll, -0.5, 0.5) * w;
-      o.yaw = clampN((t.yaw - (n.shYaw || 0)) * b.yaw, -1.2, 1.2) * w;
-      o.lean = clampN(-ex * b.lean * 1.5, -0.35, 0.35) * w;
+      o.roll = clampN((t.roll - (n.shRoll || 0)) * b.roll, -1, 1) * w;
+      o.yaw = clampN((t.yaw - (n.shYaw || 0)) * b.yaw, -1.6, 1.6) * w;
+      o.lean = clampN(-ex * b.lean * 1.5, -0.8, 0.8) * w;
       o.shift = clampN(ex * b.shift * 30, -6, 6) * w;
-      o.fwd = clampN((t.fwd - (n.shFwd || 0)) * b.forward, -0.2, 0.4) * w;
+      o.fwd = clampN((t.fwd - (n.shFwd || 0)) * b.forward, -0.6, 0.9) * w;
       // Room scale: metres -> blocks (1 block = 16 px), scaled and clamped to a radius.
       const sp = settings.space, d = t.sp ? Math.hypot(t.sp.x, t.sp.z) * 16 * sp.scale : 0, k = d > 0 ? Math.min(1, sp.maxDistance * 16 / d) * 16 * sp.scale * w : 0;
       o.spaceX = t.sp ? t.sp.x * k : 0; o.spaceZ = t.sp ? t.sp.z * k : 0;

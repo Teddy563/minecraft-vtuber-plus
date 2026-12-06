@@ -103,8 +103,10 @@ class App {
     // Load the tracking model in the background so the page appears immediately.
     this.trackerReady = this.tracker.init().then(() => this.applyArms()).catch((e) => { console.error(e); this.status(`Face tracking failed to load: ${e.message}`, 'err'); throw e; });
     // Turn the webcam/mic back on if they were on last time.
-    if (this.settings.tracking.autoStart || new URLSearchParams(location.search).has('autostart')) this.startCamera();
-    if (this.settings.audio.autoStart) this.startMic();
+    // ?nocam: never turn on the webcam / mic on load (test and render pages).
+    const Q = new URLSearchParams(location.search), nocam = Q.has('nocam');
+    if (!nocam && (this.settings.tracking.autoStart || Q.has('autostart'))) this.startCamera();
+    if (!nocam && this.settings.audio.autoStart) this.startMic();
   }
 
   // ---------------------------------------------------------------- OBS link
@@ -401,7 +403,14 @@ class App {
   renderLookPreset(kind) {
     const s = this.settings, L = s.lighting;
     const light = (name, color, intensity, x, y, z, castShadow = false) => ({ name, type: 'directional', color, intensity, x, y, z, castShadow, range: 0, enabled: true });
-    if (kind === 'sunset') {
+    if (kind === 'studio') {
+      // Studio: big soft key from the front (camera left, above), soft front fill, the sun kept as a side light, two back rims.
+      Object.assign(L, { toneMapping: 'neutral', exposure: 1.1, contrast: 1.05, saturation: 1.12, ambientColor: '#eaf2ff', ambientIntensity: 0.35,
+        skyColor: '#bcd6ff', groundColor: '#a08c70', hemiIntensity: 0.6, shadows: true, shadowRadius: 8, shadowIntensity: 0.3, fitShadow: true,
+        rimFresnel: 0, edgeGlimmer: 1.0, edgeWidth: 0.07, edgeAmbient: 0.06 });
+      L.lights = [light('Front key (softbox)', '#fff4e6', 2.2, 25, 35, 70, true), light('Front fill', '#dde8ff', 0.8, -35, 12, 55),
+        light('Sun (side)', '#ffe2b8', 1.0, 60, 45, 10), light('Back rim (white)', '#ffffff', 1.3, -40, 40, -55), light('Back rim (warm)', '#ffd9a8', 1.1, 45, 35, -50)];
+    } else if (kind === 'sunset') {
       Object.assign(L, { toneMapping: 'agx', exposure: 1.1, ambientColor: '#ffd9ee', ambientIntensity: 0.3, skyColor: '#ff9fc8', groundColor: '#4a3a7a', hemiIntensity: 0.85, shadows: true,
         shadowRadius: 4, shadowIntensity: 0.6, fitShadow: true, contrast: 1.1, saturation: 1.25, rimFresnel: 0, edgeGlimmer: 0.6, edgeAmbient: 0.04, edgeWidth: 0.06 });
       L.lights = [light('Sun (back)', '#ffb45c', 4.2, -22, 30, -42, true), light('Sky key (front, cool)', '#c8d0ff', 1.7, 25, 28, 40),
@@ -412,7 +421,7 @@ class App {
     }
     Object.assign(s.model, { ao: 0.6, aoOuter: 0.2 });
     this.applyLighting(); this.rebuildModel(); this.renderLights?.(); this.refreshGui(); this.save();
-    this.toast(kind === 'sunset' ? 'Backlit sunset look applied' : 'Render look applied');
+    this.toast(kind === 'sunset' ? 'Backlit sunset look applied' : kind === 'studio' ? 'Studio lights applied (front key + fill, sun on the side)' : 'Render look applied');
   }
   applyScene() {
     // In OBS the background is usually transparent so the model sits on top of your scene.

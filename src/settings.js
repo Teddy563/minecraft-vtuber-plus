@@ -18,7 +18,7 @@ export const DEFAULT_CAMERAS = () => [
 ];
 
 
-export const SETTINGS_VERSION = 12;
+export const SETTINGS_VERSION = 13;
 
 export const DEFAULTS = () => ({
   version: SETTINGS_VERSION,
@@ -116,7 +116,7 @@ export const DEFAULTS = () => ({
     trackShoulders: true,    // torso follows your shoulders / hips (needs arm tracking on)
     roll: 1,                 // shoulder-line tilt -> torso roll
     yaw: 1,                  // shoulder depth difference -> torso turn (1 = follows your real body turn)
-    maxTilt: 5,              // degrees: sideways torso tilt (head follow + shoulders) is soft-clamped to this
+    maxTilt: 30,             // degrees: sideways torso tilt (head follow + shoulders) is soft-clamped to this
     lean: 1,                 // sideways lean from shoulder midpoint
     shift: 0.5,              // sideways body shift
     forward: 0.8,            // forward / back lean
@@ -266,6 +266,7 @@ const STEPS = {
   10: (o) => drop(o.animation, 'idleArms'),   // hands down by default again (desk pose stays an option)
   11: (o) => drop(o.face, 'blinkSource', 'trackOpenness'),   // eyes always open, program blinks: the webcam angle never half-closes them
   12: (o) => drop(o.emotes, 'angryTh', 'confusedTh', 'suspiciousTh'),   // brow moods measured from the resting face: lower thresholds
+  13: (o) => drop(o.body, 'maxTilt'),   // full body tilt: 5 -> 30 degrees
 };
 function migrate(saved) {
   if (!saved || typeof saved !== 'object' || (saved.version || 0) >= SETTINGS_VERSION) return saved;

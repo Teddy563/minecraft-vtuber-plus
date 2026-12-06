@@ -125,7 +125,7 @@ export function buildGui(app) {
   fBody.add(s.body, 'trackShoulders').name('Torso follows shoulders').onChange(save);
   fBody.add(s.body, 'roll', 0, 2, 0.05).name('Roll (shoulder tilt)').onChange(save);
   fBody.add(s.body, 'yaw', 0, 2, 0.05).name('Turn (shoulder depth)').onChange(save);
-  fBody.add(s.body, 'maxTilt', 0, 15, 0.5).name('Max sideways tilt (°)').onChange(save);
+  fBody.add(s.body, 'maxTilt', 0, 60, 1).name('Max sideways tilt (°)').onChange(save);
   fBody.add(s.body, 'lean', 0, 3, 0.05).name('Sideways lean').onChange(save);
   fBody.add(s.body, 'shift', 0, 3, 0.05).name('Sideways shift').onChange(save);
   fBody.add(s.body, 'forward', 0, 2, 0.05).name('Forward lean').onChange(save);
@@ -266,6 +266,7 @@ export function buildGui(app) {
   fLight.add(s.lighting, 'hemiIntensity', 0, 3, 0.01).name('Sky/ground intensity').onChange(relight);
   fLight.add(s.lighting, 'shadows').name('Shadows').onChange(relight);
   fLight.add({ go: () => app.renderLookPreset() }, 'go').name('🎬 Render look (Mine-imator style)');
+  fLight.add({ go: () => app.renderLookPreset('studio') }, 'go').name('💡 Studio (front key + fill)');
   fLight.add({ go: () => app.renderLookPreset('sunset') }, 'go').name('🌅 Backlit (sunset)');
   const fLook = fLight.addFolder('Render look');
   fLook.add(s.lighting, 'toneMapping', { 'Neutral (default)': 'neutral', 'AgX (filmic)': 'agx', 'ACES': 'aces' }).name('Tone mapping').onChange(relight);

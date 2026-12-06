@@ -1,5 +1,6 @@
 async () => {
-  // PNGtuber render kit. Paste this whole function into a page.evaluate on http://localhost:<test port>/ (never 8417).
+  // PNGtuber render kit. Paste this whole function into a page.evaluate on http://localhost:<test port>/?nocam (never 8417;
+  // ?nocam keeps the webcam off even when the saved settings auto-start it).
   // Then: await window.__kit.render('wave') ... window.__kit.preview([...ids]) ... window.__kit.dump()
   const a = window.app, av = a.avatar, st = a.stage, w = (ms) => new Promise((r) => setTimeout(r, ms));
   for (let i = 0; i < 50 && !av?.groups?.head; i++) await w(100);

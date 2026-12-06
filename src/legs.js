@@ -55,7 +55,7 @@ export class LegFilter {
             let bend = Math.acos(clampN(_t.dot(_s), -1, 1));
             bend = Math.min(rad(150), bend * smoothstep(rad(8), rad(20), bend));   // snap straight, a knee only bends one way
             // dir = (sin z, -cos z cos x, -cos z sin x) for rotation order XYZ: solve for x (swing) and z (splay)
-            const rx = clampN(Math.atan2(-_t.z, -_t.y), -2, 0.6), rz = clampN(Math.asin(clampN(_t.x, -1, 1)) * sg, -0.35, 0.9) * sg;
+            const rx = clampN(Math.atan2(-_t.z, -_t.y), -2.4, 1.3), rz = clampN(Math.asin(clampN(_t.x, -1, 1)) * sg, -0.6, 1.5) * sg;
             if (!L.init) { L.init = true; for (const e of Object.values(L.eu)) e.reset(); }
             L.f.rx = L.eu.rx.step(rx, dtF, mc, 2); L.f.rz = L.eu.rz.step(rz, dtF, mc, 2); L.f.knee = L.eu.knee.step(bend, dtF, mc, 1.5);
           }

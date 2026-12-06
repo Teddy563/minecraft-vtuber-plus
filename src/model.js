@@ -204,7 +204,7 @@ function buildPart(def, skin, opts) {
     };
     // Limbs keep their full outer layer up to the joint (it hides inside the jacket); the side facing the other limb / torso
     // stays flush with the base, so legs and arms never z-fight with each other or the jacket.
-    const limb = /Arm$|Leg$/.test(opts.part || '');
+    const limb = /Leg$/.test(opts.part || '');   // legs only: arms keep the inner sleeve wall (else the cuff is hollow on the body side)
     const innerSg = opts.part === 'rightArm' || opts.part === 'rightLeg' ? 1 : -1;
     for (const { cell, faces, ex } of vox.values()) {
       const has = (a, sg) => faces.has(a * 2 + (sg > 0 ? 1 : 0));
@@ -212,7 +212,10 @@ function buildPart(def, skin, opts) {
         const a = fk >> 1, sg = fk & 1 ? 1 : -1;
         if (limb && a === 0 && sg === innerSg) continue;
         const g = (x) => (1 - vs) * cellSz(x) / 2, lo = [0, 1, 2].map((x) => cellLo(x, cell[x]) + g(x)), hi = [0, 1, 2].map((x) => cellLo(x, cell[x]) + cellSz(x) - g(x));
-        if (sg > 0) { hi[a] = P0[a] + dims[a] + t; lo[a] = P0[a] + dims[a]; } else { lo[a] = P0[a] - t; hi[a] = P0[a]; }
+        // Trousers sit a hair inside the jacket: where the jacket hangs over the legs both layers would share
+        // the same planes (front / back / sides) and z-fight in a jagged band at the waist.
+        const to = /Leg$|Arm$/.test(opts.part || '') ? t * 0.9 : t;   // sleeves too: no shared planes with the jacket where the arm meets it
+        if (sg > 0) { hi[a] = P0[a] + dims[a] + to; lo[a] = P0[a] + dims[a]; } else { lo[a] = P0[a] - to; hi[a] = P0[a]; }
         if (a === 2 && sg < 0) lo[2] -= ex;
         if (opts.part !== 'head') for (const b of [0, 1, 2]) if (b !== a) {   // no overhang past the part's edge where the pixel round the corner is empty (a pocket would hang off the leg)
           if (cell[b] === 0 && !has(b, -1)) lo[b] = Math.max(lo[b], P0[b]);
@@ -272,7 +275,7 @@ function addElbowSkin(geo, splitY) {
 }
 
 const X_AXIS = new THREE.Vector3(1, 0, 0);
-const _elbowIdle = new THREE.Quaternion(), _emoQ = new THREE.Quaternion(), _emoE = new THREE.Euler();
+const _shDir = new THREE.Vector3(), _elbowIdle = new THREE.Quaternion(), _emoQ = new THREE.Quaternion(), _emoE = new THREE.Euler();
 // Moods read through eyes + head/body only (brows stay hidden). lid: top lid lowered; pupil: pupil shrink; still: no idle glances, pupils centred;
 // gazeY: pupil look up/down; eyeH: white grows taller (px); noblink: suppress blinks; pitch/tilt/bob: head; torso: lean; arm: shoulders droop (+) / lift (-); bounce: upward bob.
 // Eye keys (no brows: the skin-coloured lids do the brow work):
@@ -364,6 +367,8 @@ export class Avatar {
     const aw = this.slim ? 3 : 4;
     this.groups.rightArm.position.set(-4 - aw / 2, 10, 0);
     this.groups.leftArm.position.set(4 + aw / 2, 10, 0);
+    this.groups.rightArm.userData.rest = this.groups.rightArm.position.clone();   // shoulder lift moves from here
+    this.groups.leftArm.userData.rest = this.groups.leftArm.position.clone();
     this.opts = { voxelSize: m.voxelSize, showOuter: m.showOuter, outerStyle: m.outerStyle, outerThickness: m.outerThickness, outerGap: m.outerGap, ao: m.ao, aoOuter: m.aoOuter };
     // Rest-pose boxes (avatar space) of every part, for contact AO. Pivots first, then min/size from the defs.
     const pivots = { head: [0, 24, 0], body: [0, 12, 0], rightArm: [-4 - aw / 2, 22, 0], leftArm: [4 + aw / 2, 22, 0], rightLeg: [-2, 12, 0], leftLeg: [2, 12, 0] };
@@ -497,7 +502,7 @@ export class Avatar {
     const B = pose.body, bw = B?.w || 0, bY = B?.yaw || 0, bX = B?.fwd || 0, bZ = (B?.roll || 0) + (B?.lean || 0);
     const bs = a.bodySway ?? 1;
     // Sideways tilt from head follow + shoulders is soft-clamped (tanh) to settings.body.maxTilt degrees; the head cancels what remains.
-    const tiltLim = THREE.MathUtils.degToRad(Math.max(0.5, settings.body.maxTilt ?? 5));
+    const tiltLim = THREE.MathUtils.degToRad(Math.max(0.5, settings.body.maxTilt ?? 30));
     const tilt = tiltLim * Math.tanh((pose.lean * (1 - 0.5 * bw) + pose.headRoll * 0.15 * follow + bZ - pose.headYaw * follow * 0.05 * bs) / tiltLim);
     g.torso.rotation.set(
       bX + Math.sin(t * 0.55 + 0.7) * 0.012 * bs + pose.headPitch * 0.1 * follow * bs,
@@ -711,6 +716,14 @@ export class Avatar {
     // Eyes handled by the 3D eye layer don't need texture patches; the rest fall back to the texture.
     const E = pose.noEyeLayer ? null : this.eyes;
     if (this.eyes) this.eyes.group.visible = !!E;
+    // Shoulders: an arm raised above the horizontal lifts its shoulder (up to ~1.3 px) and pushes it out a little,
+    // so a raised arm reads as a shoulder move instead of a block rotating in place.
+    for (const [grp, sx] of [[g.rightArm, -1], [g.leftArm, 1]]) {
+      grp.userData.rest ||= grp.position.clone();
+      const up = Math.max(0, Math.min(1, (_shDir.set(0, -1, 0).applyQuaternion(grp.quaternion).y + 0.15) / 1.15));
+      const k = up * up * (3 - 2 * up);
+      grp.position.set(grp.userData.rest.x + sx * 0.35 * k, grp.userData.rest.y + 1.3 * k, grp.userData.rest.z);
+    }
     E?.update(pose, settings, dt, this.mv);
     const both = E && E.count === 2;
     this.setFace({
