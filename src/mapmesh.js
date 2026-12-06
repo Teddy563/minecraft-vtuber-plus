@@ -300,7 +300,7 @@ export async function buildMap(map, opts = {}) {
   emitters.sort((a, b) => Math.hypot(a.x - sp.x, a.y - sp.y, a.z - sp.z) - Math.hypot(b.x - sp.x, b.y - sp.y, b.z - sp.z));
   const lights = emitters.filter((e) => Math.hypot(e.x - sp.x, e.y - sp.y, e.z - sp.z) < 24).slice(0, 6);
   for (const e of lights) {
-    const l = new THREE.PointLight(e.soul ? '#8fd8ff' : '#ffb35c', e.soul ? 0.5 : 0.9 * e.emit / 15, 160, 0);
+    const l = new THREE.PointLight(e.soul ? '#8fd8ff' : '#ffcf9a', e.soul ? 0.45 : 0.6 * e.emit / 15, 160, 0);   // soft warm: a saturated orange turned the character's shaded side red
     l.position.set((e.x + 0.5 - ox) * B, (e.y + 0.5 - oy) * B, (e.z + 0.5 - oz) * B);
     group.add(l);
   }

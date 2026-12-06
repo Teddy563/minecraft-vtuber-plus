@@ -471,6 +471,7 @@ class App {
   setView(name) {
     const v = CAMERA_PRESETS[name] || this.world.mapCams?.find((c) => `map:${c.name}` === name);
     if (!v) return;
+    this.director.release();   // picking a camera stops a follow shot
     this.stage.setCamera(v);
     this.settings.scene.camera = this.stage.getCamera();
     this.save();
