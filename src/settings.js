@@ -18,7 +18,7 @@ export const DEFAULT_CAMERAS = () => [
 ];
 
 
-export const SETTINGS_VERSION = 13;
+export const SETTINGS_VERSION = 14;
 
 export const DEFAULTS = () => ({
   version: SETTINGS_VERSION,
@@ -91,7 +91,7 @@ export const DEFAULTS = () => ({
     previewSize: 'medium',   // small | medium | large
     previewOnStream: false,  // keep the preview visible when the UI is hidden (H)
     maxSpeed: 7,             // max head turn speed, radians per second
-    returnAfter: 0,          // seconds before drifting back to centre when the face is lost (0 = hold forever)
+    returnAfter: 1.5,        // seconds before the head goes back to an idle (centre + slow look-around) when the face is lost (0 = hold forever)
     deviceId: '',
     autoStart: false,
     neutral: { yaw: 0, pitch: 0, roll: 0, x: 0, y: 0, shoulderX: 0.5, shRoll: 0, shYaw: 0, shFwd: 0, shW: 0, hipX: 0.5, hipW: 0, spineLean: 0 },
@@ -181,7 +181,8 @@ export const DEFAULTS = () => ({
     breathing: 1.0,
     idleSway: 1.0,
     talkBob: 1.0,
-    talkScale: 0.02,         // head grows this much (fraction) while talking
+    talkScale: 0.03,         // head grows this much (fraction) while talking
+    talkTilt: 1,             // each phrase tilts / turns the head a little (random side), back when you stop talking
     legIdle: 1,              // standing weight shift (0 = legs stay still)
     leanLegs: 1,             // leaning sideways shifts the weight: one knee relaxes, legs angle with the hips (0 = off)
     walkSpeed: 1,            // step rate multiplier
@@ -287,6 +288,7 @@ const STEPS = {
   11: (o) => drop(o.face, 'blinkSource', 'trackOpenness'),   // eyes always open, program blinks: the webcam angle never half-closes them
   12: (o) => drop(o.emotes, 'angryTh', 'confusedTh', 'suspiciousTh'),   // brow moods measured from the resting face: lower thresholds
   13: (o) => drop(o.body, 'maxTilt'),   // full body tilt: 5 -> 30 degrees
+  14: (o) => { if (o.tracking && !(o.tracking.returnAfter > 0)) delete o.tracking.returnAfter; },   // face lost -> idle head after 1.5 s
 };
 function migrate(saved) {
   if (!saved || typeof saved !== 'object' || (saved.version || 0) >= SETTINGS_VERSION) return saved;

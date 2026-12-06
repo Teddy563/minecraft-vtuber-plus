@@ -391,7 +391,11 @@ export class PoseFilter {
       this.euOut = null;
       const ret = tr.returnAfter;
       if (this.held && (ret <= 0 || now - this.lostSince < ret * 1000)) target = this.held;
-      else { target = { headYaw: 0, headPitch: 0, headRoll: 0, lean: 0 }; returning = !!this.held; }
+      else {   // idle head: centred, slowly looking around a little
+        const s = now / 1000;
+        target = { headYaw: 0.1 * Math.sin(s * 0.31) + 0.05 * Math.sin(s * 0.73 + 1), headPitch: 0.04 * Math.sin(s * 0.23 + 2), headRoll: 0.03 * Math.sin(s * 0.19 + 4), lean: 0 };
+        returning = !!this.held;
+      }
     }
 
     // Turn-speed limit

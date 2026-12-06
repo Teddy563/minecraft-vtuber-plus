@@ -27,7 +27,7 @@ export class Stage {
     this.renderer.shadowMap.type = THREE.PCFShadowMap;
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(30, 1, 0.5, 2500);
+    this.camera = new THREE.PerspectiveCamera(30, 1, 1, 2500);   // near 1: more depth precision for the thin eye layers
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true;
 

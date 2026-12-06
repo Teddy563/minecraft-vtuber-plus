@@ -219,7 +219,8 @@ export function buildGui(app) {
   fAnim.add(s.animation, 'deskMotion', 0, 2, 0.05).name('Desk: typing / mouse motion').onChange(save);
   fAnim.add(s.animation, 'idleSway', 0, 3, 0.05).name('Arm sway').onChange(save);
   fAnim.add(s.animation, 'talkBob', 0, 3, 0.05).name('Talking head bob').onChange(save);
-  fAnim.add(s.animation, 'talkScale', 0, 0.05, 0.001).name('Talking head swell').onChange(save);
+  fAnim.add(s.animation, 'talkScale', 0, 0.08, 0.001).name('Talking head swell').onChange(save);
+  fAnim.add(s.animation, 'talkTilt', 0, 2, 0.05).name('Talking head tilt').onChange(save);
   fAnim.add(s.animation, 'walkKeys').name('W A S D walk, Shift run').onChange(save);
   fAnim.add(s.animation, 'walkSpeed', 0.3, 2, 0.05).name('Walk step rate').onChange(save);
   fAnim.add(s.animation, 'stride', 0, 2, 0.05).name('Leg swing').onChange(save);
@@ -599,6 +600,19 @@ export function buildQuickPanel(app) {
     ['▶ Scratch', 'Preview: scratch head', () => app.previewIdleAction('scratch')],
     ['▶ Stretch', 'Preview: stretch', () => app.previewIdleAction('stretch')],
     ['▶ Watch', 'Preview: check watch', () => app.previewIdleAction('watch')],
+  ]);
+  const st = () => app.settings.animation;
+  group('Animation style', [
+    ['〰 Smooth', 'Pose updates every frame', () => { st().stepping = 'smooth'; save(); }, () => st().stepping === 'smooth'],
+    ['🎞 On twos', 'Hand-animated look: 12 poses per second (Spider-Verse style)', () => { st().stepping = 'twos'; save(); }, () => st().stepping === 'twos'],
+    ['⚡ Auto', 'Twos, switching to ones for fast moves', () => { st().stepping = 'auto'; save(); }, () => st().stepping === 'auto'],
+  ]);
+  const talk = (b, sc, ti) => { Object.assign(st(), { talkBob: b, talkScale: sc, talkTilt: ti }); save(); };
+  group('Talking (mic)', [
+    ['🤫 Off', 'Head stays still while you talk', () => talk(0, 0, 0), () => st().talkTilt === 0 && st().talkScale === 0],
+    ['🙂 Subtle', 'Small tilt, 2% head swell', () => talk(0.6, 0.02, 0.6), () => st().talkScale === 0.02 && st().talkTilt === 0.6],
+    ['😄 Normal', 'Tilt per phrase, 3% swell, light bob', () => talk(1, 0.03, 1), () => st().talkScale === 0.03 && st().talkTilt === 1],
+    ['🤩 Lively', 'Bigger tilts, 5% swell, more bob', () => talk(1.5, 0.05, 1.5), () => st().talkScale === 0.05 && st().talkTilt === 1.5],
   ]);
   group('Custom idle', [
     ['⏺ Record idle', 'Record 10 s of yourself (3 s countdown). It loops whenever the webcam is off or loses your face', () => app.recordIdle(10)],

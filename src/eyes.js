@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 
 // Layer spacing in front of the face. Tiny, so the layers show no parallax slivers at an angle (still ~5x the depth precision at full-body distance).
-const DZ = 0.006;
+const DZ = 0.02;   // layer spacing (px): big enough that wide / far shots don't z-fight the pupil into the white
 
 function quad(w, h, rgb, anchorTop = false) {
   const g = new THREE.PlaneGeometry(w, h);

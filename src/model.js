@@ -506,15 +506,19 @@ export class Avatar {
    */
   handContacts(g) {
     for (const [grp, side] of [[g.rightArm, 'right'], [g.leftArm, 'left']]) {
-      let dir = 0;
+      let push = null;
       for (let i = 0; i < 24; i++) {
         const H = this.handAt(grp, side, _hA);
         if (!(Math.abs(H.x) < 5.6 && H.y > 10.5 && H.y < 21.5 && Math.abs(H.z) < 5.6)) break;
-        dir ||= H.z > 0.5 ? 1 : -1;
-        // turn the arm about the shoulder so the hand moves straight back (or forward): axis = arm x push direction
-        const v = _hV.subVectors(H, grp.position), n = _hN.crossVectors(v, _hS.set(0, 0, dir));
+        // out through the nearest face of the head (decided once per frame, so it never flips): the side for a
+        // head scratch, the back for hands behind the head, the front for a facepalm, the top for a hand on the head
+        if (!push) {
+          const px = 5.6 - Math.abs(H.x), pz = 5.6 - Math.abs(H.z) + (H.z < 0 ? -0.6 : 0), pt = 21.5 - H.y, m = Math.min(px, pz, pt);
+          push = m === px ? [Math.sign(H.x) || -1, 0, 0] : m === pz ? [0, 0, H.z > 0.5 ? 1 : -1] : [0, 1, 0];
+        }
+        const v = _hV.subVectors(H, grp.position), n = _hN.crossVectors(v, _hS.set(...push));
         if (n.lengthSq() < 1e-6) n.set(1, 0, 0);
-        grp.quaternion.premultiply(_emoQ.setFromAxisAngle(n.normalize(), 0.08));
+        grp.quaternion.premultiply(_emoQ.setFromAxisAngle(n.normalize(), 0.05));
       }
     }
     const aw = this.armW || 4, R = this.handAt(g.rightArm, 'right', _hA), L = this.handAt(g.leftArm, 'left', _hB);
@@ -560,6 +564,14 @@ export class Avatar {
       'YXZ',
     );
     g.head.scale.setScalar(1 + a.talkScale * this.talkS);
+    // Talking (mic or mouth): every phrase tilts and turns the head a little to a random side, eases back in the pauses.
+    const TT = (this.tt ||= { on: false, r: 0, y: 0, roll: 0, yaw: 0 }), speaking = this.talkS > 0.25;
+    if (speaking && !TT.on) { TT.r = (Math.random() < 0.5 ? -1 : 1) * (0.05 + Math.random() * 0.06); TT.y = (Math.random() - 0.5) * 0.14; }
+    TT.on = speaking;
+    const tk = a.talkTilt ?? 1;
+    TT.roll += ((speaking ? TT.r : 0) * tk - TT.roll) * Math.min(1, dt * 3);
+    TT.yaw += ((speaking ? TT.y : 0) * tk - TT.yaw) * Math.min(1, dt * 3);
+    g.head.rotation.z += TT.roll; g.head.rotation.y += TT.yaw;
     const sway = a.idleSway, m = settings.model, rad = THREE.MathUtils.degToRad;
     // Idle arms: hanging, or "at the desk" (forearms forward, hands on keyboard / mouse with tiny typing motion).
     this.desk += ((a.idleArms === 'desk' ? 1 : 0) - this.desk) * Math.min(1, dt * 3);
@@ -753,7 +765,7 @@ export class Avatar {
         const arm = (group, x, y, zr) => { _emoQ.setFromEuler(_emoE.set(x, y, zr)); group.quaternion.slerp(_emoQ, ww); };
         const bend = (side, deg) => this.elbows?.[side]?.quaternion.slerp(_elbowIdle.setFromAxisAngle(X_AXIS, -rad(deg)), ww);
         if (IA.id === 'scratch') {        // right hand up to the side of the head, scratching
-          arm(g.rightArm, -0.95, 0, -1.95); bend('right', 135 + 12 * Math.sin(t * 16));
+          arm(g.rightArm, -0.95, 0, -1.95); bend('right', 132 + 7 * Math.sin(t * 10) * Math.max(0, Math.min(1, (u - 0.15) * 6, (0.85 - u) * 6)));   // gentle scratch, eased in and out
           g.head.rotation.z += 0.12 * ww; g.head.rotation.x += 0.06 * ww;
         } else if (IA.id === 'stretch') { // both arms straight up, lean back
           arm(g.rightArm, 0, 0, -2.95); arm(g.leftArm, 0, 0, 2.95); bend('right', 12); bend('left', 12);
