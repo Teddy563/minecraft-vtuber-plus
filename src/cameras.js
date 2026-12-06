@@ -3,6 +3,7 @@
 // and follow shots (SHOTS) that stay framed on the character while it moves, driven by scene timelines.
 // Units: positions in skin pixels (1 block = 16); zones in blocks around the room origin.
 
+import * as THREE from 'three';
 import { DEFAULT_CAMERAS } from './settings.js';
 import { EASE } from './motion.js';
 export { DEFAULT_CAMERAS };
@@ -38,6 +39,8 @@ function offset(v, a, facing) {
 }
 const mix = (a, b, u) => a.map((v, k) => v + (b[k] - v) * u);
 
+const _anc = new THREE.Vector3();
+
 export class Director {
   constructor(app) {
     this.app = app; this.anim = null; this.current = -1; this.pending = -1; this.pendingT = 0;
@@ -50,7 +53,20 @@ export class Director {
   get cfg() { return this.app.settings.cameras; }
 
   /** Who the camera follows: { p: root position, yaw, s: model scale }. `of`: any actor with a root (later: other characters). */
-  anchor(of = this.app.avatar) { return { p: of.root.position, yaw: of.root.rotation.y, s: this.app.settings.model.scale }; }
+  /** The followed spot: the character's floor position and scripted facing, smoothed (critically damped) so idle sway,
+   *  voice bounce, steps and the turn-around spin don't shake or swing the camera. Teleports (> 3 blocks) snap. */
+  anchor(of = this.app.avatar) {
+    const p = of.root.position, yaw = of.baseYaw ?? of.root.rotation.y, S = this.sm;
+    if (of !== this.app.avatar || !S) return { p: _anc.set(p.x, 0, p.z), yaw, s: this.app.settings.model.scale };
+    return { p: _anc.set(S.x, 0, S.z), yaw: S.yaw, s: this.app.settings.model.scale };
+  }
+  smoothAnchor(dt) {
+    const A = this.app.avatar; if (!A?.root) return;
+    const p = A.root.position, yaw = A.baseYaw ?? A.root.rotation.y, S = (this.sm ||= { x: p.x, z: p.z, yaw });
+    if (Math.hypot(p.x - S.x, p.z - S.z) > 48 || dt <= 0) { S.x = p.x; S.z = p.z; S.yaw = yaw; return; }
+    const k = 1 - Math.exp(-dt * 5);   // ~0.2 s lag: steady, still keeps up with walking
+    S.x += (p.x - S.x) * k; S.z += (p.z - S.z) * k; S.yaw += (yaw - S.yaw) * k;
+  }
 
   view(shot, a = this.anchor()) { return shotView(shot, a); }
 
@@ -149,6 +165,7 @@ export class Director {
 
   /** Called every frame (control page). Runs follow shots, smooth moves and the auto director. */
   tick(dt) {
+    this.smoothAnchor(dt);
     const F = this.follow;
     if (F) {
       for (const w of this.tweens) { w.t += dt; F[w.key] = w.a + (w.b - w.a) * w.ease(Math.min(1, w.t / w.dur)); }

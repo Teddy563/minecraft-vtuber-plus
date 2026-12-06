@@ -414,10 +414,12 @@ class App {
     if (s.body) s.body.trackShoulders = false;
     if (s.space) s.space.enabled = false;
     const light = (name, color, intensity, x, y, z, castShadow = false) => ({ name, type: 'directional', color, intensity, x, y, z, castShadow, range: 0, enabled: true });
-    Object.assign(L, { toneMapping: 'agx', exposure: 1.15, ambientColor: '#9fb4ff', ambientIntensity: 0.25, skyColor: '#6f8fe0', groundColor: '#1a2240', hemiIntensity: 0.6,
-      shadows: true, shadowRadius: 4, shadowIntensity: 0.7, fitShadow: true, contrast: 1.12, saturation: 1.2, edgeGlimmer: 0.6 });
-    L.lights = [light('Key light (warm)', '#ffd9b0', 2.8, 35, 40, 40, true), light('Rim left (blue)', '#6f9bff', 2.2, -45, 30, -35),
-      light('Rim right (cyan)', '#7fe0ff', 1.6, 45, 25, -35), light('Fill (soft blue)', '#8fa8ff', 0.35, -30, 10, 35)];
+    // Colour-accurate: neutral key (whites stay white, no blue glow), gentle rims, no bloom.
+    Object.assign(L, { toneMapping: 'neutral', exposure: 1.05, ambientColor: '#dfe6f5', ambientIntensity: 0.3, skyColor: '#b8c6e6', groundColor: '#2a3044', hemiIntensity: 0.6,
+      shadows: true, shadowRadius: 4, shadowIntensity: 0.6, fitShadow: true, contrast: 1.04, saturation: 1.08, edgeGlimmer: 0.25 });
+    L.lights = [light('Key light', '#fff4e8', 2.0, 35, 40, 40, true), light('Rim left (cool)', '#a9c0ff', 0.9, -45, 30, -35),
+      light('Rim right (cool)', '#b5e6ff', 0.7, 45, 25, -35), light('Fill (soft)', '#c9d4f0', 0.45, -30, 10, 35)];
+    s.scene.bloom = 0;
     this.setView('upper');
     this.applyLighting(); this.applyScene(); this.renderLights?.(); this.refreshGui(); this.save();
     this.toast('Webcam studio ready: camera locked (unlock in Scene & camera)');
@@ -457,10 +459,10 @@ class App {
   }
 
   /** Alt+1-9 camera angles (follow the character), Alt+0 / 0 = free view. */
-  cameraPreset(n) {
+  cameraPreset(n, cut = false) {
     const name = CAM_PRESETS[n - 1]?.[0];
     if (!name) { this.director.release(); this.toast('Free camera'); return; }
-    this.director.shot({ cam: name, dur: this.settings.cameras.transition === 'smooth' ? this.settings.cameras.smoothTime : 0 });
+    this.director.shot({ cam: name, dur: cut ? 0 : 0.7, ease: 'smooth' });   // glide into the shot (Alt+Shift: hard cut)
     this.toast(`📷 Alt+${n}: ${CAM_PRESETS[n - 1][1]}`);
   }
   /** Play one built-in idle action now (preview), even while the arms are tracked / posed. */
@@ -507,7 +509,7 @@ class App {
         rimFresnel: 0, edgeGlimmer: 1.1, edgeWidth: 0.07, edgeAmbient: 0.08 });
       L.lights = [light('Sun key (top-front-left)', '#fff8ef', 3.2, -32, 52, 46, true), light('Sky fill (front-right)', '#bcd8ff', 0.7, 40, 18, 50),
         light('Rim (cool, back-right)', '#dff0ff', 3.4, 42, 38, -50), light('Rim (warm, back-left)', '#ffd7a0', 2.2, -48, 30, -42)];
-      Object.assign(s.scene, { ao: 1.0, bloom: 0.15, dof: Math.min(s.scene.dof ?? 0, 0.2) });   // crisp background, light glow
+      Object.assign(s.scene, { ao: 1.0, bloom: 0, dof: Math.min(s.scene.dof ?? 0, 0.2) });   // crisp background, no glow on the character
     } else if (kind === 'sunset') {
       Object.assign(L, { toneMapping: 'agx', exposure: 1.1, ambientColor: '#ffd9ee', ambientIntensity: 0.3, skyColor: '#ff9fc8', groundColor: '#4a3a7a', hemiIntensity: 0.85, shadows: true,
         shadowRadius: 4, shadowIntensity: 0.6, fitShadow: true, contrast: 1.1, saturation: 1.25, rimFresnel: 0, edgeGlimmer: 0.6, edgeAmbient: 0.04, edgeWidth: 0.06 });
@@ -931,7 +933,7 @@ class App {
       // scene slots: Ctrl+Alt+1-4 (Ctrl+Alt+Shift+1-4 saves).
       const dig = /^(Digit|Numpad)([0-9])$/.exec(e.code);
       if (dig && e.altKey && e.ctrlKey && +dig[2] >= 1 && +dig[2] <= 4) { e.preventDefault(); if (e.shiftKey) this.director.saveSlot(+dig[2] - 1); else this.director.loadSlot(+dig[2] - 1); return; }
-      if (dig && e.altKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); if (!e.repeat) this.cameraPreset(+dig[2]); return; }
+      if (dig && e.altKey && !e.ctrlKey) { e.preventDefault(); if (!e.repeat) this.cameraPreset(+dig[2], e.shiftKey); return; }   // Alt+Shift = cut
       if (dig && dig[2] === '0' && (dig[1] === 'Numpad' || e.shiftKey)) return;
       if (dig && !e.ctrlKey && !e.altKey && !e.metaKey && (dig[1] === 'Numpad' || e.shiftKey)) { e.preventDefault(); if (!e.repeat) this.director.go(+dig[2] - 1); return; }
       if (e.ctrlKey || e.altKey || e.metaKey) return;

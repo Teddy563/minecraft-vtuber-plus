@@ -658,6 +658,7 @@ export class Avatar {
       drop = LG.sit * Math.max(0, 12 - Math.max(...feet));
     }
     this.root.position.set((0.3 * shift + (B?.shift || 0) + (B?.spaceX || 0) + Math.sin(t * 0.45) * 0.25 * bs) * m.scale, (-walkBob - drop) * m.scale, (B?.spaceZ || 0) * m.scale);
+    this.baseYaw = pose.turn || 0;   // facing for follow cameras (without the turn-around spin)
     this.root.rotation.y = (pose.turn || 0) + (B?.spin || 0);   // scripted turn + turned away from the camera (spin round)
 
     // Tracked arms: blend from the idle pose towards the tracked rotation.
