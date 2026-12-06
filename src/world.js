@@ -142,7 +142,7 @@ function plants(list, mats) {
 }
 
 const SKIES = {   // day: bright saturated blue like a sunny game screenshot
-  day: { top: '#2f7fe0', mid: '#5fa8f0', horizon: '#b4dcff', ground: '#8fb3d6', sun: '#fff4d6', sunDir: [0.55, 0.62, -0.56], cloud: '#ffffff', cloudShade: '#c9d9ef', fog: '#b4dcff' },
+  day: { top: '#1458d0', mid: '#2f86ec', horizon: '#4f9fec', ground: '#4a86c8', sun: '#fff4d6', sunDir: [0.55, 0.62, -0.56], cloud: '#ffffff', cloudShade: '#c9d9ef', fog: '#6fb0ee' },   // deep thumbnail blue
   night: { top: '#04070f', mid: '#0a1026', horizon: '#18244a', ground: '#070b16', sun: '#dfe6ff', sunDir: [-0.35, 0.45, -0.82], cloud: '#2c3452', cloudShade: '#161b30', fog: '#0b1124', stars: 1 },
   sunset: { top: '#3a3f8f', mid: '#c46a9a', horizon: '#ffb36b', ground: '#6a4a6a', sun: '#ffd28a', sunDir: [-0.35, 0.12, -0.93], cloud: '#ffd0b8', cloudShade: '#8a6aa8', fog: '#e8a58a' },
 };
@@ -159,7 +159,7 @@ function makeSky() {
       uniform vec3 top, mid, horizon, ground, sun, sunDir; uniform float stars; varying vec3 vDir;
       void main() {
         vec3 d = normalize(vDir); float h = d.y;
-        vec3 c = h > 0.0 ? mix(mix(horizon, mid, smoothstep(0.0, 0.22, h)), top, smoothstep(0.18, 0.85, h)) : mix(horizon, ground, smoothstep(0.0, -0.25, h));
+        vec3 c = h > 0.0 ? mix(mix(horizon, mid, smoothstep(0.0, 0.1, h)), top, smoothstep(0.1, 0.6, h)) : mix(horizon, ground, smoothstep(0.0, -0.25, h));
         float s = max(dot(d, normalize(sunDir)), 0.0);
         c += sun * (pow(s, 900.0) * 6.0 + pow(s, 24.0) * 0.35 + pow(s, 4.0) * 0.12);
         // Blocky Minecraft-style stars: hashed cells on a grid, only above the horizon
