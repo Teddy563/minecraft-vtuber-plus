@@ -204,12 +204,14 @@ class App {
     if (this.overlay) return this.overlayFrame(now);
     const hidden = document.hidden;
     // Tracking runs every display frame, so no webcam frames are missed even when rendering is capped.
+    this.tracker.stagger = !hidden && !this.offline.busy;
     if (this.tracker.running && this.tracker.poll()) this.freshTrack = true;
-    const cap = this.settings.perf.maxFps;
+    const cap = this.recorder.active ? this.settings.record.fps : this.settings.perf.maxFps;
     if (cap) {
-      const interval = 1000 / cap, elapsed = now - this.lastRender;
-      if (elapsed < interval - 0.5) return;
-      this.lastRender = now - (elapsed % interval);   // keeps an even cadence on 120/144 Hz screens
+      // Evenly spaced deadlines, 3 ms of slack: frame times jitter, and a strict check would skip every other frame at 60 Hz.
+      const interval = 1000 / cap;
+      if (now < this.lastRender + interval - 3) return;
+      this.lastRender = Math.max(this.lastRender + interval, now - interval);
     }
     const dt = Math.min(0.1, (now - this.last) / 1000);
     this.last = now;
@@ -253,6 +255,7 @@ class App {
     this.glow.tick(dt, now);
     this.avatar.updateNametag(this.stage.camera, this.settings);   // after the camera has moved
     this.stage.render();
+    this.recorder.frame();
     this.countFps(now);
   }
 
@@ -562,7 +565,7 @@ class App {
     if (hasWorld) this.stage.floor.visible = false;
     this.stage.setPost(hasWorld && skyOn ? { dof: s.scene.dof, bloom: s.scene.bloom, ao: s.scene.ao ?? 0.8 } : null);
     if (!this.overlay) {
-      this.stage.setFrame({ '16:9': 16 / 9, '9:16': 9 / 16 }[s.scene.frame] || null);
+      this.stage.setFrame({ '16:9': 16 / 9, '9:16': 9 / 16, '1:1': 1 }[s.scene.frame] || null);
       document.body.classList.toggle('simple', !!s.scene.simple);
       this.simpleBar ||= buildSimpleBar(this);
       this.simpleBar.sync();
@@ -898,7 +901,7 @@ class App {
         setTimeout(tick, 250);
       };
       tick();
-      this.onRecorded = () => { this.recButton?.name('⏺ Record'); this.updateTicker?.(); if (!r.noDownload) this.toast('Recording done: saving the video…'); };
+      this.onRecorded = () => { this.recButton?.name('⏺ Record'); this.updateTicker?.(); if (!r.noDownload) this.toast(r.fit() ? 'Recording done: shrinking it for Discord…' : 'Recording done: saving the video…'); };
     } catch (e) { this.updateTicker?.(); this.toast(`Could not record: ${e.message}`, true); }
   }
 

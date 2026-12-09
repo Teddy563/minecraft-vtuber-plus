@@ -151,9 +151,17 @@ export class FaceTracker {
   }
 
   /** Call every animation frame. Returns true when a new measurement arrived. */
+  trackPose(v) {
+    if (!this.pose) return;
+    const t = performance.now(), pr = this.pose.detectForVideo(v, t);
+    this.poseImage = pr.landmarks?.[0] ?? null;
+    this.poseWorld = pr.worldLandmarks?.[0] ?? null;
+    this.poseMs += (performance.now() - t - this.poseMs) * 0.1;
+  }
   poll() {
     const v = this.video;
     if (!this.landmarker || !this.running || v.readyState < 2) return false;
+    if (this._poseDue) { this._poseDue = false; this.trackPose(v); return true; }   // second half of the last webcam frame
     if ('requestVideoFrameCallback' in v && !document.hidden) {   // frame callbacks pause while hidden
       if (!this.newFrame) return false;              // no new webcam frame since last time
       this.newFrame = false;
@@ -167,10 +175,8 @@ export class FaceTracker {
     this._poseTick = (this._poseTick || 0) + 1;
     if (this.pose && this._poseTick >= this.bodyEvery) {
       this._poseTick = 0;
-      const pr = this.pose.detectForVideo(v, ts);
-      this.poseImage = pr.landmarks?.[0] ?? null;
-      this.poseWorld = pr.worldLandmarks?.[0] ?? null;
-      this.poseMs += (performance.now() - tFace - this.poseMs) * 0.1;
+      // Face now, body on the next drawn frame: each step is short enough not to miss a screen refresh.
+      if (this.stagger) this._poseDue = true; else this.trackPose(v);
     }
     this.faceMs += (tFace - ts - this.faceMs) * 0.1;
     this._frames++;

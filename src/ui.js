@@ -453,7 +453,7 @@ export function buildGui(app) {
   fScene.add(s.scene, 'dof', 0, 1, 0.05).name('Background blur (scenes)').onChange(rescene);
   fScene.add(s.scene, 'bloom', 0, 1, 0.05).name('Glow (scenes)').onChange(rescene);
   fScene.add(s.scene, 'ao', 0, 1.5, 0.05).name('Ambient occlusion (scenes)').onChange(rescene);
-  fScene.add(s.scene, 'frame', { 'Whole window': 'window', '16:9': '16:9', '9:16 (vertical)': '9:16' }).name('Output frame').onChange(rescene2);
+  fScene.add(s.scene, 'frame', { 'Whole window': 'window', '16:9': '16:9', '9:16 (vertical)': '9:16', '1:1 (square)': '1:1' }).name('Output frame').onChange(rescene2);
   fScene.add({ go: () => { s.scene.simple = true; rescene2(); } }, 'go').name('✨ Simple view (hide settings)');
   // Imported Minecraft map: the file list comes from the server, map cameras from the loaded map, so the folder is rebuilt.
   let mapF;
@@ -523,8 +523,12 @@ export function buildGui(app) {
   const fRec = gui.addFolder('Record (R)');
   app.recButton = fRec.add({ go: () => app.toggleRecording() }, 'go').name('⏺ Record');
   fRec.add(s.record, 'fps', { '30 fps': 30, '60 fps': 60 }).name('Frame rate').onChange(save);
-  fRec.add(s.record, 'mbps', 2, 50, 1).name('Bitrate (Mbps)').onChange(save);
-  fRec.add(s.record, 'res', { 'Window size': 'window', '1080p (1920×1080)': '1080p', '1440p (2560×1440)': '1440p' }).name('Recording resolution').onChange(save);
+  fRec.add(s.record, 'mbps', 2, 50, 1).name('Max bitrate (Mbps)').onChange(save);
+  fRec.add(s.record, 'res', { 'Window size': 'window', '720p': '720p', '1080p': '1080p', '1440p': '1440p' }).name('Recording resolution').onChange(save);
+  fRec.add(s.scene, 'frame', { 'Whole window': 'window', '16:9 (wide)': '16:9', '9:16 (vertical)': '9:16', '1:1 (square)': '1:1' }).name('Shape').onChange(() => { app.applyScene(); app.refreshGui(); save(); });
+  fRec.add(s.record, 'quality', { High: 'high', Medium: 'medium', 'Small file': 'small' }).name('Quality').onChange(save);
+  fRec.add(s.record, 'discord').name('💬 Shrink to fit Discord').onChange(save);
+  fRec.add(s.record, 'discordMB', { 'Free (10 MB)': 10, 'Nitro Basic (50 MB)': 50, 'Nitro (500 MB)': 500 }).name('Discord limit').onChange(save);
   fRec.add(s.record, 'transparent').name('Transparent background (alpha)').onChange(save);
   fRec.add(s.record, 'audio').name('Include microphone').onChange(save);
   const fRL = fRec.addFolder('🎨 Recording colours'), K = s.record.look, relook = () => { app.applyLook(); save(); };
@@ -534,6 +538,7 @@ export function buildGui(app) {
   fRL.add(K, 'gamma', 0.5, 2, 0.01).name('Shadows (higher = lighter)').onChange(relook);
   fRL.add(K, 'preview').name('Show on my screen too').onChange(relook);
   fRL.add(K, 'obs').name('Use in the OBS overlay too').onChange(relook);
+  fRL.add({ go: () => { Object.assign(s.record.look, { contrast: 0.93, brightness: 1, saturation: 0.97, gamma: 1.06 }); app.refreshGui(); relook(); } }, 'go').name('☁ Softer contrast');
   fRL.add({ go: () => { Object.assign(s.record.look, { contrast: 1, brightness: 1, saturation: 1, gamma: 1 }); app.refreshGui(); relook(); } }, 'go').name('↺ Same as on screen');
   fRec.close();
 
@@ -563,7 +568,7 @@ export function buildSimpleBar(app) {
   const sep = () => bar.append(Object.assign(document.createElement('span'), { className: 'sep' }));
   const cam = btn('', 'Start / stop face tracking', async () => { await app.toggleCamera(); api.sync(); });
   sep();
-  const frames = [['window', 'Full'], ['16:9', '16:9'], ['9:16', '9:16']].map(([v, l]) => btn(l, `Output frame ${l}`, () => set('frame', v)));
+  const frames = [['window', 'Full'], ['16:9', '16:9'], ['9:16', '9:16'], ['1:1', '1:1']].map(([v, l]) => btn(l, `Output frame ${l}`, () => set('frame', v)));
   sep();
   btn('🎥 Studio', 'One-click webcam studio: dark blue room, locked camera, voice bounce', () => { app.webcamStudio(); api.sync(); });
   const world = sel([['none', 'No scene'], ['grass', '🌿 Grass field'], ['house', '🏠 Dark oak house'], ['room', '🧱 Minecraft room'], ['studio', '🟦 Studio'], ['import', '🗺 Map']], 'world', 'Block scene');
@@ -680,6 +685,14 @@ export function buildQuickPanel(app) {
     ['⏺ Record idle', 'Record 10 s of yourself (3 s countdown). It loops whenever the webcam is off or loses your face', () => app.recordIdle(10)],
     ['💤 Idle on / off', 'Use your recorded idle when tracking is idle', () => app.toggleIdle(), () => app.settings.rig.idle],
     ['👁 Preview', 'Play the idle now even while you are tracked (click again to stop)', () => { const R = app.settings.rig; R.idleAlways = !R.idleAlways; if (R.idleAlways && !R.idle) app.toggleIdle(true); app.toast(R.idleAlways ? 'Idle preview on' : 'Idle preview off'); }, () => app.settings.rig.idleAlways],
+  ]);
+  const recS = () => app.settings.record, shape = (f) => { sc().frame = f; save(); };
+  group('Recording', [
+    ['⏺ Record / stop', 'Start or stop recording (R)', () => app.toggleRecording(), () => app.recorder.active],
+    ...[['window', '🖥 Window'], ['16:9', '▭ 16:9'], ['9:16', '▯ 9:16'], ['1:1', '◻ Square']].map(([f, l]) => [l, 'Shape of the picture (also the recording)', () => shape(f), () => sc().frame === f]),
+    ...['720p', '1080p', '1440p'].map((r) => [r, 'Recording size', () => { recS().res = r; save(); }, () => recS().res === r]),
+    [() => `🗜 Quality: ${recS().quality}`, 'High, medium or small file', () => { const o = ['high', 'medium', 'small']; recS().quality = o[(o.indexOf(recS().quality) + 1) % 3]; save(); }],
+    [() => `💬 Fit Discord (${recS().discordMB} MB)`, 'Shrinks every recording so it can be uploaded to Discord (limit: Record folder)', () => { recS().discord = !recS().discord; save(); }, () => recS().discord],
   ]);
   const emo = () => app.settings.emotes, isNose = (id) => id === 'nose';
   group('Faces (hold the keys or button)', Object.entries(FACES).map(([id, label]) => [() => `${label} · ${comboText(emo().keys[id])}`, 'Shown while you hold these keys (or this button)', () => {},

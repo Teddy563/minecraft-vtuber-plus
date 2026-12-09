@@ -10,7 +10,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
-const { encode } = require('./video');
+const { encode, encodeToFit } = require('./video');
 
 const PORT = Number(process.env.PORT) || 8417;
 const ROOT = __dirname;
@@ -211,11 +211,17 @@ function handleRecord(req, res, urlPath) {
   const fail = (e) => { fs.rm(src, { force: true }, () => {}); if (!res.headersSent) send(res, 500, String(e)); };
   req.on('aborted', () => { w.destroy(); fail('upload stopped'); });
   w.on('error', fail);
-  w.on('finish', () => encode({ input: [...(alpha ? ['-c:v', 'libvpx-vp9'] : []), '-i', src], out, look: Object.fromEntries(q), alpha, fps, live: true }, (err) => {
+  const mb = alpha ? 0 : Math.max(0, Math.min(1000, +q.get('fit') || 0)), seconds = +q.get('seconds') || 0;   // fit: largest file size in MB
+  const job = { input: [...(alpha ? ['-c:v', 'libvpx-vp9'] : []), '-i', src], out, look: Object.fromEntries(q), alpha, fps, live: true, quality: q.get('quality'), mbps: Math.max(0, Math.min(100, +q.get('mbps') || 0)), mb, seconds, audio: q.get('audio') === '1' };
+  w.on('finish', () => encode(job, (err) => {   // full quality first: short clips often fit as they are
+    if (!err && mb && seconds && fs.statSync(out).size > mb * 1e6) return encodeToFit(job, finish);
+    finish(err);
+  }));
+  const finish = (err) => {
     if (err) return fail(err);
     fs.rm(src, { force: true }, () => {});
-    send(res, 200, JSON.stringify({ ok: true, name: path.basename(out) }), 'application/json');
-  }));
+    send(res, 200, JSON.stringify({ ok: true, name: path.basename(out), size: fs.statSync(out).size }), 'application/json');
+  };
   req.pipe(w);
 }
 

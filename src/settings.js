@@ -192,7 +192,10 @@ export const DEFAULTS = () => ({
     fps: 60,                 // 30 | 60
     mbps: 12,                // video bitrate
     look: { contrast: 1, brightness: 1, saturation: 1, gamma: 1, preview: true, obs: false },   // recording colours (1 = exactly as on screen); preview: also show them here, obs: also in the OBS overlay
-    res: 'window',           // window | 1080p | 1440p
+    res: 'window',           // window | 720p | 1080p | 1440p (the shape is scene.frame)
+    quality: 'high',         // high | medium | small (file size)
+    discord: false,          // shrink recordings to fit Discord's upload limit
+    discordMB: 10,           // that limit: 10 free, 50 Nitro Basic, 500 Nitro
     transparent: false,      // record without the background (alpha, VP9 webm)
     audio: false,            // add the microphone to the video
   },
