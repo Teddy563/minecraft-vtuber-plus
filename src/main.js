@@ -48,6 +48,7 @@ class App {
     this.world.onWarn = (m) => this.toast?.(m, true);
     this.director = new Director(this);
     this.glow = new ScreenGlow(this);
+    this.stage.scene.add(this.avatar.nametag.group);
     this.tracker = new FaceTracker($('video'));
     this.tracker.onEnded = () => this.reconnectCamera();
     this.filter = new PoseFilter();
@@ -247,6 +248,7 @@ class App {
     this.world.tick(dt);
     this.director.tick(dt);
     this.glow.tick(dt, now);
+    this.avatar.updateNametag(this.stage.camera, this.settings);   // after the camera has moved
     this.stage.render();
     this.countFps(now);
   }
@@ -332,6 +334,7 @@ class App {
     }
     this.world.tick(dt);
     this.glow.tick(dt, now);
+    this.avatar.updateNametag(this.stage.camera, this.settings);   // after the camera has moved
     this.stage.render();
   }
 

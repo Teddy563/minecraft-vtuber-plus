@@ -208,6 +208,19 @@ export const DEFAULTS = () => ({
     deskSpread: 0,           // desk pose: hands apart (+) / together (-) (°)
     deskMotion: 1,           // desk pose: typing / mouse motion (0 = still)
   },
+  nametag: {
+    enabled: false,
+    text: '',                // empty = use the Minecraft username
+    mode: 'static',          // static (billboard) | rotate (head yaw only) | flat3d (fully attached)
+    scale: 1.0,              // world-space size
+    offsetY: 11,             // MC pixels above the head pivot
+    fontSize: 48,            // canvas resolution: sharpness only, not the visible size
+    color: '#ffffff',
+    bgColor: '#000000',
+    bgAlpha: 0.3,
+    shadow: true,            // Minecraft-style drop shadow on the text
+    font: 'minecraft',       // minecraft (Monocraft) | clean
+  },
   lighting: {                // defaults = Mine-imator style render look
     exposure: 1.1,
     toneMapping: 'agx',      // neutral | agx | aces
