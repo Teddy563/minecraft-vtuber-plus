@@ -3,6 +3,7 @@
 // Units: 1 skin pixel = 1, so one block is 16 and the player (32 tall) is two blocks, as in game.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildMap, GRASS_TINT, FOLIAGE_TINT } from './mapmesh.js';
 
 const B = 16;
@@ -575,7 +576,31 @@ export class World {
     return scene.world !== 'none';   // a world replaces the shadow floor; the set alone keeps it
   }
 
+  /** The streamer room: room, desk and gaming chair models (models/*.glb, made by models/build.py). */
+  async loadGamer() {
+    const token = this.mapToken, L = new GLTFLoader();
+    const parts = await Promise.all(['room', 'desk', 'chair'].map((f) => L.loadAsync(`/models/${f}.glb`).then((g) => g.scene).catch((e) => { console.warn(`models/${f}.glb`, e); return null; })));
+    if (token !== this.mapToken) return;   // another scene was picked meanwhile
+    parts.forEach((o, i) => {
+      if (!o) return;
+      o.traverse((n) => {
+        if (!n.isMesh) return;
+        n.receiveShadow = true; n.castShadow = i > 0;
+        const m = n.material;
+        for (const t of [m.map, m.emissiveMap]) if (t) { t.magFilter = THREE.NearestFilter; t.anisotropy = 8; t.needsUpdate = true; }
+        if (m.name === 'glow') m.emissiveIntensity = 1.5;
+      });
+      this.group.add(o);
+    });
+    this.mouse = this.group.getObjectByName('mouse') || null;
+    if (this.mouse) this.mouseHome = this.mouse.position.clone();
+    this.onChange?.();   // light it now that it is there
+  }
+  /** Desk mouse, moved by the character's hand. */
+  moveMouse(m) { if (this.mouse?.parent && m) this.mouse.position.set(this.mouseHome.x + m[0], this.mouseHome.y, this.mouseHome.z + m[1]); }
+
   build(scene) {
+    this.mouse = null;
     for (const o of [...this.group.children]) { this.group.remove(o); o.traverse((n) => { n.geometry?.dispose(); }); }
     this.sky = this.clouds = this.setBox = null;
     this.mapCams = []; this.mapMats = []; this.mapToken = (this.mapToken || 0) + 1;   // a map still loading is dropped
@@ -598,6 +623,7 @@ export class World {
     const hole = set !== 'none' && setRect(scene);
     if (hole) { const S = buildSet(set, mats, T, hole); this.group.add(S.group); this.setBox = S.box; }
     if (world === 'none') return;
+    if (world === 'gamer') { this.loadGamer(); return; }
     if (world === 'studio') { this.group.add(studioRoom()); return; }   // no sky / clouds: a closed backdrop
     this.group.add(grassField(mats, world === 'house' ? { x0: -6, x1: 5, z0: -4, z1: 3, floor: 'planks' } : world === 'room' ? MC_ROOM : false, hole));
     if (world === 'house') this.group.add(darkOakRoom(mats));

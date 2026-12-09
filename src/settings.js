@@ -162,6 +162,18 @@ export const DEFAULTS = () => ({
     autoRecord: false,       // start recording when the video starts, stop at its end (needs loop off)
     saveClip: false,         // save the tracked motion as a clip (JSON) at the video's end, for replay (app.motion)
   },
+  desk: {                    // streamer desk: sitting in the gaming chair, hands on keyboard and mouse
+    on: false,
+    keys: false,             // hands follow your real keyboard and mouse, also inside games
+    typing: true,            // hands type by themselves while nothing is pressed
+    gestures: true,          // a hand raised in front of the webcam takes that arm over
+    autoIdle: true,          // face out of view: idle animation until it is back
+    idle: false,             // idle animation now, ignoring the webcam
+    monitor: 'center',       // left | center | right: where the screen you look at stands (straight ahead = calibrated pose)
+    monitorAngle: 0.45,      // how far the head turns towards a side monitor (radians)
+    eyes: 'screen',          // screen | camera
+    prev: null,              // settings to go back to
+  },
   emotes: {
     moodFromFace: true,      // detect happy / sad / angry / surprised from the webcam
     surpriseJaw: 0.45,       // open-mouth surprise: jawOpen held >= 250 ms (or a fast wide open while the mic is quiet)

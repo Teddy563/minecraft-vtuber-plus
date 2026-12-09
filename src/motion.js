@@ -212,7 +212,7 @@ export class Motion {
   }
 }
 /** Packed hand contacts (see packPose) -> { left, right }. */
-export const unpackTouch = (t) => t && Object.fromEntries(['left', 'right'].map((s) => [s, t[s] && { x: t[s][0], y: t[s][1], z: t[s][2], w: t[s][3], tip: t[s][4] }]));
+export const unpackTouch = (t) => t && Object.fromEntries(['left', 'right'].map((s) => [s, t[s] && { x: t[s][0], y: t[s][1], z: t[s][2], w: t[s][3], tip: t[s][4], world: t[s][5] || 0 }]));
 const leg = (a) => ({ rx: a[0], rz: a[1], knee: a[2], w: a[3], ry: a[4] || 0 });
 
 const frameAt = (F, t) => { let lo = 0, hi = F.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (F[m][0] <= t) lo = m; else hi = m - 1; } return F[lo][1]; };

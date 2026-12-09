@@ -8,7 +8,7 @@ const repo = fileURLToPath(new URL('../', import.meta.url));
 const tmp = mkdtempSync(join(repo, 'tests', '.tmp-'));
 writeFileSync(join(tmp, 'package.json'), '{"type":"module"}');
 writeFileSync(join(tmp, 'mp.js'), 'export const FaceLandmarker = {}, PoseLandmarker = {}, FilesetResolver = {};');
-for (const f of ['arms.js', 'legs.js', 'settings.js', 'joints.js']) copyFileSync(join(repo, 'src', f), join(tmp, f));
+for (const f of ['arms.js', 'legs.js', 'settings.js', 'joints.js', 'desk.js']) copyFileSync(join(repo, 'src', f), join(tmp, f));
 writeFileSync(join(tmp, 'tracking.js'), readFileSync(join(repo, 'src', 'tracking.js'), 'utf8').replace('@mediapipe/tasks-vision', './mp.js'));
 process.on('exit', () => rmSync(tmp, { recursive: true, force: true }));
 const { ArmFilter, BodyFilter, flatTurn } = await import(pathToFileURL(join(tmp, 'arms.js')).href);
@@ -176,5 +176,14 @@ near(bc.spin, 0, 0.01, 'head out of frame: no spin');
     near(up.distanceTo(low), 0, 1e-6, 'joint halves meet');
   }
   const p = jointVertex({ x: 1, y: -2, z: 2 }, LOWER, jointBend(new Quaternion()), o); near(p.y, -2, 1e-9, 'straight limb untouched');
+}
+// Streamer desk: keys pull the right hand, an unseen arm never leaves the desk, a raised one does.
+{
+  const { Desk, keySpot } = await import(pathToFileURL(join(tmp, 'desk.js')).href), { Quaternion } = await import('three');
+  const D = { on: true, gestures: true, typing: false, autoIdle: true, monitor: 'left', eyes: 'screen' }, up = { q: new Quaternion(-0.7, 0, 0, 0.71), qe: new Quaternion(-0.7, 0, 0, 0.71), w: 1 };
+  const run = (arm, lost, n = 90) => { const d = new Desk(); let p; for (let i = 0; i < n; i++) { p = { headYaw: 0, headPitch: 0, headRoll: 0, lean: 0, arms: { left: arm } }; d.key(keySpot('KeyP').x, 1, true); d.apply(p, 1 / 60, { D, mirror: false, lost }); } return p; };
+  const held = run({ ...up, seen: true }, false), unseen = run({ ...up, seen: false }, false), away = run({ ...up, seen: true }, true);
+  near(held.touch.left.w, 0, 0.1, 'raised hand takes over'); near(unseen.touch.left.w, 1, 0.01, 'unseen hand stays'); near(away.touch.left.w, 1, 0.05, 'idle when lost');
+  near(held.touch.right.x, 6.5 - 13 * keySpot('KeyP').x, 0.2, 'right hand on P'); near(held.headYaw, 0.45, 0.03, 'looks at the left monitor');
 }
 console.log('body ok');

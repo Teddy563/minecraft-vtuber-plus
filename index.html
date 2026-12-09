@@ -52,6 +52,9 @@
     #quick button { flex: 1 1 auto; font: 11px system-ui, sans-serif; padding: 3px 6px; border: 1px solid #3a4152; border-radius: 4px; background: #232838; color: #e8ecf5; cursor: pointer; }
     #quick button:hover { background: #2f3650; } #quick button.on { background: #3b5bdb; border-color: #5c7cfa; }
     #quick.closed .g, #quick .sec.closed .g { display: none; }
+    #quick .presets { display: none; } #quick.mine .presets { display: block; } #quick.mine .sec, #quick.closed .sec, #quick.closed .presets { display: none; }
+    #quick .presets .row { display: flex; gap: 4px; margin-top: 4px; } #quick .presets .row button { flex: 0 0 auto; } #quick .presets .row .name { flex: 1 1 auto; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #quick .presets .wide { width: 100%; margin-top: 4px; } #quick .presets .none { color: #8b93a7; margin-top: 6px; }
     #mic .meter { display: flex; align-items: center; gap: 6px; margin-top: 5px; }
     #mic .meter .bar { flex: 1; margin-top: 0; }
     #face-editor { left: 12px; top: 112px; width: 300px; padding: 10px 12px 12px; border-radius: 10px; background: #161922f2; box-shadow: 0 10px 34px #000a; display: none; z-index: 8; max-height: calc(100vh - 130px); overflow-y: auto; }

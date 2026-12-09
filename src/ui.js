@@ -445,7 +445,7 @@ export function buildGui(app) {
   fScene.add(s.scene, 'lockCamera').name('Lock camera (no drag)').onChange(rescene);
   const rescene2 = () => { rescene(); app.refreshGui(); };
   fScene.add({ go: () => app.webcamStudio() }, 'go').name('🎥 Webcam studio setup (one click)');
-  fScene.add(s.scene, 'world', { 'None': 'none', '🌿 Grass field': 'grass', '🏠 Dark oak house': 'house', '🧱 Minecraft room': 'room', '🟦 Dark blue studio': 'studio', '🗺 Imported Minecraft map': 'import' }).name('Block scene').onChange((v) => { rescene2(); if (v === 'room') app.roomLook(); });
+  fScene.add(s.scene, 'world', { 'None': 'none', '🌿 Grass field': 'grass', '🏠 Dark oak house': 'house', '🧱 Minecraft room': 'room', '🟦 Dark blue studio': 'studio', '🎮 Streamer room': 'gamer', '🗺 Imported Minecraft map': 'import' }).name('Block scene').onChange((v) => { rescene2(); if (v === 'room') app.roomLook(); });
   fScene.add(s.scene, 'set', { 'None': 'none', '📚 Reading corner': 'corner', '🌳 Garden patch': 'patch' }).name('Set (left side)').onChange(rescene2);
   fScene.add(s.scene, 'setX', -6, 0, 1).name('Set further left (blocks)').onChange(rescene);
   fScene.add({ shot: '' }, 'shot', ['', ...Object.keys(SHOTS)]).name('Shot (follows the character)').onChange((v) => v && app.director.shot({ cam: v }));
@@ -571,7 +571,7 @@ export function buildSimpleBar(app) {
   const frames = [['window', 'Full'], ['16:9', '16:9'], ['9:16', '9:16'], ['1:1', '1:1']].map(([v, l]) => btn(l, `Output frame ${l}`, () => set('frame', v)));
   sep();
   btn('🎥 Studio', 'One-click webcam studio: dark blue room, locked camera, voice bounce', () => { app.webcamStudio(); api.sync(); });
-  const world = sel([['none', 'No scene'], ['grass', '🌿 Grass field'], ['house', '🏠 Dark oak house'], ['room', '🧱 Minecraft room'], ['studio', '🟦 Studio'], ['import', '🗺 Map']], 'world', 'Block scene');
+  const world = sel([['none', 'No scene'], ['grass', '🌿 Grass field'], ['house', '🏠 Dark oak house'], ['room', '🧱 Minecraft room'], ['studio', '🟦 Studio'], ['gamer', '🎮 Streamer room'], ['import', '🗺 Map']], 'world', 'Block scene');
   world.addEventListener('change', () => { if (world.value === 'room') app.roomLook(); });
   const sky = sel([['day', '☀ Day'], ['sunset', '🌇 Sunset'], ['night', '🌙 Night']], 'sky', 'Sky');
   const clear = btn('◻ Transparent', 'Transparent background (sky hidden), for OBS', () => set('background', s().background === 'transparent' ? 'color' : 'transparent'));
@@ -597,7 +597,7 @@ export function buildSimpleBar(app) {
     sync() {
       const sc = s();
       cam.textContent = app.tracker?.running ? '■ Stop webcam' : '📷 Start webcam';
-      frames.forEach((b, i) => b.classList.toggle('on', ['window', '16:9', '9:16'][i] === sc.frame));
+      frames.forEach((b, i) => b.classList.toggle('on', ['window', '16:9', '9:16', '1:1'][i] === sc.frame));
       world.value = sc.world; sky.value = sc.sky; sky.disabled = sc.world === 'none' || sc.world === 'studio';
       clear.classList.toggle('on', sc.background === 'transparent'); green.classList.toggle('on', sc.background === 'green');
     },
@@ -622,9 +622,43 @@ export function buildQuickPanel(app) {
     sec.append(head(label, sec), g); el.append(sec);
   };
   const toggles = [], sync = () => toggles.forEach(([b, on]) => b.classList.toggle('on', !!on()));
-  const top = Object.assign(document.createElement('div'), { className: 'h', textContent: '⚡ Presets  ▾' });
-  top.onclick = () => el.classList.toggle('closed'); el.append(top);
+  const top = Object.assign(document.createElement('div'), { className: 'h', textContent: '▾' });
+  top.style.justifyContent = 'flex-start'; top.style.gap = '6px'; top.onclick = () => el.classList.toggle('closed');
+  const tab = (label, presets) => { const b = Object.assign(document.createElement('button'), { textContent: label }); b.onclick = (e) => { e.stopPropagation(); el.classList.remove('closed'); el.classList.toggle('mine', presets); sync(); }; toggles.push([b, () => el.classList.contains('mine') === presets]); return b; };
+  top.prepend(tab('⚡ Quick', false), tab('💾 My presets', true)); el.append(top);
+  { // saved presets tab
+    const P = app.presets, box = Object.assign(document.createElement('div'), { className: 'presets' });
+    const mk = (text, title, fn, cls = '') => Object.assign(document.createElement('button'), { textContent: text, title, onclick: fn, className: cls });
+    const ask = (q, v) => prompt(q, v)?.trim().slice(0, 40);
+    P.onChange = () => {
+      box.replaceChildren(mk('＋ Save what I have now', 'Saves the scene, camera, lights, pose and look under a name', () => {
+        const n = ask('Name this preset:', `Preset ${P.list.length + 1}`);
+        if (n && (!P.list.some((x) => x.name === n) || confirm(`Replace "${n}"?`))) P.save(n);
+      }, 'wide'));
+      for (const { name } of P.list) {
+        const row = Object.assign(document.createElement('div'), { className: 'row' });
+        row.append(mk(name, 'Switch to this preset', () => P.apply(name), P.current === name ? 'name on' : 'name'), mk('💾', 'Save what I have now into this preset', () => { if (confirm(`Replace "${name}" with what you have now?`)) P.save(name); }),
+          mk('✎', 'Rename', () => P.rename(name, ask('New name:', name))), mk('✕', 'Delete', () => { if (confirm(`Delete "${name}"?`)) P.remove(name); }));
+        box.append(row);
+      }
+      if (!P.list.length) box.append(Object.assign(document.createElement('div'), { textContent: 'No presets yet.', className: 'none' }));
+    };
+    P.onChange(); el.append(box);
+  }
   const sc = () => app.settings.scene;
+  const dk = () => app.settings.desk, dflip = (k, after) => () => { dk()[k] = !dk()[k]; after?.(); save(); };
+  group('🎮 Streamer desk', [
+    ['🪑 Sit at the desk', 'Gaming chair, streamer room, webcam-style camera, hands on the keyboard. Click again to go back', () => app.streamDesk(), () => dk().on],
+    ['⌨ Follow my keyboard', 'The hands press roughly where you press and move with your mouse, also inside games. Nothing you type is saved or sent anywhere', dflip('keys', () => app.setKeyHook()), () => dk().keys],
+    ['✋ Hand gestures', 'Raise a hand in front of the webcam to use it; otherwise the hands stay on the keyboard', dflip('gestures'), () => dk().gestures],
+    ['🖱 Types by itself', 'The hands type and move the mouse on their own while you press nothing', dflip('typing'), () => dk().typing],
+    ['💤 Idle when lost', 'Idle animation while the webcam cannot see your face', dflip('autoIdle'), () => dk().autoIdle],
+    ['😴 Idle now', 'Idle animation now, ignoring the webcam', dflip('idle'), () => dk().idle],
+    ['◀ Monitor left', 'Your main monitor is on the left: look at it, then click', () => app.setMonitor('left'), () => dk().monitor === 'left'],
+    ['● Centre', 'Your main monitor is straight ahead: look at it, then click', () => app.setMonitor('center'), () => dk().monitor === 'center'],
+    ['▶ Right', 'Your main monitor is on the right: look at it, then click', () => app.setMonitor('right'), () => dk().monitor === 'right'],
+    [() => `👀 Eyes: ${dk().eyes}`, 'Look at your screen, or into the camera', () => { dk().eyes = dk().eyes === 'screen' ? 'camera' : 'screen'; save(); }],
+  ]);
   group('Pose / body', [
     ['🖥 Desk · typing', 'Body locked in place (gentle sway), arms forward like typing, head + face + tracked arms move', () => app.deskMode('typing')],
     ['🖥 Desk · arms fwd', 'Body locked, straight arms angled forward', () => app.deskMode('forward')],

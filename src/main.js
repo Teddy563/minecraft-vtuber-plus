@@ -22,6 +22,8 @@ import { prepareSkin, loadImage } from './skin.js';
 import { IdleGaze } from './eyes.js';
 import { RenderSmoother } from './smooth.js';
 import { Recorder } from './recorder.js';
+import { Desk, keySpot } from './desk.js';
+import { Presets } from './presets.js';
 import { showLook } from './look.js';
 import { Motion, applyRig, unpackTouch } from './motion.js';
 import { Offline } from './offline.js';
@@ -64,6 +66,8 @@ class App {
     this.overlays = 0;
     this.smoother = new RenderSmoother();
     this.recorder = new Recorder(this);
+    this.desk = new Desk();
+    this.presets = new Presets(this);
     this.motion = new Motion(this);
     if (this.settings.rig?.idle) this.motion.loadIdle('/clips/idle.json');
     this.offline = new Offline(this);
@@ -105,6 +109,7 @@ class App {
     });
     this.gui = buildGui(this);
     this.quick = buildQuickPanel(this);
+    this.presets.load();
     this.setupInput();
     this.setupBackgroundTicks();
     this.status('Ready. Open “Face tracking” and press Start webcam.', 'warn');
@@ -130,6 +135,7 @@ class App {
     }
     switch (m.type) {
       case 'open':
+        if (!OVERLAY) this.setKeyHook();
         // Catch up on anything that changed while disconnected.
         this.queue(async () => { const st = await fetchState(); if (st) await this.applyRemoteState(st); await this.refreshRemoteBackground(); });
         break;
@@ -141,6 +147,8 @@ class App {
         if (m.camera) this.stage.setCamera(m.camera);
         if (m.fov && this.stage.camera.fov !== m.fov) { this.stage.camera.fov = m.fov; this.stage.camera.updateProjectionMatrix(); } break;
       case 'pose': this.remotePose = m; break;
+      case 'keys': this.desk.key(m.x, m.row, m.down); break;
+      case 'mouse': if (m.click != null) this.desk.mouseClick(m.click); else this.desk.mouseMove(m.dx, m.dy); break;
       case 'glow': this.glow.remote(m); break;
     }
   }
@@ -245,6 +253,8 @@ class App {
     const forced = this.editor.previewState();
     if (forced) pose = { ...pose, blinkR: forced.eyeR, blinkL: forced.eyeL, mouthLevel: forced.mouth, forceMouth: true, noEyeLayer: true, talk: 0, lookX: 0, lookY: 0, brow: 0 };
     if (this.settings.perf.interpolate) pose = this.smoother.apply(pose, dt);
+    this.desk.apply(pose, dt, { D: this.settings.desk, mirror: this.settings.tracking.mirror, lost: !this.tracker.running || now - (this.tracker.lastSeen || 0) > 700 });
+    this.world.moveMouse(pose.desk?.mouse);
     // Stream the pose to OBS overlays (at most ~60 times a second).
     if (this.overlays && now - this.lastPoseSent > 15) { this.lastPoseSent = now; this.link.send({ ...packPose(pose), live: !!this.tracker.running }); }
     if (hidden && !this.recording) { this.director.tick(dt); return; }   // nobody can see this window: skip drawing, keep tracking and scene cameras for OBS (a recording needs frames)
@@ -316,7 +326,7 @@ class App {
       // Packets arrive at the control page's rate (30-60/s), not OBS's frame rate: ease toward them so motion stays smooth.
       const a = Math.min(1, dt * 25);
       for (const k of ['headYaw', 'headPitch', 'headRoll', 'lean', 'mouthLevel', 'talk', 'lookX', 'lookY', 'brow', 'lidL', 'lidR', 'squint', 'turn']) p[k] += ((r[k] ?? 0) - p[k]) * a;
-      p.eyes = r.eyes || null;
+      p.eyes = r.eyes || null; p.desk = r.desk || null; this.world.moveMouse(p.desk?.mouse);
       for (const k of ['blinkL', 'blinkR', 'emoteT']) p[k] = r[k] ?? 0;
       p.walk = r.walk || { x: 0, z: 0, run: false }; p.mood = r.mood || ''; p.emote = r.emote || ''; p.noseWiggle = r.noseWiggle || 0;
       const rb = r.body, pb = p.body;
@@ -479,6 +489,34 @@ class App {
     if (!name) { this.director.release(); this.toast('Free camera'); return; }
     this.director.shot({ cam: name, dur: cut ? 0 : 0.7, ease: 'smooth' });   // glide into the shot (Alt+Shift: hard cut)
     this.toast(`📷 Alt+${n}: ${CAM_PRESETS[n - 1][1]}`);
+  }
+  /** Streamer desk on / off: room, gaming chair, webcam-style camera, hands on the keyboard. Off puts everything back. */
+  streamDesk(on = !this.settings.desk.on) {
+    const s = this.settings, D = s.desk, st = this.stage;
+    if (on === D.on) return;
+    this.director.release();
+    if (on) {
+      D.prev = JSON.parse(JSON.stringify({ world: s.scene.world, background: s.scene.background, fov: s.scene.fov, camera: st.getCamera(), lock: s.rig.lock, dof: s.scene.dof, anim: [s.animation.talkBob, s.animation.talkTilt, s.animation.talkScale] }));
+      Object.assign(s.scene, { world: 'gamer', background: 'color', fov: 64, dof: 0.1, camera: { pos: [0, 29.5, 22.5], target: [0, 22, 0] } });
+      Object.assign(s.animation, { talkBob: Math.max(1.6, s.animation.talkBob), talkTilt: Math.max(1.8, s.animation.talkTilt), talkScale: Math.max(0.07, s.animation.talkScale) });
+      s.rig.lock = false;
+    } else if (D.prev) {
+      const P = D.prev;
+      Object.assign(s.scene, { world: P.world, background: P.background, fov: P.fov, dof: P.dof, camera: P.camera });
+      s.rig.lock = P.lock; [s.animation.talkBob, s.animation.talkTilt, s.animation.talkScale] = P.anim;
+      D.prev = null;
+    }
+    D.on = on;
+    this.applyScene(); if (s.scene.camera) st.setCamera(s.scene.camera);
+    this.setKeyHook(); this.refreshGui(); this.save();
+    this.toast(on ? 'Streamer desk: look at your screen and press C to set it as straight ahead' : 'Streamer desk off');
+  }
+  /** Hands follow the real keyboard (the server watches it only while this is on). */
+  setKeyHook() { const D = this.settings.desk; this.link?.send({ type: 'keyhook', on: !!(D.on && D.keys) }); this.desk?.clearKeys(); }
+  /** Which side your main monitor stands on; where you look now becomes straight at it. */
+  setMonitor(side) {
+    this.settings.desk.monitor = side; this.save();
+    if (this.tracker.raw) this.calibrate(); else this.toast(`Main monitor: ${side}. With the webcam on, look at it and press C`);
   }
   /** Play one built-in idle action now (preview), even while the arms are tracked / posed. */
   previewIdleAction(id) {
@@ -975,6 +1013,7 @@ class App {
       // Face combos first, so your own combo wins over a built-in shortcut on the same keys.
       for (const [k, on] of [['Alt', e.altKey], ['Control', e.ctrlKey], ['Shift', e.shiftKey], ['Meta', e.metaKey]]) if (!on) this.down.delete(k);   // missed key-ups
       this.down.add(code);
+      if (!this.settings.desk.keys && !e.repeat) { const k = keySpot(e.code); if (k) this.desk.key(k.x, k.row, true); }
       if (this.settings.emotes.hotkeys && this.updateFaceKeys(code)) { e.preventDefault(); return; }
       // Studio cameras: Numpad 1-9 or Shift+1-9; camera angle presets: Alt+1-9 (Alt+0 = free view);
       // scene slots: Ctrl+Alt+1-4 (Ctrl+Alt+Shift+1-4 saves).
@@ -996,9 +1035,10 @@ class App {
     });
     window.addEventListener('keyup', (e) => {
       this.keys.delete(e.code); this.shiftDown = e.shiftKey; this.down.delete(keyCode(e.code));
+      if (!this.settings.desk.keys) { const k = keySpot(e.code); if (k) this.desk.key(k.x, k.row, false); }
       if (this.keyRec) { e.preventDefault(); this.finishKeys(); } else this.updateFaceKeys();
     });
-    window.addEventListener('blur', () => { this.keys.clear(); this.shiftDown = false; this.down.clear(); this.keyRec = null; this.updateFaceKeys(); });
+    window.addEventListener('blur', () => { this.keys.clear(); this.shiftDown = false; this.down.clear(); if (!this.settings.desk.keys) this.desk.clearKeys(); this.keyRec = null; this.updateFaceKeys(); });
   }
   /** Faces for the keys now held. pressed: the key that just went down; returns true when it is part of an active combo. */
   updateFaceKeys(pressed) {

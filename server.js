@@ -11,6 +11,7 @@ const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
 const { encode, encodeToFit } = require('./video');
+const { setHook } = require('./keyhook');
 
 const PORT = Number(process.env.PORT) || 8417;
 const ROOT = __dirname;
@@ -274,6 +275,17 @@ const server = http.createServer((req, res) => {
   if (req.method !== 'GET' && req.method !== 'HEAD' && !allowedOrigin(req.headers.origin, true)) return send(res, 403, 'Forbidden');
   if (urlPath.startsWith('/api/clip/') || urlPath.startsWith('/api/render/')) return handleOffline(req, res, urlPath);
   if (urlPath.startsWith('/api/record/')) return handleRecord(req, res, urlPath);
+  if (urlPath === '/api/presets') {   // saved presets (the list of names and settings)
+    const file = path.join(DATA, 'presets.json');
+    if (req.method === 'GET') return fs.existsSync(file) ? serveFile(res, file, 'application/json') : send(res, 200, '[]', 'application/json');
+    if (req.method !== 'PUT') return send(res, 405);
+    readBody(req, 16e6).then((body) => {
+      if (!Array.isArray(JSON.parse(body))) throw new Error('not a list');
+      fs.writeFileSync(file + '.tmp', body); fs.renameSync(file + '.tmp', file);
+      send(res, 200, 'ok');
+    }).catch((e) => send(res, 400, String(e.message || e)));
+    return;
+  }
   if (urlPath === '/api/state') {
     if (req.method !== 'GET') return send(res, 405);
     return serveFile(res, STATE_FILE, 'application/json');
@@ -315,6 +327,11 @@ function broadcast(msg, except, role) {
 function overlayCount() { let n = 0; for (const c of wss.clients) if (c.role === 'overlay') n++; return n; }
 function announceOverlays() { broadcast({ type: 'overlays', count: overlayCount() }, null, 'control'); }
 
+function updateHook() {
+  const on = [...wss.clients].some((c) => c.keyhook && c.readyState === 1);
+  setHook(on, (m) => { const t = JSON.stringify(m); for (const c of wss.clients) if (c.keyhook && c.readyState === 1) c.send(t); });
+}
+
 let poseSrc = null;   // the control page whose poses go to the overlays
 wss.on('connection', (ws) => {
   ws.role = 'unknown';
@@ -346,13 +363,16 @@ wss.on('connection', (ws) => {
       case 'motion':          // scripted motion (pose tweens, clips): from any page or script to the control page
         broadcast(raw.toString(), ws, 'control');
         break;
+      case 'keyhook':         // the character's hands follow the real keyboard: only while a control page asks for it
+        if (ws.role === 'control') { ws.keyhook = !!msg.on; updateHook(); }
+        break;
       case 'camera':
       case 'png':             // PNGtuber player: show pose / play cues (from its control panel)
         if (ws.role === 'control') broadcast(raw.toString(), ws, 'overlay');
         break;
     }
   });
-  ws.on('close', () => { if (ws.role === 'overlay') announceOverlays(); });
+  ws.on('close', () => { if (ws.role === 'overlay') announceOverlays(); if (ws.keyhook) updateHook(); });
 });
 
 server.requestTimeout = 0;   // big recordings upload and convert for longer than Node's 5 minute default

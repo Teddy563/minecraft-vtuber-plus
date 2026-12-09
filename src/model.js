@@ -743,7 +743,7 @@ export class Avatar {
       drop = LG.sit * Math.max(0, 12 - Math.max(...feet));
     }
     // Turning the body: the feet step round after it.
-    const tf = this.turnFeet(dt, g.torso.rotation.y, a.bodySteps ?? 1, LG?.sit || 0);
+    const tf = this.turnFeet(dt, g.torso.rotation.y, pose.desk ? 0 : a.bodySteps ?? 1, LG?.sit || 0);
     for (const side of ['left', 'right']) {
       const leg = g[side + 'Leg'], f = tf[side], free = settings.rig?.lock ? 1 : 1 - (LG?.[side].w || 0);   // really tracked legs turn by themselves
       leg.rotation.y += f.yaw * free;
@@ -880,10 +880,14 @@ export class Avatar {
       grp.position.set(grp.userData.rest.x + sx * 0.35 * k, grp.userData.rest.y + 1.3 * k, grp.userData.rest.z);
     }
     // Hands touching the chest, the other arm or each other.
+    if (pose.desk) for (const side of ['left', 'right']) {   // hands on the desk: the desk stands still while the torso moves
+      const c = pose.touch?.[side];
+      if (c?.world > 0.5) { _hA.set(c.x, c.y, c.z).sub(g.torso.position).applyQuaternion(_emoQ.copy(g.torso.quaternion).invert()); pose.touch = { ...pose.touch, [side]: { ...c, x: _hA.x, y: _hA.y, z: _hA.z } }; }
+    }
     if (pose.touch && E0.w < 0.5 && !IA.id) { if (pose.touch.left) this.reach(g.leftArm, 'left', pose.touch.left); if (pose.touch.right) this.reach(g.rightArm, 'right', pose.touch.right); }
     // Eye contact: the pupils turn towards the camera (counter to the head), so the character keeps looking into
     // the lens while you look around / tilt your head. 0 = tracked gaze only, 1 = locked on the camera.
-    const ec = settings.face.eyeContact ?? 0;
+    const ec = pose.desk?.eyes ? 0 : settings.face.eyeContact ?? 0;
     if (E && ec > 0 && this.camPos) {
       this.root.updateMatrixWorld(true);
       const v = g.head.worldToLocal(_ecV.copy(this.camPos));
