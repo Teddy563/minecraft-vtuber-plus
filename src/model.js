@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { composeState, eyeLayout } from './faces.js';
 import { EyeLayer } from './eyes.js';
 import { Nametag } from './nametag.js';
+import { Dangles, detectEars, detectRopes, editPixels } from './dangle.js';
 
 /**
  * The six faces of a Minecraft "box UV" part of size W×H×D texels.
@@ -363,6 +364,7 @@ export class Avatar {
     this.desk = 0;
     // Sits in world space (added to the scene by the host), positioned each frame from the head pivot.
     this.nametag = new Nametag();
+    this.dangles = new Dangles();   // springy ears, hanging hoodie strings
   }
 
   build(skin, settings) {
@@ -388,6 +390,11 @@ export class Avatar {
       min: b.min.map((v, a) => v - pivots[name][a]), max: b.max.map((v, a) => v - pivots[name][a]) })) });
     this.headOpts = optsFor('head');
     this.headDef = defs.head;
+    // Ears and hoodie strings the skin draws become their own moving meshes: take their pixels out of the head / body.
+    const ears = m.ears3d && m.showOuter && m.outerStyle === 'voxel' ? detectEars(skin.data, faceSpecs(8, 8, 8)) : null;
+    const ropes = m.ropes3d ? detectRopes(skin.data) : [];
+    this.earPixels = ears?.pixels || [];
+    const bodySkin = ropes.length ? { ...skin, data: editPixels(skin.data, ropes.flatMap((r) => r.edits)) } : skin;
     this.invalidateFaces();
     // Elbow joint: the row (counted from the shoulder, 0 = top) that stretches.
     // Arm groups pivot at the shoulder; the arm's top is at y = 2.
@@ -405,7 +412,7 @@ export class Avatar {
       const jointed = (isArm && m.elbows) || (isLeg && m.knees);
       const splitY = isArm ? armSplit : legSplit;
       const geo = name === 'head' ? new THREE.BufferGeometry()
-        : buildPart(def, skin, jointed ? { ...optsFor(name), splitY } : optsFor(name));
+        : buildPart(def, name === 'body' ? bodySkin : skin, jointed ? { ...optsFor(name), splitY } : optsFor(name));
       let mesh;
       if (jointed) {
         addElbowSkin(geo, splitY);
@@ -429,6 +436,7 @@ export class Avatar {
       this.groups[name].add(mesh);
     }
     this.setFace({ eyeR: false, eyeL: false, mouth: 0 });
+    this.dangles.build({ ears, ropes, head: this.groups.head, body: this.groups.body, t: m.outerThickness * defs.head.inflate, ropeLength: m.ropeLength, material: this.currentMaterial() });
     this.applyMaterial(settings);
     this.groups.rightLeg.visible = this.groups.leftLeg.visible = m.showLegs;
     this.root.scale.setScalar(m.scale);
@@ -459,6 +467,7 @@ export class Avatar {
     const unlit = m.shading === 'unlit', mat = unlit ? this.unlitMaterial : this.material, leg = unlit ? this.legUnlitMaterial : this.legMaterial;
     for (const [name, mesh] of Object.entries(this.meshes)) mesh.material = name.endsWith('Leg') ? leg : mat;
     this.eyes?.setMaterial(mat);
+    for (const mesh of this.dangles.meshes) mesh.material = mat;
   }
 
   // ---- Face expressions -------------------------------------------------
@@ -488,7 +497,8 @@ export class Avatar {
     if (key === this.faceKey || !this.meshes.head) return;
     let geo = this.faceCache.get(key);
     if (!geo) {
-      const data = composeState(this.skin, this.settings, state);
+      let data = composeState(this.skin, this.settings, state);
+      if (this.earPixels?.length) data = editPixels(data, this.earPixels.map(([x, y]) => ({ x, y, c: [0, 0, 0, 0] })));
       geo = buildPart(this.headDef, { ...this.skin, data }, this.headOpts);
       this.faceCache.set(key, geo);
     }
@@ -826,6 +836,7 @@ export class Avatar {
       lookX: both ? 0 : Math.round(pose.lookX || 0), lookY: both ? 0 : Math.round(pose.lookY || 0), brow: both ? 0 : Math.round(pose.brow || 0),
       skipCols: E?.cols,
     });
+    this.dangles.update(dt, this.root, this.root.scale.x, settings.model.earSwing, settings.model.ropeSwing);
   }
 
   /** Place the nametag in world space. Must run after update() and before render(). */

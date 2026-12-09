@@ -33,6 +33,8 @@ export const DEFAULTS = () => ({
     outerThickness: 1,       // voxel style: depth multiplier (1 = vanilla inflate: 0.5 px head, 0.25 px body / limbs)
     outerGap: 0.5,           // flat style: shell distance as a fraction of vanilla (0.5 head / 0.25 body)
     hood3d: true,            // hood pixels on the jacket's back get extra depth (reads as a hood behind the neck)
+    ears3d: true, earSwing: 1,      // ears drawn on the skin's hat layer bounce and flop with the head (swing 0 = stiff)
+    ropes3d: true, ropeSwing: 1, ropeLength: 1.35,   // painted hoodie strings become 3D ropes with gravity (length x the painted one)
     shading: 'lit',          // lit | unlit
     roughness: 0.85,
     showLegs: true,

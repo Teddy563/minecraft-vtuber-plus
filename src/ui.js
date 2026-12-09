@@ -31,6 +31,11 @@ export function buildGui(app) {
   const showStyle = () => { depth.show(s.model.outerStyle === 'voxel'); gap.show(s.model.outerStyle === 'flat'); };
   showStyle();
   fModel.add(s.model, 'hood3d').name('3D hood (jacket back)').onChange(rebuild);
+  fModel.add(s.model, 'ears3d').name('Ears move (physics)').onChange(rebuild);
+  fModel.add(s.model, 'earSwing', 0, 3, 0.05).name('Ear swing').onChange(() => app.save());
+  fModel.add(s.model, 'ropes3d').name('3D hoodie strings (physics)').onChange(rebuild);
+  fModel.add(s.model, 'ropeSwing', 0, 3, 0.05).name('String swing').onChange(() => app.save());
+  fModel.add(s.model, 'ropeLength', 0.5, 2.5, 0.05).name('String length').onChange(() => app.rebuildModel()).onFinishChange(rebuild);
   fModel.add(s.model, 'shading', { 'Lit': 'lit', 'Unlit (flat colours)': 'unlit' }).name('Shading').onChange(() => { app.avatar.applyMaterial(s); save(); });
   fModel.add(s.model, 'roughness', 0, 1, 0.01).name('Surface roughness').onChange(() => { app.avatar.applyMaterial(s); save(); });
   fModel.add(s.model, 'showLegs').name('Show legs').onChange(rebuild);
@@ -658,6 +663,10 @@ export function buildQuickPanel(app) {
     ['⏺ Record idle', 'Record 10 s of yourself (3 s countdown). It loops whenever the webcam is off or loses your face', () => app.recordIdle(10)],
     ['💤 Idle on / off', 'Use your recorded idle when tracking is idle', () => app.toggleIdle(), () => app.settings.rig.idle],
     ['👁 Preview', 'Play the idle now even while you are tracked (click again to stop)', () => { const R = app.settings.rig; R.idleAlways = !R.idleAlways; if (R.idleAlways && !R.idle) app.toggleIdle(true); app.toast(R.idleAlways ? 'Idle preview on' : 'Idle preview off'); }, () => app.settings.rig.idleAlways],
+  ]);
+  group('Physics', [
+    ['🐻 Ears', 'Ears bounce and flop when your head moves', () => { const m = app.settings.model; m.ears3d = !m.ears3d; app.rebuildModel(); save(); }, () => app.settings.model.ears3d],
+    ['🧵 Hoodie strings', '3D hoodie strings that hang and swing with gravity', () => { const m = app.settings.model; m.ropes3d = !m.ropes3d; app.rebuildModel(); save(); }, () => app.settings.model.ropes3d],
   ]);
   group('Background', [
     ['◻ Transparent', 'No scene, transparent background (for OBS)', () => { Object.assign(sc(), { world: 'none', background: 'transparent' }); save(); }, () => sc().world === 'none' && sc().background === 'transparent'],
