@@ -465,28 +465,27 @@ export function buildGui(app) {
     mapF = fScene.addFolder('🗺 Minecraft map');
     const useMap = (v) => { s.scene.map = v; s.scene.world = 'import'; rescene2(); };
     mapF.add(s.scene, 'map', files.length ? files : { '(no maps yet: import one)': '' }).name('Map').onChange(useMap);
-    mapF.add({ up: () => pickMap() }, 'up').name('📁 Import map (.schem / .nbt)…');
+    mapF.add({ up: () => app.pickMap() }, 'up').name('📁 Import map (.schem / .nbt)…');
     mapF.add(s.scene, 'mapBrightness', 0.2, 3, 0.05).name('Map brightness').onChange(rescene);
     mapF.add(s.scene, 'mapLight').name('Baked block light').onChange(rescene);
     const cams = app.world.mapCams || [];
     if (cams.length) mapF.add({ cam: '' }, 'cam', { '📷 Map camera…': '', ...Object.fromEntries(cams.map((c) => [c.name, `map:${c.name}`])) }).name('Map camera').onChange((v) => v && app.setView(v));
     mapF.$title.title = 'WorldEdit: //copy then //schem save <name>, or a structure block Save; put a [vtuber] sign where you stand and [cam:name] signs for cameras';
   };
-  const pickMap = () => {
+  app.importMap = async (f) => {
+    const m = /^(.*)\.(schem|nbt)$/i.exec(f.name);
+    if (!m) return app.toast('Pick a .schem (WorldEdit) or .nbt (structure block) file', true);
+    const name = m[1].replace(/[^\w -]/g, '_').slice(0, 70) + '.' + m[2].toLowerCase();
+    const r = await fetch(`/api/map/${encodeURIComponent(name)}`, { method: 'PUT', body: f });
+    if (!r.ok) return app.toast(await r.text(), true);
+    const info = await r.json();
+    delete app.world.mapCache?.[name];
+    app.toast(`Map ${name} imported (${info.size.join('×')})${info.spawn ? '' : ': no [vtuber] sign, standing in the middle'}`);
+    s.scene.map = name; s.scene.world = 'import'; rescene2(); buildMapFolder();
+  };
+  app.pickMap = () => {
     const inp = Object.assign(document.createElement('input'), { type: 'file', accept: '.schem,.nbt' });
-    inp.onchange = async () => {
-      const f = inp.files[0];
-      if (!f) return;
-      const m = /^(.*)\.(schem|nbt)$/i.exec(f.name);
-      if (!m) return app.toast('Pick a .schem (WorldEdit) or .nbt (structure block) file', true);
-      const name = m[1].replace(/[^\w -]/g, '_').slice(0, 70) + '.' + m[2].toLowerCase();
-      const r = await fetch(`/api/map/${encodeURIComponent(name)}`, { method: 'PUT', body: f });
-      if (!r.ok) return app.toast(await r.text(), true);
-      const info = await r.json();
-      delete app.world.mapCache?.[name];
-      app.toast(`Map ${name} imported (${info.size.join('×')})${info.spawn ? '' : ': no [vtuber] sign, standing in the middle'}`);
-      s.scene.map = name; s.scene.world = 'import'; rescene2(); buildMapFolder();
-    };
+    inp.onchange = () => inp.files[0] && app.importMap(inp.files[0]);
     inp.click();
   };
   app.world.onMap = buildMapFolder;

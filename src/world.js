@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { roomMap } from './rooms.js';
+import { roomMap, ROOMS } from './rooms.js';
 import { buildMap, GRASS_TINT, FOLIAGE_TINT } from './mapmesh.js';
 
 const B = 16;
@@ -581,12 +581,12 @@ export class World {
   async loadGamer(scene) {
     const token = this.mapToken, L = new GLTFLoader(), map = roomMap(this.room);
     const blocks = map && await buildMap(map, { skyLight: { day: 1, sunset: 0.75, night: 0.2 }[scene.sky] ?? 1 }).catch((e) => { console.warn('room', e); return null; });
-    const parts = await Promise.all([map ? null : 'room', 'desk', 'chair'].map((f) => f && L.loadAsync(`/models/${f}.glb`).then((g) => g.scene).catch((e) => { console.warn(`models/${f}.glb`, e); return null; })));
+    const parts = await Promise.all([map ? null : ROOMS[this.room]?.[2], 'desk', 'chair'].map((f) => f && L.loadAsync(`/models/${f}.glb`).then((g) => g.scene).catch((e) => { console.warn(`models/${f}.glb`, e); return null; })));
     if (token !== this.mapToken) return;   // another scene was picked meanwhile
     if (blocks) {
       blocks.group.position.y = -6;   // the desk and chair models stand on y = -6
       blocks.group.traverse((n) => { n.castShadow = false; });   // walls and ceiling would keep the sun off the character
-      this.group.add(blocks.group);
+      this.group.add(blocks.group); this.mapMats = blocks.mats;
     }
     parts.forEach((o, i) => {
       if (!o) return;
@@ -595,7 +595,8 @@ export class World {
         n.receiveShadow = true; n.castShadow = i > 0;
         const m = n.material;
         for (const t of [m.map, m.emissiveMap]) if (t) { t.magFilter = THREE.NearestFilter; t.anisotropy = 8; t.needsUpdate = true; }
-        if (m.name === 'glow') m.emissiveIntensity = 1.5;
+        if (m.name === 'glow') m.emissiveIntensity = 1.1;
+        if (!i) { m.userData.base = m.color.clone(); this.mapMats.push(m); }   // Room brightness slider
       });
       this.group.add(o);
     });

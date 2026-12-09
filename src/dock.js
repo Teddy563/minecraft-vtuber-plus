@@ -1,0 +1,135 @@
+// The editor layout: tabs down both sides, the picture in the middle, a hotbar of faces under it (dock.css).
+// It holds no settings of its own: the settings folders (lil-gui) and button groups (buildQuickPanel) move into the tabs.
+import { FACES, comboText } from './hotkeys.js';
+import { ROOMS } from './rooms.js';
+
+const TABS = {   // id: [side, label, block icon, heading, button groups, settings folders] (both matched by the start of their title)
+  cam: ['l', 'Webcam', 'observer_front', 'Webcam & tracking', ['Tracking quality'], ['Face tracking', 'Mouth', 'Arm & hand', 'Body tracking', 'Full body']],
+  rooms: ['l', 'Rooms', 'grass_block_side', 'Rooms & cameras', ['Background', 'Camera angles'], ['Scene', '🎥 Cameras']],
+  desk: ['l', 'Desk', 'crafting_table_front', 'Streamer desk', ['🎮', 'Pose'], ['Body lock']],
+  presets: ['l', 'Presets', 'bookshelf', 'My presets', [], []],
+  face: ['r', 'Faces', 'carved_pumpkin', 'Faces & eyes', ['Eyes', '⌨', 'Faces'], ['Expressions', 'Moods']],
+  body: ['r', 'Look', 'blue_wool', 'Character', ['Physics'], ['Skin', 'Model', 'Nametag']],
+  move: ['r', 'Motion', 'piston_side', 'Animation', ['Idle animations', 'Talking', 'Animation style', 'Custom idle', 'Example'], ['Idle animation']],
+  light: ['r', 'Lights', 'glowstone', 'Lights & colours', ['Lighting', ''], ['Lighting', '🖥 Screen']],
+  rec: ['r', 'Record', 'redstone_block', 'Record & system', ['Recording'], ['Record', 'OBS', 'Performance', 'Save']],
+};
+const WORLDS = { grass: '🌿 Grass field', house: '🏠 Wooden house', room: '🧱 Gaming room', studio: '🟦 Studio', none: '◻ No room' };
+const TOP = 40, FOOT = 24, HOT = 68, STRIP = 58;
+
+export function buildDock(app) {
+  const $ = (id) => document.getElementById(id), body = document.body;
+  const el = (tag, cls = '', text = '', props = {}) => Object.assign(document.createElement(tag), { className: cls, textContent: text, ...props });
+  const toggles = [], track = (b, on) => { toggles.push([b, on]); return b; };
+  const sync = () => { for (const [b, on] of toggles) b.classList.toggle('on', !!on()); };
+  const btn = (text, title, fn, on, cls = '') => { const b = el('button', 'mcb ' + cls, text, { title }); b.onclick = () => { fn(); b.blur(); sync(); }; return on ? track(b, on) : b; };
+  const row = (...c) => { const d = el('div', 'mcrow'); d.append(...c); return d; };
+  const s = () => app.settings, rescene = () => { app.applyScene(); app.refreshGui(); app.save(); };
+
+  // ---- Tabs
+  let state = { l: 'rooms', r: 'face' };
+  try { Object.assign(state, JSON.parse(localStorage.getItem('mcvt-dock'))); } catch { /* defaults */ }
+  const strips = {}, panes = {}, pages = {}, secs = [...$('quick').querySelectorAll('.sec')], folders = [...app.gui.folders];
+  for (const side of ['l', 'r']) {
+    strips[side] = el('div', `mc-strip ${side} hud`); panes[side] = el('div', `mc-pane ${side} hud`); panes[side].append(el('h2'));
+    body.append(strips[side], panes[side]);
+  }
+  const take = (list, name, title) => { const i = list.findIndex((x) => (name ? title(x).startsWith(name) : !title(x))); return i < 0 ? null : list.splice(i, 1)[0]; };
+  for (const [id, [side, label, icon, , groups, names]] of Object.entries(TABS)) {
+    const page = (pages[id] = el('div', 'page')), b = el('button', '', '', { title: TABS[id][3] });
+    const img = el('img', '', '', { src: `/api/mc/block/${icon}.png`, alt: '' }); img.onerror = () => img.remove();   // no game installed: text only
+    b.append(img, label); b.onclick = () => { open(side, state[side] === id ? '' : id); b.blur(); };
+    strips[side].append(track(b, () => state[side] === id)); panes[side].append(page);
+    if (id === 'cam') fillCam(page); else if (id === 'rooms') fillRooms(page); else if (id === 'presets') page.append($('quick').querySelector('.presets')); else if (id === 'face') fillFace(page); else if (id === 'light') fillLight(page);
+    for (const g of groups) { const sec = take(secs, g, (x) => x.firstChild.textContent); if (sec) page.append(sec); }
+    names.forEach((n, i) => { const f = take(folders, n, (x) => x._title); if (f) { page.append(f.domElement); f[i || id === 'cam' || id === 'rooms' || id === 'face' ? 'close' : 'open'](); } });
+  }
+  pages.rec.append(...folders.map((f) => f.domElement), ...secs);   // anything without a home yet
+  app.gui.domElement.style.display = 'none'; $('quick').style.display = 'none';
+
+  function open(side, id) {
+    state[side] = id; localStorage.setItem('mcvt-dock', JSON.stringify(state));
+    for (const [k, p] of Object.entries(pages)) if (TABS[k][0] === side) p.hidden = k !== id;
+    panes[side].hidden = !id; if (id) panes[side].firstChild.textContent = TABS[id][3];
+    layout(); sync();
+  }
+
+  // ---- What the tabs hold besides settings
+  function fillCam(page) {
+    const start = btn('', 'Start / stop face tracking', () => app.toggleCamera(), () => { start.textContent = app.tracker?.running ? '■ Stop webcam' : '▶ Start webcam'; start.classList.toggle('red', !!app.tracker?.running); return false; }, 'go');
+    const mon = (id, t) => btn(t, 'Where your main monitor stands: look at it, then click', () => app.setMonitor(id), () => s().desk.monitor === id);
+    page.append($('preview'), $('mic'), row(start), row(btn('Calibrate', 'Look straight ahead, then click (C)', () => app.calibrate()), btn('Gaze', 'Look at the lens or your screen, then click (G)', () => app.calibrateGaze()),
+      btn('Mirror', 'Move like a mirror', () => { s().tracking.mirror = !s().tracking.mirror; rescene(); }, () => s().tracking.mirror)),
+      row(btn('🎤 Microphone', 'Start / stop the microphone', () => app.toggleMic(), () => app.mic?.running)), el('h3', '', 'My monitor is'), row(mon('left', 'Left'), mon('center', 'Centre'), mon('right', 'Right')));
+  }
+  function fillRooms(page) {
+    const cards = (list) => { const d = el('div', 'cards'); for (const [id, label, fn, on] of list) {
+      const b = el('button'), img = el('img', '', '', { src: `/assets/rooms/${id}.jpg`, alt: '', loading: 'lazy' }); img.onerror = () => img.remove();
+      b.append(img, el('span', '', label)); b.onclick = () => { fn(); b.blur(); sync(); }; d.append(track(b, on));
+    } return d; };
+    const sky = (id, t) => btn(t, 'Sky', () => { s().scene.sky = id; rescene(); }, () => s().scene.sky === id);
+    page.append(el('h3', '', 'Streamer desk'), cards(Object.entries(ROOMS).map(([id, [label]]) => [id, label, () => app.setRoom(id), () => s().desk.on && s().desk.room === id])),
+      el('h3', '', 'Standing'), cards(Object.entries(WORLDS).map(([id, label]) => [id, label, () => { app.streamDesk(false); Object.assign(s().scene, { world: id, background: 'color' }); rescene(); }, () => !s().desk.on && s().scene.world === id])),
+      row(sky('day', 'Day'), sky('sunset', 'Sunset'), sky('night', 'Night')), row(btn('🗺 Import a Minecraft map', 'A .schem (WorldEdit) or .nbt (structure block) file. You can also drop it on the window', () => app.pickMap(), null, 'go')));
+  }
+  function fillFace(page) {
+    page.append(row(btn('✎ Paint faces', 'Open the pixel face editor', () => app.editor.toggle(), () => app.editor.open, 'go')), app.editor.el);
+  }
+
+  function fillLight(page) {
+    const slider = (label, title, o, k, min, max, after) => {
+      const inp = el('input', '', '', { type: 'range', min, max, step: 0.01, title }), val = el('b'), d = el('label', 'mcslide', label, { title });
+      d.append(inp, val); inp.oninput = () => { o()[k] = +inp.value; val.textContent = inp.value; after(); app.save(); }; inp.onchange = () => { app.refreshGui(); inp.blur(); };
+      inp.ondblclick = () => { inp.value = 1; inp.oninput(); };
+      toggles.push([inp, () => { const v = o()[k] ?? 1; if (+inp.value !== v && document.activeElement !== inp) inp.value = v; val.textContent = (+v).toFixed(2); return false; }]);
+      return d;
+    };
+    const K = () => s().record.look, look = () => { Object.assign(K(), { preview: true, obs: true }); app.applyLook(); }, lights = () => app.applyLighting();
+    const set = (kind, o) => () => { if (kind) app.renderLookPreset(kind); Object.assign(K(), { brightness: 1 }, o); look(); app.refreshGui(); app.save(); };
+    page.append(el('h3', '', 'Look'), row(btn('Trailer', 'Soft, calm colours like a Minecraft trailer', set('trailer', { contrast: 1, saturation: 0.96, gamma: 1 }), null, 'go'),
+      btn('Softest', 'The least vibrant', set('trailer', { contrast: 0.9, saturation: 0.72, gamma: 1.05 })), btn('Natural', 'Colours as drawn', set('studio', { contrast: 1, saturation: 1, gamma: 1 })), btn('Punchy', 'Bright thumbnail colours', set('thumb', { contrast: 1, saturation: 1, gamma: 1 }))),
+      el('h3', '', 'Picture (screen, recording and OBS)'), slider('Contrast', 'Double-click: back to 1', K, 'contrast', 0.5, 1.5, look), slider('Colour', 'How vibrant', K, 'saturation', 0, 2, look), slider('Brightness', '', K, 'brightness', 0.5, 1.5, look), slider('Lift shadows', '', K, 'gamma', 0.5, 2, look),
+      el('h3', '', 'Light'), slider('Light strength', '', () => s().lighting, 'exposure', 0.2, 2.5, lights), slider('Room brightness', 'Desk rooms and imported maps', () => s().scene, 'mapBrightness', 0.2, 2, () => app.applyScene()));
+  }
+
+  // ---- Top bar and status line
+  const top = el('div', 'hud', '', { id: 'mc-top' }), foot = el('div', 'hud', '', { id: 'mc-foot' }), logo = el('canvas', '', '', { width: 8, height: 8 }), seg = el('div', 'seg');
+  app.drawLogo = () => { const img = new Image(); img.onload = () => { const g = logo.getContext('2d'), k = img.width / 64; g.imageSmoothingEnabled = false; g.drawImage(img, 8 * k, 8 * k, 8 * k, 8 * k, 0, 0, 8, 8); g.drawImage(img, 40 * k, 8 * k, 8 * k, 8 * k, 0, 0, 8, 8); }; if (app.skin?.dataURL) img.src = app.skin.dataURL; };
+  app.drawLogo();
+  for (const [f, t] of [['window', 'Full'], ['16:9', '16:9'], ['9:16', '9:16'], ['1:1', '1:1']]) seg.append(btn(t, 'Shape of the picture and the recording', () => { s().scene.frame = f; rescene(); }, () => s().scene.frame === f));
+  const rec = btn('● Record', 'Record (R)', () => app.toggleRecording(), () => { const a = app.recorder.active; rec.textContent = a ? '■ Stop' : '● Record'; return false; }, 'red');
+  top.append(logo, el('span', 'name', 'VTuber Studio'), el('span', 'gap'), seg, btn('Discord', 'Shrink recordings so they fit on Discord', () => { s().record.discord = !s().record.discord; app.refreshGui(); app.save(); }, () => s().record.discord), rec,
+    btn('Live', 'Hide the editor: only the faces and a small bar. ⚙ Settings brings it back', () => { s().scene.simple = true; rescene(); }, null, 'go'), btn('Hide', 'Hide everything (H)', () => body.classList.add('hide-ui')));
+  const hints = el('span'); hints.innerHTML = '<b>H</b> Hide &nbsp; <b>R</b> Record &nbsp; <b>C</b> Calibrate &nbsp; <b>Alt+1-9</b> Cameras';
+  foot.append($('status'), el('span', 'gap'), hints, $('fps'));
+  body.append(top, foot);
+
+  // ---- Faces hotbar: click to hold a face, click again to let go
+  const hot = el('div', 'hud', '', { id: 'mc-hot' }), bar = el('div', 'bar');
+  for (const [id, label] of Object.entries(FACES)) {
+    const [emoji, ...name] = label.split(' '), nose = id === 'nose', b = el('button', '', '', { title: label });
+    const img = el('img', '', '', { src: `/assets/faces/${id}.png`, alt: '' }); img.onerror = () => { img.remove(); b.prepend(emoji); };
+    const key = el('u');
+    b.append(img, key, el('s', '', name[0])); bar.append(b);
+    b.onclick = () => { if (nose) app.noseOn = !app.noseOn; else app.forcedMood = app.forcedMood === id ? '' : id; b.blur(); sync(); };
+    track(b, () => { const k = comboText(s().emotes.keys[id]).replace(/ \+ /g, '+'); if (key.textContent !== k) key.textContent = k === 'none' ? '' : k; return nose ? app.noseOn || app.heldFace?.nose : [app.heldFace?.mood, app.forcedMood].includes(id); });
+  }
+  hot.append(bar); body.append(hot);
+
+  // ---- Layout: the picture fills what the docks leave free
+  function layout() {
+    const full = body.classList.contains('hide-ui') || body.classList.contains('simple'), W = window.innerWidth, pw = Math.max(210, Math.min(310, W * 0.2));
+    const side = (k) => STRIP + (state[k] ? pw : 0), ins = full ? [0, 0, 0, 0] : [TOP, side('r'), FOOT + HOT, side('l')];
+    body.classList.toggle('docked', !full); body.style.setProperty('--pw', `${pw}px`);
+    ['--t', '--r', '--b', '--l'].forEach((v, i) => body.style.setProperty(v, `${ins[i]}px`));
+    app.stage.setInsets(full ? null : ins);
+    const pv = $('preview'), home = full ? body : pages.cam;   // kept in view (if you chose that) while the editor is hidden
+    if (pv.parentNode !== home) home.prepend(pv);
+  }
+  let was = '';
+  new MutationObserver(() => { const now = ['hide-ui', 'simple'].map((c) => +body.classList.contains(c)).join(); if (now !== was) { was = now; layout(); } }).observe(body, { attributes: true, attributeFilter: ['class'] });
+  window.addEventListener('resize', layout);
+  open('l', state.l in TABS ? state.l : ''); open('r', state.r in TABS ? state.r : '');
+  setInterval(sync, 400);
+  return { open, layout };
+}

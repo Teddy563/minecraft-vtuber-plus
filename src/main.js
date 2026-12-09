@@ -14,6 +14,7 @@ import { World } from './world.js';
 import { Director, shotView, CAM_PRESETS } from './cameras.js';
 import { ScreenGlow } from './screenglow.js';
 import { buildSimpleBar, buildQuickPanel } from './ui.js';
+import { buildDock } from './dock.js';
 import { ArmFilter, BodyFilter } from './arms.js';
 import { LegFilter } from './legs.js';
 import { Background, loadBackgroundFile, saveBackgroundFile } from './background.js';
@@ -110,10 +111,11 @@ class App {
     });
     this.gui = buildGui(this);
     this.quick = buildQuickPanel(this);
+    this.dock = buildDock(this);
     this.presets.load();
     this.setupInput();
     this.setupBackgroundTicks();
-    this.status('Ready. Open “Face tracking” and press Start webcam.', 'warn');
+    this.status('Ready. Press Start webcam in the Webcam tab.', 'warn');
     if (preferLocal) this.pushState();
 
     // Load the tracking model in the background so the page appears immediately.
@@ -398,6 +400,7 @@ class App {
 
   // ---------------------------------------------------------------- model / scene
   rebuildModel() {
+    this.drawLogo?.();
     this.avatar.build(this.skin, this.settings);
     this.editor?.refresh();
   }
@@ -507,6 +510,10 @@ class App {
       s.rig.lock = P.lock; [s.animation.talkBob, s.animation.talkTilt, s.animation.talkScale] = P.anim;
       D.prev = null;
     }
+    // The desk keeps its own lights and colours (the soft trailer look to begin with); leaving brings yours back.
+    const swap = D.other; D.other = JSON.parse(JSON.stringify({ lighting: s.lighting, look: s.record.look }));
+    if (swap) { Object.assign(s.lighting, swap.lighting); Object.assign(s.record.look, swap.look); this.applyLighting(); this.renderLights?.(); }
+    else if (on) this.renderLookPreset('trailer');
     D.on = on;
     this.applyScene(); if (s.scene.camera) st.setCamera(s.scene.camera);
     this.setKeyHook(); this.refreshGui(); this.save();
@@ -563,6 +570,15 @@ class App {
         rimFresnel: 0, edgeGlimmer: 1.0, edgeWidth: 0.07, edgeAmbient: 0.06 });
       L.lights = [light('Front key (softbox)', '#fff4e6', 2.2, 25, 35, 70, true), light('Front fill', '#dde8ff', 0.8, -35, 12, 55),
         light('Sun (side)', '#ffe2b8', 1.0, 60, 45, 10), light('Back rim (white)', '#ffffff', 1.3, -40, 40, -55), light('Back rim (warm)', '#ffd9a8', 1.1, 45, 35, -50)];
+    } else if (kind === 'trailer') {
+      // Minecraft trailer look: soft filmic colours, one gentle warm key, a lot of fill, faint rims. Calm, never punchy.
+      Object.assign(L, { toneMapping: 'agx', exposure: 1.08, contrast: 1.08, saturation: 1.3, ambientColor: '#e4e8f2', ambientIntensity: 0.4,
+        skyColor: '#b9c9e2', groundColor: '#7d746a', hemiIntensity: 0.8, shadows: true, shadowRadius: 6, shadowIntensity: 0.4, fitShadow: true,
+        rimFresnel: 0, edgeGlimmer: 0.3, edgeWidth: 0.07, edgeAmbient: 0.03 });
+      L.lights = [light('Soft key', '#fff1df', 1.9, -30, 45, 55, true), light('Soft fill', '#d3def0', 0.7, 38, 20, 50),
+        light('Rim (cool)', '#dfe9f7', 1.1, 42, 38, -50), light('Rim (warm)', '#ffe0ba', 0.7, -48, 30, -42)];
+      Object.assign(s.record.look, { contrast: 1, brightness: 1, saturation: 0.96, gamma: 1, preview: true, obs: true });
+      this.applyLook();
     } else if (kind === 'thumb') {
       // Mine-imator / Blender thumbnail look: punchy ACES colour, bright warm key from top-front-left with crisp shadows,
       // shadow side filled by blue sky (never grey), strong cool + warm back rims and bright pixel-edge highlights.
@@ -584,7 +600,7 @@ class App {
     Object.assign(s.model, { ao: 0.6, aoOuter: 0.2 });
     this.applyLighting(); this.rebuildModel(); this.renderLights?.(); this.refreshGui(); this.save();
     if (kind === 'thumb') this.applyScene();
-    this.toast(kind === 'thumb' ? 'Thumbnail look applied (Mine-imator style)' : kind === 'sunset' ? 'Backlit sunset look applied' : kind === 'studio' ? 'Studio lights applied (front key + fill, sun on the side)' : 'Render look applied');
+    this.toast(kind === 'trailer' ? 'Trailer look: soft and calm' : kind === 'thumb' ? 'Thumbnail look applied (Mine-imator style)' : kind === 'sunset' ? 'Backlit sunset look applied' : kind === 'studio' ? 'Studio lights applied (front key + fill, sun on the side)' : 'Render look applied');
   }
   /** Recording colour sliders, shown live here (preview) or in the OBS overlay. */
   applyLook() { const k = this.settings.record.look; showLook(this.stage.renderer.domElement, k, this.overlay ? k.obs : k.preview); }
@@ -873,7 +889,7 @@ class App {
       if (a.enabled) this.status(`Loading arm tracking (${a.quality})…`, 'warn');
       await this.tracker.setPose(a.enabled ? a.quality : null);
       if (!a.enabled) { this.armFilter.reset(); this.bodyFilter.reset(); this.legFilter.reset(); }
-      if (a.enabled && !this.tracker.running) this.status('Ready. Open “Face tracking” and press Start webcam.', 'warn');
+      if (a.enabled && !this.tracker.running) this.status('Ready. Press Start webcam in the Webcam tab.', 'warn');
     } catch (e) {
       console.error(e);
       this.toast(`Arm tracking failed to load: ${e.message}`, true);
@@ -1010,7 +1026,7 @@ class App {
     window.addEventListener('drop', (e) => {
       e.preventDefault(); depth = 0; $('drop').classList.remove('show');
       const f = e.dataTransfer.files[0];
-      if (f) this.loadImageFile(f);
+      if (f && /\.(schem|nbt)$/i.test(f.name)) this.importMap(f); else if (f) this.loadImageFile(f);
     });
     // Keys: H hide UI, C calibrate, G gaze centre, W A S D walk / strafe (Shift runs), face combos F+1 ... (settings.emotes.keys), 5-8 wave / nod / headbang / dance.
     this.keys ||= new Set(); this.down = new Set();

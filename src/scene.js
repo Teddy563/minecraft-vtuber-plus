@@ -64,13 +64,19 @@ export class Stage {
   /** Output frame aspect (16/9, 9/16) letterboxed in the window, or null for the whole window. */
   setFrame(ratio) { if (ratio !== this.frame) { this.frame = ratio; this.resize(); } }
 
+  /** Part of the window the editor's docks cover: [top, right, bottom, left] px, or null. */
+  setInsets(i) { this.insets = i; this.resize(); }
+
   resize() {
-    let [w, h] = this.fixed || [window.innerWidth, window.innerHeight];
+    const [t, r, b, l] = this.insets || [0, 0, 0, 0], vw = Math.max(80, window.innerWidth - l - r), vh = Math.max(80, window.innerHeight - t - b);
+    let [w, h] = this.fixed || [vw, vh];
     const st = this.renderer.domElement.style;
     if (!this.fixed && this.frame) {
       if (w / h > this.frame) w = Math.round(h * this.frame); else h = Math.round(w / this.frame);
-      Object.assign(st, { width: `${w}px`, height: `${h}px`, left: `calc(50% - ${w / 2}px)`, top: `calc(50% - ${h / 2}px)` });
-    } else Object.assign(st, { width: '', height: '', left: '', top: '' });
+    }
+    const [bw, bh] = this.fixed ? [vw, vh] : [w, h];
+    if (this.insets || !this.fixed && this.frame) Object.assign(st, { width: `${bw}px`, height: `${bh}px`, left: `${l + (vw - bw) / 2}px`, top: `${t + (vh - bh) / 2}px` });
+    else Object.assign(st, { width: '', height: '', left: '', top: '' });
     this.renderer.setSize(w, h, false);
     this.sizeComposer();
     this.camera.aspect = w / h;

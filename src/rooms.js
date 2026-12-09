@@ -137,12 +137,12 @@ const BUILD = {
   },
 };
 
-/** Rooms to pick from: id -> [label, sky]. 'scifi' is a model file (models/room.glb), the rest are built here. */
+/** Rooms to pick from: id -> [label, sky, model]. With a model the room is models/<model>.glb (made by models/build.py), the rest are built here. */
 export const ROOMS = {
   cabin: ['🪵 Cozy cabin', 'sunset'], bedroom: ['🛏 Bedroom at night', 'night'], mine: ['⛏ Mine', 'night'], library: ['📚 Magic library', 'night'],
-  beach: ['🏝 Beach hut', 'sunset'], garden: ['🌸 Cherry garden', 'day'], nether: ['🔥 Nether', 'night'], scifi: ['🧪 Sci-fi lab', 'day'],
+  beach: ['🏝 Beach hut', 'sunset'], garden: ['🌸 Cherry garden', 'day'], nether: ['🔥 Nether', 'night'], scifi: ['🧪 Sci-fi lab', 'day', 'room'],
 };
-/** The room as a block map for buildMap(), or null for 'scifi'. */
+/** The room as a block map for buildMap(), or null for a model room. */
 export function roomMap(id) {
   if (!BUILD[id]) return null;
   const g = grid(); BUILD[id](g); return g.map();

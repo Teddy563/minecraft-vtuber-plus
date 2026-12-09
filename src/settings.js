@@ -175,6 +175,7 @@ export const DEFAULTS = () => ({
     monitorAngle: 0.45,      // how far the head turns towards a side monitor (radians)
     eyes: 'screen',          // screen | camera
     prev: null,              // settings to go back to
+    other: null,             // lights and colours of the side (desk / no desk) you are not on
   },
   emotes: {
     moodFromFace: true,      // detect happy / sad / angry / surprised from the webcam

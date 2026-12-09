@@ -1,0 +1,81 @@
+/* The editor: Axiom-style docks round the picture, with a Minecraft look (bevels, pixel font, block icons). */
+@font-face { font-family: Monocraft; src: url(/assets/fonts/Monocraft.ttf); font-display: swap; }
+:root { --mc: Monocraft, ui-monospace, Consolas, monospace; --panel: #1f1f24; --panel2: #2b2b31; --line: #0a0a0c; --blue: #3f6fd8; --gold: #ffc83d; --green: #46902f; --red: #b5352e;
+  --bevel: inset 2px 2px 0 #ffffff24, inset -2px -2px 0 #0000006b; --sunk: inset 2px 2px 0 #0000008c, inset -2px -2px 0 #ffffff14; }
+body.docked { background: #121214 url(/api/mc/block/deepslate_tiles.png) 0 0/48px; image-rendering: pixelated; }
+body.docked::before { content: ''; position: fixed; inset: 0; background: #0c0c0ecc; }
+body.docked #bg { inset: var(--t) var(--r) var(--b) var(--l); }
+#stage { outline: 2px solid var(--line); }
+body.overlay-mode #stage, body.hide-ui #stage, body.simple #stage { outline: none; }
+
+.mcb { font: 12px/1 var(--mc); color: #fff; text-shadow: 1px 1px 0 #0009; background: #56565e; border: 2px solid var(--line); box-shadow: var(--bevel); padding: 6px 9px; cursor: pointer; border-radius: 0; white-space: nowrap; }
+.mcb:hover { background: #6d7296; } .mcb:active { box-shadow: var(--sunk); } .mcb:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
+.mcb.on { background: var(--blue); } .mcb.go { background: var(--green); } .mcb.go:hover { background: #57a83c; } .mcb.red { background: var(--red); } .mcb.red:hover { background: #d24a41; }
+.mcrow { display: flex; gap: 4px; flex-wrap: wrap; margin: 0 0 6px; } .mcrow > * { flex: 1 1 auto; }
+
+/* top bar, status line */
+#mc-top { inset: 0 0 auto 0; height: 40px; display: flex; align-items: center; gap: 6px; padding: 0 8px; background: var(--panel); border-bottom: 2px solid var(--line); box-shadow: inset 0 2px 0 #ffffff1c; box-sizing: border-box; }
+#mc-top .name { font: 16px/1 var(--mc); color: var(--gold); text-shadow: 2px 2px 0 #4a3000; margin-right: 10px; white-space: nowrap; }
+#mc-top canvas { width: 26px; height: 26px; image-rendering: pixelated; border: 2px solid var(--line); }
+#mc-top .gap { flex: 1; } #mc-top .seg { display: flex; } #mc-top .seg .mcb + .mcb { margin-left: -2px; }
+#mc-foot { inset: auto 0 0 0; height: 24px; display: flex; align-items: center; gap: 18px; padding: 0 10px; background: var(--panel); border-top: 2px solid var(--line); font-size: 11px; color: #a7a9b4; box-sizing: border-box; white-space: nowrap; overflow: hidden; }
+#mc-foot b { color: #fff; font-weight: 600; } #mc-foot .gap { flex: 1; }
+#mc-foot #status, #mc-foot #fps { position: static; transform: none; padding: 0; background: none; max-width: none; font: inherit; overflow: hidden; text-overflow: ellipsis; }
+
+/* side strips with the tabs, and their panes */
+.mc-strip { top: 40px; bottom: 24px; width: 58px; background: var(--panel); display: flex; flex-direction: column; gap: 4px; padding: 6px 4px; box-sizing: border-box; }
+.mc-strip.l { left: 0; border-right: 2px solid var(--line); } .mc-strip.r { right: 0; border-left: 2px solid var(--line); }
+.mc-strip button { background: #2f2f36; border: 2px solid var(--line); box-shadow: var(--bevel); color: #cfd1da; font: 9px/1 var(--mc); padding: 6px 0 5px; cursor: pointer; display: grid; justify-items: center; gap: 4px; }
+.mc-strip button:hover { background: #464a63; color: #fff; } .mc-strip button.on { background: var(--blue); color: #fff; }
+.mc-strip img { width: 26px; height: 26px; image-rendering: pixelated; border: 2px solid #0007; }
+.mc-pane { top: 40px; bottom: 24px; width: var(--pw); background: var(--panel); display: flex; flex-direction: column; box-sizing: border-box; }
+.mc-pane.l { left: 58px; border-right: 2px solid var(--line); } .mc-pane.r { right: 58px; border-left: 2px solid var(--line); }
+.mc-pane > h2 { margin: 0; padding: 10px 10px 8px; font: 14px/1 var(--mc); color: var(--gold); text-shadow: 1px 1px 0 #000; background: var(--panel2); border-bottom: 2px solid var(--line); box-shadow: inset 0 2px 0 #ffffff14; }
+.mc-pane .page { flex: 1; overflow-y: auto; overflow-x: hidden; padding: 8px; scrollbar-width: thin; scrollbar-color: #5a5a64 #17171a; }
+.mc-pane [hidden], .mc-pane[hidden] { display: none !important; }
+
+/* sections of buttons (quick panel groups) */
+.page .sec { margin: 0 0 8px; background: #26262c; border: 2px solid var(--line); box-shadow: var(--bevel); padding: 7px 8px 8px; font-size: 11px; }
+.page .sec .h { font: 11px/1 var(--mc); color: #e9e9ef; cursor: pointer; user-select: none; display: flex; justify-content: space-between; }
+.page .sec .h::after { content: '▾'; color: #888; } .page .sec.closed .h::after { content: '▸'; }
+.page .sec .h:empty { display: none; } .page .sec .h:not(:empty) + .g { margin-top: 7px; } .page .sec.closed .g { display: none; }
+.page .sec .g { display: flex; flex-wrap: wrap; gap: 3px; }
+.page .sec button, .presets button { flex: 1 1 auto; font: 11px/1.15 'Segoe UI', system-ui, sans-serif; color: #f1f1f5; text-shadow: 1px 1px 0 #0008; background: #4a4a52; border: 2px solid var(--line); box-shadow: var(--bevel); padding: 5px 7px; cursor: pointer; }
+.page .sec button:hover, .presets button:hover { background: #626785; } .page .sec button.on, .presets button.on { background: var(--blue); }
+.presets .row { display: flex; gap: 3px; margin-top: 4px; } .presets .row button { flex: 0 0 auto; } .presets .row .name { flex: 1 1 auto; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.presets .wide { width: 100%; background: var(--green) !important; font: 12px/1 var(--mc) !important; padding: 9px !important; } .presets .none { color: #9a9ca8; margin: 10px 2px; }
+
+/* room cards */
+.cards { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin-bottom: 8px; }
+.cards button { position: relative; padding: 0; border: 2px solid var(--line); background: #2f2f36; box-shadow: var(--bevel); cursor: pointer; aspect-ratio: 16/10; overflow: hidden; color: #fff; font: 10px/1.1 var(--mc); text-shadow: 1px 1px 0 #000; }
+.cards img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.cards span { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 5px; background: #000b; text-align: left; }
+.cards button:hover { border-color: #fff; } .cards button.on { border-color: var(--gold); }
+.page h3 { font: 12px/1 var(--mc); color: #c9cbd6; margin: 4px 0 6px; text-shadow: 1px 1px 0 #000; }
+
+.mcslide { display: grid; grid-template-columns: 96px 1fr 34px; align-items: center; gap: 6px; font-size: 11.5px; margin: 0 2px 6px; } .mcslide b { font: 11px/1 var(--mc); color: #9ec1ff; text-align: right; }
+.mcslide input { -webkit-appearance: none; appearance: none; width: 100%; height: 10px; margin: 0; background: #131316; border: 2px solid var(--line); box-shadow: var(--sunk); cursor: pointer; }
+.mcslide input::-webkit-slider-thumb { -webkit-appearance: none; width: 10px; height: 20px; background: #8d8d97; border: 2px solid var(--line); box-shadow: var(--bevel); }
+
+/* settings folders (lil-gui) inside the panes */
+.page .lil-gui { --background-color: #26262c; --widget-color: #38383f; --hover-color: #484b5e; --focus-color: #4d5475; --number-color: #9ec1ff; --string-color: #ffdc8a; --title-background-color: #2f2f36; --text-color: #e4e5ec; --title-text-color: #fff; --font-size: 11.5px; --input-font-size: 11.5px; --widget-height: 21px; --name-width: 50%; --widget-border-radius: 0; --checkbox-size: 15px; width: auto; }
+.page > .lil-gui { border: 2px solid var(--line); box-shadow: var(--bevel); margin-bottom: 8px; position: static; background: #26262c; }
+.page > .lil-gui > .lil-title, .page > .lil-gui > button { font: 11px/26px var(--mc); height: 28px; }
+
+/* webcam preview, mouth meter, face editor: inside their tab */
+.page #preview { position: relative; left: auto; bottom: auto; width: auto !important; border-radius: 0; border: 2px solid var(--line); box-shadow: none; margin-bottom: 6px; }
+.page #mic { position: static; width: auto; background: #17171a; border-radius: 0; border: 2px solid var(--line); margin-bottom: 8px; }
+.page #face-editor { position: static; width: auto; max-height: none; border-radius: 0; background: #26262c; border: 2px solid var(--line); box-shadow: var(--bevel); margin-bottom: 8px; padding: 8px; }
+.page #face-editor button, .page #face-editor select { border-radius: 0; border: 2px solid var(--line); box-shadow: var(--bevel); background: #4a4a52; }
+.page #face-editor button.on { background: var(--blue); } .page #face-editor .fe-canvas-wrap { border-radius: 0; box-shadow: var(--sunk); } .page #face-editor .fe-swatches button { border-radius: 0; width: 22px; height: 22px; }
+
+/* hotbar of faces */
+#mc-hot { bottom: 26px; left: var(--l); right: var(--r); height: 66px; display: flex; justify-content: center; align-items: center; pointer-events: none; }
+#mc-hot .bar { pointer-events: auto; display: flex; gap: 0; background: #0009; border: 2px solid var(--line); max-width: 100%; box-sizing: border-box; }
+#mc-hot button { position: relative; flex: 0 1 auto; width: 58px; min-width: 26px; height: 58px; padding: 0; margin: 0; background: #8b8b8b33; border: 3px solid; border-color: #373737 #8b8b8b #8b8b8b #373737; cursor: pointer; overflow: hidden; color: #fff; font: 20px/1 system-ui; }
+#mc-hot img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; object-fit: cover; }
+#mc-hot u { position: absolute; right: 2px; top: 2px; font: 9px/1 var(--mc); text-decoration: none; text-shadow: 1px 1px 0 #000; } #mc-hot s { position: absolute; left: 0; right: 0; bottom: 1px; font: 8px/1.1 var(--mc); text-decoration: none; text-shadow: 1px 1px 0 #000, 0 0 3px #000; }
+#mc-hot button.on { border-color: #fff; z-index: 1; outline: 2px solid #fff; } #mc-hot button:hover { filter: brightness(1.2); }
+body.simple #mc-hot { left: 0; right: 0; bottom: 66px; } body.simple #mc-top, body.simple #mc-foot, body.simple .mc-strip, body.simple .mc-pane { display: none !important; }
+#simple-bar { border-radius: 0 !important; background: var(--panel) !important; border: 2px solid var(--line); } #simple-bar button, #simple-bar select { border-radius: 0 !important; border: 2px solid var(--line) !important; box-shadow: var(--bevel); background: #4a4a52 !important; } #simple-bar button.on { background: var(--blue) !important; }
+#toast { font-family: var(--mc); border-radius: 0 !important; border: 2px solid var(--line); box-shadow: var(--bevel); bottom: 104px !important; z-index: 9; }

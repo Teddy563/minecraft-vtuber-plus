@@ -22,7 +22,6 @@
     #stage { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
     #bg { position: fixed; inset: 0; overflow: hidden; display: none; }
     #bg .bg-img, #bg video { position: absolute; inset: 0; width: 100%; height: 100%; }
-    .lil-gui.lil-root { --background-color: #161922ee; --widget-color: #2a2f3d; --hover-color: #343a4b; --focus-color: #3d4458; --number-color: #7fd4c4; --string-color: #f2c57c; --title-background-color: #0f1117; --font-size: 12px; --input-font-size: 12px; --widget-height: 22px; --name-width: 48%; max-height: calc(100vh - 16px); overflow-y: auto; top: 8px !important; right: 8px !important; border-radius: 8px; box-shadow: 0 8px 30px #0008; }
     .hud { position: fixed; z-index: 5; }
     #preview { left: 12px; bottom: 12px; width: 220px; border-radius: 8px; overflow: hidden; box-shadow: 0 6px 24px #0009; background: #000; display: none; }
     #preview video { width: 100%; display: block; }
@@ -46,15 +45,6 @@
     #mic .tick { position: absolute; top: -2px; bottom: -2px; width: 2px; background: #fff; }
     #mic .tick.loud { background: #ff8c96; }
     #mic .row { display: flex; justify-content: space-between; }
-    #quick { left: 12px; top: 48px; width: 230px; padding: 6px 8px 8px; border-radius: 6px; background: #000a; font-size: 11px; max-height: calc(100vh - 300px); overflow-y: auto; }
-    #quick .h { display: flex; justify-content: space-between; cursor: pointer; color: #cfd6e6; margin: 4px 0 3px; font-weight: 600; user-select: none; }
-    #quick .g { display: flex; flex-wrap: wrap; gap: 4px; }
-    #quick button { flex: 1 1 auto; font: 11px system-ui, sans-serif; padding: 3px 6px; border: 1px solid #3a4152; border-radius: 4px; background: #232838; color: #e8ecf5; cursor: pointer; }
-    #quick button:hover { background: #2f3650; } #quick button.on { background: #3b5bdb; border-color: #5c7cfa; }
-    #quick.closed .g, #quick .sec.closed .g { display: none; }
-    #quick .presets { display: none; } #quick.mine .presets { display: block; } #quick.mine .sec, #quick.closed .sec, #quick.closed .presets { display: none; }
-    #quick .presets .row { display: flex; gap: 4px; margin-top: 4px; } #quick .presets .row button { flex: 0 0 auto; } #quick .presets .row .name { flex: 1 1 auto; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    #quick .presets .wide { width: 100%; margin-top: 4px; } #quick .presets .none { color: #8b93a7; margin-top: 6px; }
     #mic .meter { display: flex; align-items: center; gap: 6px; margin-top: 5px; }
     #mic .meter .bar { flex: 1; margin-top: 0; }
     #face-editor { left: 12px; top: 112px; width: 300px; padding: 10px 12px 12px; border-radius: 10px; background: #161922f2; box-shadow: 0 10px 34px #000a; display: none; z-index: 8; max-height: calc(100vh - 130px); overflow-y: auto; }
@@ -74,18 +64,20 @@
     .fe-swatches { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
     #face-editor .fe-swatches button { width: 20px; height: 20px; padding: 0; border: 1px solid #0006; border-radius: 4px; }
     .fe-hint { color: #8a91a2; font-size: 11px; margin: 8px 0 0; }
-    body.overlay-mode .lil-gui.lil-root, body.overlay-mode .hud, body.overlay-mode #face-editor { display: none !important; }
+    body.overlay-mode .hud, body.overlay-mode #face-editor { display: none !important; }
     body.overlay-mode #stage { cursor: default; }
     #simple-bar { left: 50%; bottom: 14px; transform: translateX(-50%); display: none; gap: 6px; align-items: center; padding: 6px 8px; border-radius: 10px; background: #12151dd9; box-shadow: 0 8px 28px #0009; white-space: nowrap; }
     body.simple #simple-bar { display: flex; }
-    body.simple .lil-gui.lil-root, body.simple #mic, body.simple #fps { display: none !important; }
+    body.simple #mic, body.simple #fps { display: none !important; }
     #simple-bar button, #simple-bar select { font: inherit; font-size: 12px; color: #e8e9ee; background: #2a2f3d; border: 1px solid #3a4152; border-radius: 6px; padding: 5px 9px; cursor: pointer; }
     #simple-bar button:hover { background: #343a4b; } #simple-bar button.on { background: #1f5f56; border-color: #7fd4c4; }
     #simple-bar select:disabled { opacity: .45; } #simple-bar .sep { width: 1px; height: 20px; background: #3a4152; margin: 0 2px; }
+    #quick { display: none; }
     body { background: #0b0d12; }
     body.overlay-mode { background: transparent; }
-    body.hide-ui .lil-gui.lil-root, body.hide-ui .hud:not(#toast):not(.keep) { display: none !important; }
+    body.hide-ui .hud:not(#toast):not(.keep) { display: none !important; }
   </style>
+  <link rel="stylesheet" href="/src/dock.css">
 </head>
 <body>
   <div id="bg"></div>

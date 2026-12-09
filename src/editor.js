@@ -40,6 +40,7 @@ export class FaceEditor {
       </div>
       <div class="fe-row">
         <label><input type="checkbox" class="fe-preview" checked> Show on model while editing</label>
+        <label><input type="checkbox" class="fe-mirror"> Mirror</label>
         <button class="fe-auto" title="Guess eyes and mouth from the skin again">Auto-generate</button>
       </div>
       <p class="fe-hint">Squares with a corner mark are painted for this face. Everything else comes from your skin.<br>Left click paints, right click goes back to the skin, Alt + click picks a colour.</p>`;
@@ -58,6 +59,7 @@ export class FaceEditor {
     this.el.querySelectorAll('[data-tool]').forEach((b) => (b.onclick = () => { this.tool = b.dataset.tool; this.refresh(); }));
     q('.fe-color').oninput = (e) => { this.color = e.target.value; this.tool = 'pencil'; this.refreshTools(); };
     q('.fe-preview').onchange = (e) => { this.preview = e.target.checked; };
+    q('.fe-mirror').onchange = (e) => { this.mirror = e.target.checked; };
     q('.fe-clear').onclick = () => { this.patches[this.tab] = emptyPatch(); this.changed(); };
     q('.fe-copy').onchange = (e) => {
       const from = e.target.value;
@@ -100,8 +102,9 @@ export class FaceEditor {
   apply(i, mode) {
     const p = (this.patches[this.tab] ||= emptyPatch());
     const v = mode === 'erase' ? null : this.color;
-    if (p[i] === v) return;
-    p[i] = v;
+    const twin = this.mirror ? (i & ~7) + 7 - (i & 7) : i;   // same square on the other side of the face
+    if (p[i] === v && p[twin] === v) return;
+    p[i] = p[twin] = v;
     this.changed();
   }
 
