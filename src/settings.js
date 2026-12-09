@@ -18,7 +18,7 @@ export const DEFAULT_CAMERAS = () => [
 ];
 
 
-export const SETTINGS_VERSION = 18;
+export const SETTINGS_VERSION = 19;
 
 export const DEFAULTS = () => ({
   version: SETTINGS_VERSION,
@@ -163,7 +163,7 @@ export const DEFAULTS = () => ({
     saveClip: false,         // save the tracked motion as a clip (JSON) at the video's end, for replay (app.motion)
   },
   desk: {
-    gear: { monitors: 'none', chair: 'racing_blue', desk: 'wood', keyboard: 'rgb', mouse: 'rgb', pad: 'glow', item: 'none' },   // src/gear.js
+    gear: { monitors: 'front1', chair: 'racing_blue', desk: 'wood', keyboard: 'rgb', mouse: 'rgb', pad: 'glow', item: 'none' },   // src/gear.js
     mouseAmount: 1,          // how far the hand moves with your mouse
     room: 'cabin',           // cabin | bedroom | mine | library | beach | garden | nether | scifi (src/rooms.js)
     // Streamer desk: sitting in the gaming chair, hands on keyboard and mouse
@@ -342,6 +342,7 @@ const STEPS = {
   13: (o) => drop(o.body, 'maxTilt'),   // full body tilt: 5 -> 30 degrees
   14: (o) => { if (o.tracking && !(o.tracking.returnAfter > 0)) delete o.tracking.returnAfter; },   // face lost -> idle head after 1.5 s
   15: (o) => drop(o.arms, 'handTwist'),   // palm rotation back on (steadier now, limited to a real wrist's range)
+  19: (o) => drop(o.desk?.gear, 'monitors'),   // monitors stand in front now
   18: (o) => drop(o.desk, 'keys', 'typing'),   // hands follow the real keyboard and mouse, and rest otherwise
   17: (o) => drop(o.body, 'roll', 'maxTilt', 'lean', 'forward'),   // calmer tilting
   16: (o) => drop(o.model, 'ropeLength'),   // hoodie strings closer to their painted length

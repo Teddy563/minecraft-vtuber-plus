@@ -1,6 +1,6 @@
 // Desk gear to pick from: kind -> [title, { id: label }]. Files: models/gear/<kind>_<id>.glb (made by models/gear.py).
 export const GEAR = {
-  monitors: ['Monitors', { two: 'Two', left: 'Left only', right: 'Right only', white: 'Two, white', none: 'None' }],
+  monitors: ['Monitors', { front1: 'One in front', front2: 'Two in front', front1_white: 'One, white', front2_white: 'Two, white', none: 'None' }],
   chair: ['Chair', { racing_blue: 'Racing blue', racing_red: 'Racing red', racing_pink: 'Racing pink', racing_green: 'Racing green', racing_honey: 'Racing honey', office: 'Office', armchair: 'Armchair', throne: 'Throne', none: 'None' }],
   desk: ['Table', { wood: 'Wood', log: 'Log', dark: 'Dark', white: 'White' }],
   keyboard: ['Keyboard', { rgb: 'RGB', numpad: 'RGB + number pad', white: 'White pink', honey: 'Honey', retro: 'Retro', none: 'None' }],

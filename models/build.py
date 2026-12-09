@@ -1,4 +1,4 @@
-"""Generates chair.glb, desk.glb, room.glb (Minecraft-style boxes + painted pixel atlases).
+"""Generates the room .glb files (Minecraft-style boxes + painted pixel atlases).
 Run: python models/build.py    Y up, 1 unit = 1 texel = 1/16 block, character at origin facing +Z."""
 import io, json, math, struct, zlib
 from pathlib import Path
@@ -7,27 +7,27 @@ from PIL import Image
 
 OUT = Path(__file__).parent
 hexs = lambda s: np.array([[int(c[i:i + 2], 16) for i in (0, 2, 4)] for c in s.split()], float)
-# colour ramps, dark -> light
+# colour ramps, dark -> light, after vanilla blocks: planks, wool, concrete, stone, gold
 R = dict(
-    wall=hexs('16304c 1d4369 265583 306798 3f7bb0 5c98c9'), wall2=hexs('12273f 193855 21496d 2a5a83 376d99 4c85b0'),
-    floor=hexs('37434f 475462 596775 6a7988 7c8c9b 91a1b0'), steel=hexs('1b2733 293847 394b5c 4b5f72 64798d 8ba1b4'),
-    char=hexs('14161c 1e2129 2a2e38 373c48 474d5b 5e6575'), blue=hexs('10306a 17479a 2060c4 3480e6 5aa0ff 92c4ff'),
-    orange=hexs('7a3d10 a85a18 d07c22 ea9a34 ffb957 ffd58c'), red=hexs('4a1015 6e1a1e 962728 b93a35 d65a4a ee8468'),
-    olive=hexs('39470f 536518 708522 8fa632 b1c64c d4e27a'), teal=hexs('0c3a40 125058 1a6a72 27878c 42a6a6 74c8c2'),
-    wood=hexs('3a2416 53351f 6d472a 875b38 a3744a c19365'), white=hexs('8a93a0 a3acb8 bbc3cd d0d6de e4e8ed f6f8fa'),
-    green=hexs('0c7a4a 159a56 27bd62 4be07a 8cf79e d6ffd9'), cyan=hexs('1383b0 1fa5cf 38c6e6 63e0f5 9df1ff dcfcff'),
-    amber=hexs('b5580c d97612 f59a1e ffb83c ffd66e fff0b4'), pink=hexs('a01860 c42a7c e64a9c fa72b8 ff9fd0 ffd0e8'),
+    plank=hexs('67502c 7e6237 967441 a7874f b8945f c29d62'), wood=hexs('4d371f 62482a 735635 84633c 936f46 a27d52'), board=hexs('4d371f 62482a 735635 84633c 936f46 a27d52'),   # oak, spruce
+    dark=hexs('2a1b0f 372413 442d18 51371f 5e4126 6d4e31'), logc=hexs('38281a 47331f 573f26 66492d 745536 836342'), bark=hexs('352917 45351e 564326 66502e 755d38 8a7045'),
+    stone=hexs('4e4e4e 606060 707070 7d7d7d 8c8c8c a0a0a0'), slate=hexs('3a3a3d 48484b 565659 636366 707073 828285'), purple=hexs('41394e 4e455d 5b516c 685d7a 766a88 887b9a'),
+    steel=hexs('45484b 565a5d 686c6f 7b7f82 919598 adb0b2'), char=hexs('1e2024 282a2f 33363b 3f4247 4c5056 60646a'), white=hexs('a9adb0 bfc3c5 d1d5d6 dfe2e3 ebeeee fafafa'),
+    wall=hexs('2c4660 345270 3d5f80 47708f 55809f 6b94b0'), wall2=hexs('24394f 2b445d 334f6b 3c5c7a 486a88 5a7d9a'), floor=hexs('515860 5d656d 697179 757d86 828a92 959da5'),
+    blue=hexs('173a86 1d4799 2454ad 2d63c1 3d75d1 5a8fe2'), rug=hexs('2687ad 2f97c0 3aa5d0 49b2da 62c0e2 84d1ec'), teal=hexs('0e6168 116f76 158087 1d8f96 2c9da3 48b0b5'), cyan=hexs('1383b0 1fa5cf 38c6e6 63e0f5 9df1ff dcfcff'),
+    mint=hexs('2a7d62 349071 3fa282 52b294 6cc2a8 8ed3bd'), leaf=hexs('1e3f10 2b5617 386b1e 467f27 559333 68a843'), olive=hexs('3d5112 48601a 566f20 647f28 749034 88a348'), lime=hexs('4a8f10 589f14 67ae18 76bd22 88ca38 a0d95a'), green=hexs('0c7a4a 159a56 27bd62 4be07a 8cf79e d6ffd9'),
+    red=hexs('7a1a18 8c201d 9e2722 ad312b bc4038 cc5850'), maroon=hexs('5e1414 701a18 821f1c 932723 a3322d b5443e'), pink=hexs('c8648c d8779d e689ac f09cbb f6b2cb fbcbdc'), bubble=hexs('c8648c d8779d e689ac f09cbb f6b2cb fbcbdc'), plum=hexs('2a1c38 352447 412d56 4e3866 5c4576 6d5588'),
+    indigo=hexs('566fa8 5f79b2 6883bc 728dc4 7e98cc 92aad8'), violet=hexs('5a22b8 7a3ae0 9a5cf5 b985ff d6b1ff f2e2ff'), orange=hexs('b85a0c cc660e e07212 ee8220 f69638 fbae5c'), copper=hexs('7a3f17 8d491d a15325 ae5f2e bb6c39 c97d4a'),
+    amber=hexs('b5680c d1821a e89c2a f7b545 ffd06e ffe8a8'), honey=hexs('a85c0a c8740e e08a18 efa02a fab845 ffd56e'), gold=hexs('b0701a d19424 e9b530 f9d34a fbe56c fff6a4'), sunf=hexs('c0900f d6a516 eab91f f8cc32 fddb58 ffea8c'),
+    fire=hexs('b82a08 e2500e fa841a ffb030 ffdc62 fff6b8'), cream=hexs('a99a6c bcad80 ccbe93 d9cda6 e4dabb f1ead3'), rope=hexs('7a6138 8f7445 a38752 b39860 c3aa74 d6c190'), bear=hexs('4c2e1a 5a3921 694528 785031 875d3b 9a7049'),
+    fur=hexs('4c2e1a 5a3921 694528 785031 875d3b 9a7049'), sky=hexs('5f90e0 74a3ea 84b0f2 97bff8 acd0fc c8e2ff'), snow=hexs('b4c4dc c8d6ea dae4f2 e8eff8 f4f8fc ffffff'),
 )
 
 
 def shade(s, w, h, rng, face):
-    """Base hand-painted shading: ramp-index field with blotches, gradient, dither and bevel."""
-    blot = rng.normal(0, .42, (h // 3 + 2, w // 4 + 2)).repeat(3, 0).repeat(4, 1)[1:h + 1, 2:w + 2]
-    bayer = np.array([[0, 2], [3, 1]]) / 4 - .375
-    f = 2.3 + {'t': .9, 'b': -1}.get(face, 0) + blot * s + rng.normal(0, .16, (h, w)) * s + np.tile(bayer, (h, w))[:h, :w] * .6
-    if face not in 'tb' and h > 3: f += np.linspace(.55, -.75, h)[:, None]
-    if w > 2 and h > 2:
-        f[0] += 1.1; f[:, 0] += .6; f[-1] -= 1; f[:, -1] -= .7
+    """Vanilla-like base: flat, a few tones of single-pixel noise, one lit and one dark edge row."""
+    f = 2.5 + {'t': .4, 'b': -.7}.get(face, 0) + rng.normal(0, .38, (h, w)) * s
+    if w > 3 and h > 3: f[0] += .6; f[-1] -= .8
     return f
 
 
@@ -36,13 +36,8 @@ def groove(f, x0, y0, x1, y1):      # inset rectangle: dark top/left, lit bottom
 
 
 # --- decorations: edit index field f in place, optionally return [(mask, ramp, index)] colour overlays
-def d_panel(f, w, h, r, face):
-    if w >= 10 and h >= 8:
-        groove(f, 2, 2, w - 2, h - 2)
-        for x in (4, w - 5):
-            for y in (4, h - 5): f[y, x] += 1.6; f[min(y + 1, h - 1), x] -= 1
-        for _ in range(w * h // 260):   # scratches
-            x, y = r.integers(3, w - 6), r.integers(3, h - 4); f[y, x:x + r.integers(2, 5)] += .9
+def d_panel(f, w, h, r, face):           # smooth block with a border, like iron
+    if w >= 8 and h >= 8: groove(f, 1, 1, w - 1, h - 1)
 
 
 def d_vent(f, w, h, r, face):
@@ -54,30 +49,16 @@ def d_slats(f, w, h, r, face):
     for y in range(1, h - 1, 3): f[y, 1:-1] -= 1.6
 
 
-def d_split(f, w, h, r, face):
-    d_panel(f, w, h, r, face)
-    if min(w, h) < 8: return
-    m, k = h // 2, w * 2 // 3
-    f[m, 2:w - 2] -= 1.7; f[m + 1, 2:w - 2] += .8
-    f[m + 2:h - 2, k] -= 1.5; f[m + 2:h - 2, k + 1] += .7
+def d_split(f, w, h, r, face): d_panel(f, w, h, r, face)
 
 
-def d_tile(f, w, h, r, face):
-    f[:] = 2.5 + (f - 3.2) * .5; f[[0, -1]] -= 1.5; f[:, [0, -1]] -= 1.5; f[1:3, 1:-1] += .5   # calmer, dark seams
-    for x in (3, w - 4):
-        for y in (3, h - 4): f[y, x] -= 1.1
-    for _ in range(6):
-        x, y = r.integers(3, w - 9), r.integers(3, h - 3); f[y, x:x + r.integers(2, 7)] += r.choice([-.8, .7])
+def d_tile(f, w, h, r, face):            # polished 16 px tiles
+    f[:] = 2.5 + (f - 2.5) * .5; f[15::16] -= 1.2; f[:, 15::16] -= 1.2; f[::16] += .5
 
 
-def d_crate(f, w, h, r, face):
+def d_crate(f, w, h, r, face):           # barrel / chest: planks in a dark frame
     if min(w, h) < 6: return
-    b = 3 if min(w, h) >= 12 else 2
-    ins = np.zeros((h, w), bool); ins[b:h - b, b:w - b] = True
-    f[ins] -= 1.1; f[b, b:w - b] -= 1; f[h - b - 1, b:w - b] += .5
-    if face not in 'tb': f[ins & ((np.arange(w)[None] % 5) == b % 5)] -= .9
-    for x in (1, w - 2):
-        for y in (1, h - 2): f[y, x] += 1.5
+    d_planks(f, w, h, r, face); f[[0, -1]] = 1 + r.normal(0, .3, w); f[:, [0, -1]] = 1 + r.normal(0, .3, (h, 2))
 
 
 def d_latch(f, w, h, r, face):
@@ -86,9 +67,8 @@ def d_latch(f, w, h, r, face):
     return [(m, 'steel', 4), (m & (np.arange(h)[:, None] == h // 2), 'steel', 1)]
 
 
-def d_quilt(f, w, h, r, face):
-    x, y = np.arange(w)[None], np.arange(h)[:, None]
-    f[((x + y) % 5 == 0) | ((x - y) % 5 == 0)] -= 1; f[((x + y) % 5 == 1)] += .35
+def d_quilt(f, w, h, r, face):           # wool
+    y, x = np.indices((h, w)); f[:] = 2.6 + (f - 2.6) * .8; f[(x // 2 + y) % 4 == 0] += .45; f[(x // 2 - y) % 4 == 0] -= .5
 
 
 def d_stripe(f, w, h, r, face):
@@ -104,14 +84,19 @@ def d_worn(f, w, h, r, face):
     f[:] -= .6; return [(r.random((h, w)) < .05, 'floor', 3)]
 
 
-def d_planks(f, w, h, r, face):
-    for y in range(0, h, 5): f[y] -= 1.2; f[min(y + 1, h - 1)] += .5; f[y:y + 5, r.integers(0, w)] -= .9
+def d_planks(f, w, h, r, face):          # 4 px boards, dark seam below, staggered joints every 16 px
+    for j, y in enumerate(range(0, h, 4)):
+        x = -(0, 9, 4, 13)[j % 4]
+        while x < w:
+            a, x = max(x, 0), x + 16
+            f[y:y + 4, a:x] += r.normal(0, .3)
+            if x < w: f[y:y + 3, x - 1] -= 1.2
+        for yy in range(y, min(y + 3, h)):
+            for _ in range(w // 8 + 1): x = r.integers(0, w); f[yy, x:x + r.integers(2, 6)] += r.choice([-.6, .5])
+        if y + 3 < h: f[y + 3] -= 1.5
 
 
-def d_desk(f, w, h, r, face):
-    if face == 't': f[:] -= .4
-    for y in range(h):                      # brushed grain
-        x = r.integers(0, w); f[y, x:x + r.integers(3, 12)] += r.choice([-.5, .5])
+def d_desk(f, w, h, r, face): d_planks(f, w, h, r, face)
 
 
 def d_leds(f, w, h, r, face):
@@ -146,8 +131,8 @@ def d_screen(f, w, h, r, face):
     return [(np.ones((h, w), bool), 'wall2', 1), (m, 'cyan', 2), (g, 'green', 3)]
 
 
-def d_lamp(f, w, h, r, face):
-    f[:] = 3 + (np.indices((h, w)).sum(0) % 2) * .6; f[:, w // 2] = 4.6
+def d_lamp(f, w, h, r, face):            # glowstone-like
+    f[:] = 3 + r.normal(0, .8, (h, w))
 
 
 def d_mug(f, w, h, r, face):
@@ -165,7 +150,7 @@ def paint(mat, w, h, face, seed):
     r = np.random.default_rng(zlib.crc32(f'{mat}{w}x{h}{face}{seed}'.encode()))
     if m in IMG: return np.clip(IMG[m](w, h, np.random.default_rng(zlib.crc32(m.encode()))), 0, 255).astype(np.uint8)
     f = shade(.5 if min(w, h) < 4 else 1, w, h, r, face)
-    if mat[0] == '!' and not deco: f += .9
+    if mat[0] == '!' and not deco: f += .3
     o = D[deco](f, w, h, r, face) if deco and (min(w, h) >= 3 or deco in ('worn', 'hazard')) else None   # too thin to decorate
     f += float(sh or 0)
     idx = np.clip(np.rint(f), 0, 5).astype(int); img = R[ramp][idx]
@@ -257,86 +242,6 @@ class Model:
         print(f'{s.name}.glb  {len(data) / 1024:.0f} KB  {tris} tris  {s.n} boxes  atlas {size}  nodes {[n["name"] for n in nodes]}')
 
 
-# ---------------------------------------------------------------- chair
-def chair():
-    m = Model('chair'); B = m.box
-    for i in range(5):                                                                       # 5-star base + wheels
-        rot = [('y', i * 72 + 36, np.zeros(3))]
-        B(-1.2, -4, 0, 1.2, -2.4, 10, 'char', rot=rot); B(-.8, -2.4, 1, .8, -2, 7, 'blue@-.6', rot=rot)
-        B(-1.7, -6, 8.4, -.4, -3.2, 11.2, 'char@-.6', rot=rot); B(.4, -6, 8.4, 1.7, -3.2, 11.2, 'char@-.6', rot=rot)
-        B(-.4, -5, 9.2, .4, -2.4, 10.4, 'steel', rot=rot)
-    B(-2, -4.4, -2, 2, -1.6, 2, 'char'); B(-1.4, -1.6, -1.4, 1.4, 1.5, 1.4, 'char@-.5'); B(-.9, 1.5, -.9, .9, 5, .9, 'steel@1')   # piston
-    B(-4, 5, -4, 4, 6.4, 5, 'steel@-1'); B(-8.5, 5.4, 2, -4, 6, 2.8, 'steel'); B(-9.6, 5.2, 1.7, -8.5, 6.2, 3.1, 'blue')   # mechanism + lever
-    B(-7, 6.4, -5, 7, 9, 8.4, 'char.slats@-.3'); B(-4.4, 9, -4, 4.4, 10, 8, 'char.quilt', faces={'f': 'blue', 't': 'char.quilt@-.6'})   # seat
-    for sx in (-1, 1):
-        tilt = [('z', sx * 8, np.array([sx * 4.4, 9, 0]))]
-        B(sx * 4.4, 8.6, -4, sx * 7.4, 11, 8, 'char', rot=tilt); B(sx * 7, 10.7, -3.6, sx * 7.42, 11.4, 7.7, 'blue', rot=tilt)
-        # armrests: pads top out at y 13.8, inner edge x 8.5
-        B(sx * 7, 6.8, -1.6, sx * 8, 7.6, 1.2, 'steel@-.8'); B(sx * 8, 6.6, -2.2, sx * 10.2, 7.8, 1.8, 'steel@-.8')
-        B(sx * 9, 7.2, -1.2, sx * 10.4, 12.4, 1, 'char'); B(sx * 9.2, 8.5, 1, sx * 10.2, 11, 1.3, 'blue')
-        B(sx * 8.5, 12.4, -4.4, sx * 11.1, 13.8, 5, 'char@.3', faces={'t': 'char.slats'})
-    B(-4, 8.4, 8.2, 4, 9.6, 8.7, 'blue')
-    # backrest, built upright with its front at z=-2.9, then reclined 10 deg about the seat line
-    z = -2.9; m.xf = [('x', -10, np.array([0, 10, z]))]
-    B(-6, 8.5, z - 3.2, 6, 25, z - 1, 'char@-.6', faces={'k': 'char.panel'})                  # shell
-    B(-7, 25, z - 4, 7, 34, z - 2, 'char@-.6', faces={'k': 'char.panel'}); B(-5.4, 34, z - 4, 5.4, 35.2, z - 2, 'char')
-    B(-4, 10, z - 1, 4, 23.6, z, 'char.quilt'); B(-3.6, 10.6, z - .5, 3.6, 13.2, z + .1, 'blue.slats')   # spine pad, lumbar
-    for y in (14.5, 19): B(-4, y, z - .4, 4, y + .6, z + .02, 'char@-1.5')
-    for sx in (-1, 1):
-        r = lambda deg, x: [('y', -sx * deg, np.array([sx * x, 0, z - 1.5]))]
-        B(sx * 4, 10, z - 2, sx * 7, 17, z + .3, 'char', rot=r(16, 4)); B(sx * 6.5, 10, z - 1.5, sx * 7.2, 17, z + .55, 'blue', rot=r(16, 4))   # waist bolster
-        B(sx * 4, 17, z - 2.4, sx * 9.4, 26, z - .1, 'char.quilt', rot=r(20, 5)); B(sx * 8.8, 16.5, z - 2.2, sx * 9.8, 26.6, z + .4, 'blue', rot=r(20, 5))   # shoulder wing
-        B(sx * 4, 15.6, z - 2.2, sx * 8, 17, z - .2, 'char', rot=r(20, 5)); B(sx * 7.6, 15.2, z - 2, sx * 8.4, 17, z + .3, 'blue', rot=r(20, 5))
-        B(sx * 4, 26, z - 2.2, sx * 8.9, 27, z - .4, 'char@.6', rot=r(20, 5))
-        B(sx * 4.6, 24.6, z - 2.1, sx * 6.35, 30.4, z - 1.7, 'char@-2'); B(sx * 4.3, 24.3, z - 2.15, sx * 6.9, 24.8, z - 1.6, 'blue'); B(sx * 4.3, 30.2, z - 2.15, sx * 6.9, 30.8, z - 1.6, 'blue')   # harness slot
-        B(sx * 6.4, 25, z - 4.2, sx * 7.4, 34, z - 1.7, 'blue'); B(sx * 4.6, 33.2, z - 4.2, sx * 7.5, 34.6, z - 1.55, 'char@.5')
-        B(sx * 2.6, 30, z - 2.4, sx * 3.4, 35.5, z - 1.6, 'char@-1')                              # headrest strap
-    B(-4.2, 25, z - 2, 4.2, 30.6, z - 1.5, 'blue.quilt'); B(-3.2, 25.6, z - 1.5, 3.2, 30, z - 1.25, 'blue.slats@.5')   # head pillow
-    B(-4.4, 31.6, z - 2, 4.4, 33.6, z - 1.4, 'char.stripe')
-    return m
-
-
-# ---------------------------------------------------------------- desk
-def desk():
-    m = Model('desk'); B = m.box
-    for x in (-22, 0): B(x, 14.25, 5.5, x + 22, 15, 19, 'wood.desk@-.6', faces=dict.fromkeys('fklr', 'char'))
-    B(-22.2, 14.2, 5.4, 22.2, 15.05, 5.8, 'char@.6')                                          # lip on the character's side
-    for z0, z1 in ((12.5, 13.5), (17.5, 18.5)): B(-20, 12.6, z0, 20, 14.25, z1, 'steel@-1')
-    B(-20, 12.9, 18.5, 20, 13.5, 18.7, '!blue')                                              # LED strip facing the viewer
-    for sx in (-1, 1):
-        B(sx * 18.4, -4.6, 11, sx * 20.6, 14.25, 12.8, 'char.stripe'); B(sx * 18.4, -4.6, 16.6, sx * 20.6, 14.25, 18.4, 'char.stripe')
-        B(sx * 18, -6, 5.6, sx * 21, -4.6, 19, 'char@.3'); B(sx * 18.9, 2, 12.8, sx * 20.1, 4, 16.6, 'steel')
-    B(-5, 10.2, 15, 5, 12.6, 17.5, 'steel.vent@-.5')                                         # cable tray
-    # keyboard: space bar nearest the character (low z); seen from the character +x is LEFT, so rows run +x to -x
-    B(-7, 15, 6.5, 7, 15.35, 11.5, 'char@-.4', d=2); B(-7.1, 15.08, 6.4, 7.1, 15.22, 11.6, '!blue')
-    rgb = ['!pink', '!blue', '!cyan', '!green', '!amber']
-    cap = 'char@1.2'
-    rows = [(10.5, [1] * 15), (9.55, [1.5] + [1] * 12 + [1.5]), (8.6, [1.75] + [1] * 11 + [2.25]), (7.65, [2.25] + [1] * 10 + [2.75]),
-            (6.7, [1.6, 1.3, 1.3, 6.2, 1.3, 1.3, 2])]
-    for ri, (z, ws) in enumerate(rows):
-        x, k = 6.75, 13.5 / sum(ws)
-        for ci, w in enumerate(ws):
-            w *= k; x -= w
-            if (ri, ci) in ((1, 2), (2, 1), (2, 2), (2, 3)): mat = '!cyan'                       # WASD
-            elif ri == 0: mat = rgb[ci // 3]
-            elif w > 4: mat = '!blue'                                                           # space
-            else: mat = 'blue' if ci in (0, len(ws) - 1) else cap
-            B(x + .1, 15.35, z - .02, x + w - .1, 16.1 - .05 * ri, z + .8, mat, skip='b', d=2)
-    # mouse pad + mouse (own node, origin at its centre bottom)
-    B(-14.6, 15, 5.95, -7.3, 15.15, 14, 'char@-.6'); B(-14.75, 15, 5.85, -7.2, 15.08, 14.15, '!blue')
-    B(-13.8, 15.15, 12.4, -11.8, 15.18, 13.2, 'blue@1', skip='b')
-    c = m.pos['mouse'] = (-10, 15.16, 9)
-    # its buttons point away from the character (+z)
-    M = lambda *a, **k: B(a[0] + c[0], a[1] + c[1], a[2] + c[2], a[3] + c[0], a[4] + c[1], a[5] + c[2], a[6], node='mouse', d=2, **k)
-    M(-1.15, 0, -1.8, 1.15, .55, 1.8, 'char@.5'); M(-.95, .55, -1.5, .95, .95, .3, 'char@1'); M(-.95, .55, .3, -.12, .8, 1.7, 'char@1.4'); M(.12, .55, .3, .95, .8, 1.7, 'char@1.4')
-    M(-.15, .5, .7, .15, 1, 1.3, '!cyan'); M(-1.22, .12, -1.6, 1.22, .28, 1.5, '!blue'); M(-.4, .95, -1.1, .4, 1, -.5, '!cyan'); M(-.15, .1, 1.8, .15, .35, 3.4, 'char@-.5')
-    # honey mug, character's left; stays in z < 14
-    x, z = 12.5, 9
-    B(x, 15, z, x + 3.4, 18.6, z + 3.4, 'white.mug'); B(x + .5, 18.2, z + .5, x + 2.9, 18.65, z + 2.9, 'amber', skip='b')
-    for a in ((3.4, 15.8, 4.5, 16.3), (3.4, 17.4, 4.5, 17.9), (4, 16.3, 4.5, 17.4)): B(x + a[0], a[1], z + 1.3, x + a[2], a[3], z + 2.1, 'white')
-    return m
-
-
 # ---------------------------------------------------------------- room
 def room():
     m = Model('room'); B = m.box; G, X, Z0 = -6, 112, -130; rnd = np.random.default_rng(3)
@@ -359,6 +264,7 @@ def room():
     wall(lambda a, b, c, d, e, f: (a - X, b, Z0 + c, d - X, e, Z0 + f), 7, (6,))                      # back
     wall(lambda a, b, c, d, e, f: (-X + c, b, Z0 + a, -X + f, e, Z0 + d), 6)                     # left (-X)
     wall(lambda a, b, c, d, e, f: (X - c, b, Z0 + a, X - f, e, Z0 + d), 6)                       # right (+X)
+    front(m, X, 'wall.panel', 'steel', '~hills', 61, 'steel.panel')
 
     def line(x0, z0, x1, z1, w=2.4):                                                        # orange floor line
         l, a = math.hypot(x1 - x0, z1 - z0), math.degrees(math.atan2(x1 - x0, z1 - z0)); rot = [('y', a, np.array([x0, 0, z0], float))]; t = 0
@@ -427,33 +333,13 @@ def room():
 
 # ================================================================ ROOM KIT: extra ramps, painted textures, pictures, reusable props
 G = -6     # floor height of every room
-R.update(
-    logc=hexs('3d2213 59331c 764626 91602f ab7641 c8965f'), board=hexs('4a2c1a 633c23 7d4f2e 966339 ad7b4b c69a68'),
-    plank=hexs('5a3a22 75502f 8f663e a87d50 c09666 d8b383'), bark=hexs('2c1d12 3e2a1a 523824 684a31 805f42 9b7a58'),
-    stone=hexs('3b3b42 4e4e57 64646e 7b7b86 9393a0 b0b0bb'), snow=hexs('a3b4d0 bccae0 d2dcee e4ebf6 f3f6fb ffffff'),
-    fire=hexs('b82a08 e2500e fa841a ffb030 ffdc62 fff6b8'), cream=hexs('97805c b29a74 cab58d decaa6 eee0c2 f9f1dc'),
-    bear=hexs('3b2415 573721 73492b 8d5f3c a87a50 c59b70'), purple=hexs('221538 33214f 47306b 5d4188 7758a6 9a7cc6'),
-    violet=hexs('5a22b8 7a3ae0 9a5cf5 b985ff d6b1ff f2e2ff'), indigo=hexs('28245a 332e6e 403a84 4e489a 625cb2 8079cc'),
-    plum=hexs('32243f 443152 573f66 6c517c 846794 a084b0'), rug=hexs('2f5f9a 3b78b8 4f95d4 6fb0e6 98cbf4 c6e6ff'),
-    leaf=hexs('1f4218 2c5a20 3d752c 54933a 72b24c 9ad068'), gold=hexs('5c3c0c 805810 a87a1c cf9f32 edc457 ffe694'),
-    rope=hexs('6b5232 84683f 9d8050 b69964 cfb37d e4cd9f'), maroon=hexs('3d101c 5a1829 78263a 963848 b25062 cf7585'),
-    slate=hexs('252a3d 333a52 444c68 575f7e 6e7795 8d96b2'), bubble=hexs('8c2a6a ae3c86 cf55a2 e878bc f79fd2 ffcbe8'),
-    mint=hexs('1f5f5a 2c7d74 3d9c90 5ab8aa 82d2c4 b4ebdf'), copper=hexs('4f2412 70351a 944a24 b56433 d28450 edae7e'),
-    sunf=hexs('b87a0e d89a18 efb62a fbd04e ffe482 fff4bc'),
-)
-
-
 # ------------------------------------------------------------ extra painted textures
 def deco(fn): D[fn.__name__[2:]] = fn; return fn
 
 
 @deco
-def d_log(f, w, h, r, face):
-    if face in 'tb': return
-    f[:] = 2.35 + (np.sin(np.pi * (np.arange(h) + .5) / h)[:, None] * 2 - 1.2) - np.linspace(-.5, .5, h)[:, None] + r.normal(0, .18, (h, w))
-    for _ in range(w * h // 22): x, y = r.integers(0, w), r.integers(0, h); f[y, x:x + r.integers(3, 11)] += r.choice([-.8, .6])
-    for _ in range(r.integers(0, 2) if w > 12 and h > 5 else 0):
-        x, y = r.integers(3, w - 5), h // 2; f[y - 1:y + 2, x:x + 4] -= .9; f[y, x + 1:x + 3] -= 1
+def d_log(f, w, h, r, face):             # bark lying down
+    if face not in 'tb' or w > h: d_bark(f.T, h, w, r, 's')
 
 
 @deco
@@ -471,60 +357,42 @@ def d_ring(f, w, h, r, face):
 
 
 @deco
-def d_stone(f, w, h, r, face):
-    n = max(2, w * h // 26); px, py = r.random(n) * w, r.random(n) * h; y, x = np.indices((h, w))
-    c = np.argmin((x[..., None] - px) ** 2 + ((y[..., None] - py) * 1.25) ** 2, -1); tone = r.normal(0, .75, n)
-    f[:] = 2.6 + tone[c] + r.normal(0, .22, (h, w)) + (.6 if face == 't' else 0)
-    up, lf = np.roll(c, 1, 0) != c, np.roll(c, 1, 1) != c; up[0] = lf[:, 0] = False
-    f[np.roll(up, 1, 0)] += .7; f[up | lf] -= 2.1
+def d_stone(f, w, h, r, face):           # cobblestone
+    n = max(2, w * h // 22); px, py = r.random(n) * w, r.random(n) * h; y, x = np.indices((h, w))
+    c = np.argmin((x[..., None] - px) ** 2 + ((y[..., None] - py) * 1.25) ** 2, -1)
+    f[:] = 2.9 + r.normal(0, .35, n)[c] + r.normal(0, .3, (h, w)); up, lf = np.roll(c, 1, 0) != c, np.roll(c, 1, 1) != c; up[0] = lf[:, 0] = False
+    f[np.roll(up, 1, 0)] += .9; f[up | lf] -= 1.9
 
 
 @deco
-def d_brick(f, w, h, r, face):
-    f[:] = 2.5 + r.normal(0, .2, (h, w)) + (.5 if face == 't' else 0)
-    for j, y in enumerate(range(0, h, 6)):
-        for x in range(-(j % 2) * 6, w, 12):
-            a = max(x, 0); f[y:y + 6, a:x + 12] += r.normal(0, .5); f[y:y + 1, a:x + 12] += .6
-            if x + 11 < w: f[y:y + 6, x + 11] -= 1.8
-        if y + 5 < h: f[y + 5] -= 1.9
+def d_brick(f, w, h, r, face):           # stone bricks: 16 x 8
+    f[:] = 2.7 + r.normal(0, .3, (h, w))
+    for j, y in enumerate(range(0, h, 8)):
+        f[y] += .7; f[min(y + 7, h - 1)] -= 1.7
+        for x in range((j % 2) * 8, w, 16): f[y:y + 8, x] -= 1.3; f[y:y + 7, min(x + 1, w - 1)] += .6
 
 
 @deco
-def d_boards(f, w, h, r, face):       # planks running along v, 8 wide
-    f[:] = 2.6 + r.normal(0, .16, (h, w))
-    for x in range(0, w, 8):
-        e = r.integers(3, max(h - 3, 4)); f[:e, x:x + 8] += r.normal(0, .5); f[e:, x:x + 8] += r.normal(0, .5); f[min(e, h - 1), x:x + 8] -= 1.5
-        for _ in range(h // 4): g, y = r.integers(x, min(x + 8, w)), r.integers(0, h); f[y:y + r.integers(3, 10), g] += r.choice([-.7, .55])
-        f[:, x] -= 1.7; f[:, min(x + 1, w - 1)] += .5
+def d_boards(f, w, h, r, face): d_planks(f.T, h, w, r, face)          # planks running along v
 
 
 @deco
 def d_leaf(f, w, h, r, face):
-    f[:] = 2.2 + r.normal(0, .9, (h // 2 + 1, w // 2 + 1)).repeat(2, 0).repeat(2, 1)[:h, :w] + r.normal(0, .6, (h, w)) + {'t': 1, 'b': -1.2}.get(face, 0) - np.linspace(-.5, .7, h)[:, None]
-    f[r.random((h, w)) < .09] = 0
+    f[:] = 2.4 + {'t': .6, 'b': -.8}.get(face, 0) + r.normal(0, .8, (h, w)); f[r.random((h, w)) < .12] = 0
 
 
 @deco
-def d_fur(f, w, h, r, face):
-    f[:] = 2.6 + (f - 2.6) * .4
-    for _ in range(w * h // 8): x, y = r.integers(0, w), r.integers(0, h); f[y:y + 2, x] += r.choice([-.8, .8])
+def d_fur(f, w, h, r, face): d_quilt(f, w, h, r, face)
 
 
 @deco
-def d_wallp(f, w, h, r, face):
-    f[:] = 2.2 + r.normal(0, .12, (h, w)) + (np.arange(w)[None] // 8 % 2) * .55
-    for y in range(6, h - 2, 16):
-        for x in range(4, w - 2, 16):
-            X = x + (y // 16 % 2) * 8
-            if X < w - 2: f[y - 1:y + 2, X] += .9; f[y, X - 1:X + 2] += .9
+def d_wallp(f, w, h, r, face):           # concrete, calm
+    f[:] = 2.5 + (f - 2.5) * .35
 
 
 @deco
-def d_checker(f, w, h, r, face):
-    y, x = np.indices((h, w)); f[:] = 2.4 + (f - f.mean()) * .6
-    f[(x % 16 == 0) | (y % 16 == 0)] -= 1.3; f[(x % 16 == 1) | (y % 16 == 1)] += .5
-    ins = (x % 16 > 5) & (x % 16 < 11) & (y % 16 > 5) & (y % 16 < 11)
-    return [(((x // 16 + y // 16) % 2 == 0), 'slate', None), (((abs(x % 16 - 8) + abs(y % 16 - 8)) < 2) & ((x // 16 + y // 16) % 2 == 1), 'gold', 2)]
+def d_checker(f, w, h, r, face):         # two-tone polished tiles
+    d_tile(f, w, h, r, face); y, x = np.indices((h, w)); return [((x // 16 + y // 16) % 2 == 0, 'slate', None)]
 
 
 @deco
@@ -552,8 +420,7 @@ def d_swirl(f, w, h, r, face):
 
 
 @deco
-def d_weave(f, w, h, r, face):
-    y, x = np.indices((h, w)); f[:] = 2.5 + ((x + y) % 3 - 1) * .9 + r.normal(0, .15, (h, w))
+def d_weave(f, w, h, r, face): d_quilt(f, w, h, r, face)
 
 
 @deco
@@ -744,10 +611,9 @@ def img_map(w, h, r):
 
 
 @image
-def img_rugred(w, h, r):
-    y, x = np.indices((h, w)); d = np.minimum(np.minimum(x, w - 1 - x), np.minimum(y, h - 1 - y)); ds = (np.abs(x - w / 2 + .5) / 14 + np.abs(((y + 14) % 28) - 14) / 14)
-    a = R['maroon'][np.clip(2 + (d % 5 == 0) + r.normal(0, .4, (h, w)).round(), 0, 5).astype(int)]
-    a[ds < 1] = C('c98a3a'); a[ds < .75] = C('2f4f6a'); a[ds < .4] = C('e4d0a4'); a[(d > 3) & (d < 7)] = C('d9b46a'); a[(d == 5) & ((x + y) % 4 < 2)] = C('7a2030'); a[(d < 1)] = C('e4d0a4'); return a * r.uniform(.93, 1.04, (h, w, 1))
+def img_rugred(w, h, r):                 # wool carpet with a border
+    y, x = np.indices((h, w)); d = np.minimum(np.minimum(x, w - 1 - x), np.minimum(y, h - 1 - y)); f = r.normal(2.6, .45, (h, w)) + ((x // 2 + y) % 4 == 0) * .5
+    a = R['red'][np.clip(np.rint(f), 0, 5).astype(int)]; a[(d > 3) & (d < 8)] = R['cream'][np.clip(np.rint(f + 1), 0, 5).astype(int)][(d > 3) & (d < 8)]; return a
 
 
 # ------------------------------------------------------------ building helpers
@@ -761,12 +627,10 @@ def at(m, x, y, z, yaw=0, s=1):
     return b
 
 
-def ball(b, x, y, z, rx, ry, rz, mat, **k):
-    for a, c, d in ((1, .72, .72), (.72, 1, .72), (.72, .72, 1), (.9, .9, .6), (.6, .9, .9), (.9, .6, .9)): b(x - rx * a, y - ry * c, z - rz * d, x + rx * a, y + ry * c, z + rz * d, mat, **k)
+def ball(b, x, y, z, rx, ry, rz, mat, **k): b(x - rx * .85, y - ry * .85, z - rz * .85, x + rx * .85, y + ry * .85, z + rz * .85, mat, **k)     # round things are cubes here
 
 
-def cyl(b, x, z, r, y0, y1, mat, **k):
-    for i, (p, q) in enumerate(((1, .42), (.42, 1), (.77, .77))): b(x - r * p, y0, z - r * q, x + r * p, y1 - i * .03, z + r * q, mat, **k)
+def cyl(b, x, z, r, y0, y1, mat, **k): b(x - r * .9, y0, z - r * .9, x + r * .9, y1, z + r * .9, mat, **k)
 
 
 def lantern(b, x, y, z, top, mat='!amber'):
@@ -799,10 +663,9 @@ def window(b, x, y, w, h, img, wood, cols=2, rows=2, z=0):
 def books(b, x0, x1, y, z, hmax, r, ramps, depth=7):
     x = x0
     while x < x1 - 2:
-        q = r.random(); w = float(r.choice([2, 2, 3, 3, 4])); w = min(w, x1 - x); h = float(r.integers(max(int(hmax) - 4, 3), int(hmax)))
-        if q < .07 and x1 - x > 7: jar(b, x + 3, y, z + depth / 2, .9 if hmax > 8 else .7); x += 6.5; continue
-        if q < .13: x += 2; continue
-        b(x, y, z, x + w - .15, y + h, z + depth - r.random() * 1.5, str(r.choice(ramps)) + '.spine', rot=[('z', -9, (x + w, y, z))] if q > .93 and w > 2 else (), skip='bk'); x += w + (1 if q > .93 else 0)
+        w = min(float(r.choice([2, 3])), x1 - x)
+        if r.random() > .06: b(x, y, z, x + w, y + int(hmax) - r.integers(1, 3), z + depth, str(r.choice(ramps)) + '.spine', skip='bk')
+        x += w
 
 
 def bookshelf(b, w, h, d, n, wood, r, ramps, crown=True):
@@ -852,9 +715,23 @@ def floor(m, X, Z0, mat, size=32, z1=62, var=4):
 def walls(m, X, Z0): return at(m, 0, 0, Z0), at(m, -X, 0, 0, 90), at(m, X, 0, 0, -90)     # back, left, right: local z points into the room
 
 
+def front(m, X, mat, post, img, z=62, door='plank.planks', trim=None):
+    """Wall behind the desk, seen by the over-the-shoulder camera: 48 px panels, a window and a door. Only its inner faces exist, so a camera beyond it looks through."""
+    b = at(m, 0, 0, z, 180); c = lambda *a, **k: b(*a, **{'skip': 'k', **k})
+    for x in range(-X, X, 48):
+        for y in (G, 42): b(x, y, -1, min(x + 48, X), y + 48, 0, mat, skip='kltrb', var=2)
+        c(x - 3, G, 0, x + 3, 90, 3, post)
+    c(-X, G, 0, X, G + 4, 1.5, post); c(-X, 56, 0, X, 62, 3, post)
+    p, trim = 96 - X, trim or post; window(c, p + 9, 14, 30, 34, img, trim, 2, 2)
+    d = lambda x0, y0, z0, x1, *a: c(p - 35 + x0, y0, z0, p - 35 + x1, *a)
+    d(-3, G, 0, 25, 35, 1.5, trim); d(0, G, 1.5, 22, 32, 2.5, door); d(18, 11, 2.5, 20, 14, 4, 'gold')          # door
+    for x in (2, 12): d(x, 18, 2.5, x + 8, 28, 2.8, trim)
+    return c
+
+
 def rug(m, cx, cz, rad, rings, y=G):
-    for i, (f, mat) in enumerate(rings):
-        for k, (p, q) in enumerate(((1, .42), (.42, 1), (.77, .77))): m.box(cx - rad * f * p, y, cz - rad * f * q, cx + rad * f * p, y + .15 + i * .12 + k * .02, cz + rad * f * q, mat, skip='b')
+    for i, (f, mat) in enumerate(rings): m.box(cx - rad * f, y, cz - rad * f * .7, cx + rad * f, y + .2 + i * .15, cz + rad * f * .7, mat, skip='b')
+
 
 # ---- props. All take b = a local-frame box function from at(...): origin on the floor/shelf/wall, facing local +z.
 def mug(b, mat='white.mug', drink='maroon@-2'):
@@ -1032,4 +909,4 @@ def gift(b, mat='teal', rib='gold@1'): b(-4, 0, -4, 4, 6, 4, mat); b(-.8, 0, -4.
 
 if __name__ == '__main__':
     import rooms
-    for f in (chair, desk, room, *rooms.ROOMS): f().save()
+    for f in (room, *rooms.ROOMS): f().save()

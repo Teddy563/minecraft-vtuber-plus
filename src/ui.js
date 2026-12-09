@@ -4,7 +4,7 @@ import { DEFAULTS } from './settings.js';
 // Settings panel (lil-gui). Every change writes into app.settings and calls back into the app.
 import GUI from 'lil-gui';
 import { rigFromSpec } from './motion.js';
-import { SHOTS, CAM_PRESETS } from './cameras.js';
+import { SHOTS, CAM_PRESETS, DESK_CAMS } from './cameras.js';
 
 const THREE_DEG = Math.PI / 180;
 
@@ -659,6 +659,7 @@ export function buildQuickPanel(app) {
     ['▶ Right', 'Your main monitor is on the right: look at it, then click', () => app.setMonitor('right'), () => dk().monitor === 'right'],
     [() => `👀 Eyes: ${dk().eyes}`, 'Look at your screen, or into the camera', () => { dk().eyes = dk().eyes === 'screen' ? 'camera' : 'screen'; save(); }],
   ]);
+  group('Desk cameras', Object.entries(DESK_CAMS).map(([id, [label, c]]) => [label, 'Look at the desk from here', () => app.deskCam(id), () => dk().on && app.settings.scene.camera?.pos?.every((v, i) => v === c.pos[i])]));
   for (const [kind, [title, list]] of Object.entries(GEAR)) group(title, Object.entries(list).map(([id, label]) => [label, `${title}: ${label}`, () => { dk().gear[kind] = id; save(); }, () => dk().gear[kind] === id]));
   group('Pose / body', [
     ['🖥 Desk · typing', 'Body locked in place (gentle sway), arms forward like typing, head + face + tracked arms move', () => app.deskMode('typing')],

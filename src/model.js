@@ -1,7 +1,6 @@
 // Builds a 3D Minecraft character from a skin as voxel geometry.
 // Units: 1 world unit = 1 Minecraft pixel. The model faces +Z, Y is up,
 // feet at y = 0. The character's right side is at -X.
-import { Joint } from './joints.js';
 import * as THREE from 'three';
 import { composeState, eyeLayout } from './faces.js';
 import { EyeLayer } from './eyes.js';
@@ -264,19 +263,69 @@ function buildPart(def, skin, opts) {
 }
 
 /**
- * Fake elbow: every vertex above the middle of the joint row follows the upper arm
- * (bone 0), everything below follows the forearm (bone 1). The joint row's voxels
- * straddle that line, so that row of pixels stretches when the elbow bends.
+ * Elbows and knees the Mine-imator "blocky" way: two straight blocks that meet in a mitre, like the corner of a picture
+ * frame. Each half runs on past the joint by repeating its two rows next to it, so every pixel stays square, and the shader
+ * drops whatever lies past the mitre plane ("mitre" = distance to it). Tighter than a right angle the corner would turn into
+ * a spike: it is cut square to each half, and the joint's row stretches across as a bevel. That row does not twist with the forearm.
  */
-function addElbowSkin(geo, splitY) {
-  const pos = geo.attributes.position;
-  const idx = new Uint16Array(pos.count * 4), w = new Float32Array(pos.count * 4);
-  for (let i = 0; i < pos.count; i++) {
-    idx[i * 4] = pos.getY(i) > splitY - 1e-4 ? 0 : 1;
-    w[i * 4] = 1;
+const CORNER = 2.6;   // px the outside corner may stick out past the joint
+class Joint {
+  constructor(src, splitY, elbow, square) {
+    const attrs = src.attributes, quads = [];   // [first vertex, bone, px up, bevel]; bones: 0 upper half, 1 lower half, 2 lower half without its twist
+    for (let q = 0; q < attrs.position.count; q += 4) {   // faces are 4 vertices each
+      const d = [0, 1, 2, 3].reduce((y, i) => y + attrs.position.getY(q + i) / 4, -splitY);   // 0 = the joint's row
+      quads.push(...(d > -0.3 ? [[q, 0, 0]] : [[q, 1, 0]]));
+      if (Math.abs(d) < 0.6) quads.push([q, 2, 0]);
+      if (Math.abs(d) < 0.3 && Math.abs(attrs.normal.getY(q)) < 0.5) quads.push([q, 0, 0, true]);
+      for (const n of [2, 4, 6]) {
+        if (d > -0.3 && d < 1.3) quads.push([q, 0, -n]);
+        if (d < 0.3 && d > -1.3) quads.push([q, 2, n]);
+      }
+    }
+    const geo = new THREE.BufferGeometry(), n = quads.length * 4, skin = new Uint16Array(n * 4), w = new Float32Array(n * 4), idx = [];
+    for (const [name, A] of Object.entries(attrs)) {
+      const k = A.itemSize, out = new Float32Array(n * k);
+      quads.forEach(([q, , up], f) => {
+        for (let i = 0; i < 4 * k; i++) out[f * 4 * k + i] = A.array[q * k + i] + (name === 'position' && i % 3 === 1 ? up : 0);
+      });
+      geo.setAttribute(name, new THREE.BufferAttribute(out, k));
+    }
+    quads.forEach(([, bone], f) => {
+      const b = f * 4;
+      for (let i = 0; i < 4; i++) { skin[(b + i) * 4] = bone; w[(b + i) * 4] = 1; }
+      idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+    });
+    geo.setIndex(idx);
+    geo.setAttribute('skinIndex', new THREE.BufferAttribute(skin, 4));
+    geo.setAttribute('skinWeight', new THREE.BufferAttribute(w, 4));
+    geo.setAttribute('mitre', new THREE.BufferAttribute(new Float32Array(n), 1).setUsage(THREE.DynamicDrawUsage));
+    Object.assign(this, { geo, splitY, elbow, square, skin, rest: geo.attributes.position.array.slice(), restN: geo.attributes.normal.array.slice(), bevel: quads.map((f) => !!f[3]), last: null });
   }
-  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(idx, 4));
-  geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(w, 4));
+  update() {
+    const q = this.elbow.quaternion;
+    if (this.last && Math.abs(this.last.dot(q)) > 0.9999999) return;
+    (this.last ||= new THREE.Quaternion()).copy(q);
+    const d = _foldDir.copy(DOWN).applyQuaternion(q);   // where the lower half points
+    this.square.quaternion.setFromUnitVectors(DOWN, d);
+    _halfQ.identity().slerp(this.square.quaternion, 0.5);
+    const { position: P, normal: N, mitre: M } = this.geo.attributes, R = this.rest, k = 1 / Math.max(0.05, 1 - d.y), turned = Math.abs(q.y) > 0.02;
+    for (let i = 0; i < P.count; i++) {
+      const x = R[i * 3], y = R[i * 3 + 1] - this.splitY, z = R[i * 3 + 2], bone = this.skin[i * 4];
+      const edge = Math.max((x * d.x + z * d.z) * k, -CORNER);   // where the upper half ends (k * sin = tan(half the bend)); the lower one at -edge
+      if (this.bevel[i >> 2]) {
+        _bv.set(x, y > 0 ? edge : -edge, z); if (y < 0) _bv.applyQuaternion(this.square.quaternion);
+        P.setXYZ(i, _bv.x, _bv.y + this.splitY, _bv.z);
+        N.setXYZ(i, ..._bv.fromArray(this.restN, i * 3).applyQuaternion(_halfQ));
+      } else M.array[i] = bone === 0 ? y - edge : bone === 1 && turned ? 1 : -y - edge;   // a twisted forearm is not flush with the upper arm: it just runs into it
+    }
+    P.needsUpdate = N.needsUpdate = M.needsUpdate = true;
+  }
+}
+const DOWN = new THREE.Vector3(0, -1, 0), _foldDir = new THREE.Vector3(), _bv = new THREE.Vector3(), _halfQ = new THREE.Quaternion();
+/** Shader hook: cut a limb off at its mitre plane. Meshes without the attribute read 0 and stay whole. */
+function mitreCut(sh) {
+  sh.vertexShader = 'attribute float mitre; varying float vMitre;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vMitre = mitre;');
+  sh.fragmentShader = 'varying float vMitre;\n' + sh.fragmentShader.replace('void main() {', 'void main() {\n if (vMitre < -0.01) discard;');
 }
 
 const X_AXIS = new THREE.Vector3(1, 0, 0);
@@ -317,6 +366,7 @@ export class Avatar {
       mat.customProgramCacheKey = () => key;
       mat.onBeforeCompile = (sh) => {
         Object.assign(sh.uniforms, this.look);
+        mitreCut(sh);
         if (rim) sh.vertexShader = 'attribute vec3 bcen; attribute vec3 bhalf; attribute float bcov; varying float vCov; varying vec3 vLoc; varying vec3 vBC; varying vec3 vBH; varying vec3 vNl;\n' + sh.vertexShader
           .replace('#include <begin_vertex>', '#include <begin_vertex>\n vLoc = position; vBC = bcen; vBH = bhalf; vNl = normal; vCov = bcov;');
         sh.fragmentShader = 'uniform float uSat; uniform float uContrast; uniform float uRimStrength; uniform float uRimPower; uniform vec3 uRimDir; uniform vec3 uRimColor; uniform float uGlim; uniform vec3 uGlimAmb; uniform float uGlimW;\n' + (rim ? 'varying float vCov; varying vec3 vLoc; varying vec3 vBC; varying vec3 vBH; varying vec3 vNl;\n' : '') + sh.fragmentShader
@@ -340,10 +390,19 @@ export class Avatar {
             outgoingLight += uRimColor * fr * saturate(dot(normal, uRimDir)) * uRimStrength * vColor.rgb;
           ` : '') + '#include <opaque_fragment>')
           .replace('#include <colorspace_fragment>', `#include <colorspace_fragment>
-            float gradeLum = dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722));
-            gl_FragColor.rgb = clamp((mix(vec3(gradeLum), gl_FragColor.rgb, uSat) - 0.5) * uContrast + 0.5, 0.0, 1.0);`);
+            vec3 gradeC = gl_FragColor.rgb;
+            #ifndef TONE_MAPPING   // room effects draw linear light first: grade it as you would see it, or the shadows crush
+              gradeC = pow(max(gradeC, 0.0), vec3(1.0 / 2.2));
+            #endif
+            gradeC = max((mix(vec3(dot(gradeC, vec3(0.2126, 0.7152, 0.0722))), gradeC, uSat) - 0.5) * uContrast + 0.5, 0.0);
+            #ifndef TONE_MAPPING
+              gradeC = pow(gradeC, vec3(2.2));
+            #endif
+            gl_FragColor.rgb = gradeC;`);
       };
     };
+    this.limbDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });   // shadows of the limbs, cut the same way
+    this.limbDepth.onBeforeCompile = mitreCut;
     this.legMaterial = this.material.clone();
     this.legUnlitMaterial = this.unlitMaterial.clone();
     hook(this.material, 'mcvt-lit', true);
@@ -421,19 +480,20 @@ export class Avatar {
         : buildPart(def, name === 'body' ? bodySkin : skin, jointed ? { ...optsFor(name), splitY } : optsFor(name));
       let mesh;
       if (jointed) {
-        addElbowSkin(geo, splitY);
-        mesh = new THREE.SkinnedMesh(geo, this.material);
-        const upper = new THREE.Bone(), elbow = new THREE.Bone();
-        elbow.position.set(0, splitY, 0);
-        upper.add(elbow);
+        const upper = new THREE.Bone(), elbow = new THREE.Bone(), square = new THREE.Bone();   // square: the elbow without its twist
+        elbow.position.y = square.position.y = splitY;
+        upper.add(elbow, square);
+        const joint = new Joint(geo, splitY, elbow, square);
+        mesh = new THREE.SkinnedMesh(joint.geo, this.material);
+        mesh.customDepthMaterial = this.limbDepth;
         mesh.add(upper);
         mesh.frustumCulled = false;
         this.groups[name].add(mesh);
         this.groups[name].updateMatrixWorld(true);
-        mesh.bind(new THREE.Skeleton([upper, elbow]));
+        mesh.bind(new THREE.Skeleton([upper, elbow, square]));
         this.groups[name].remove(mesh);
         (isArm ? this.elbows : this.knees)[name.startsWith('left') ? 'left' : 'right'] = elbow;
-        this.joints.push(new Joint(geo, splitY, elbow));
+        this.joints.push(joint);
       } else {
         mesh = new THREE.Mesh(geo, this.material);
       }
@@ -553,7 +613,7 @@ export class Avatar {
     const L = Math.max(min, Math.min(max, v.length()));
     v.normalize();
     // elbow side: where it is now, nudged down and outwards
-    const pole = _hS.set(0, -1, 0).applyQuaternion(grp.quaternion).multiplyScalar(0.6).add(_hN.set(sg * 0.45, -0.75, 0));
+    const pole = _hS.set(0, -1, 0).applyQuaternion(grp.quaternion).multiplyScalar(0.6).add(_hN.set(c.world ? 0 : sg * 0.45, -0.75, 0));   // at the desk straight down: an elbow out to the side rolls the hand onto its edge
     pole.addScaledVector(v, -pole.dot(v)); if (pole.lengthSq() < 1e-6) pole.set(sg, 0, 0); pole.normalize();
     const cos = Math.max(-1, Math.min(1, (a * a + L * L - b * b) / (2 * a * L)));
     const u = _hA.copy(v).multiplyScalar(cos).addScaledVector(pole, Math.sqrt(1 - cos * cos)).normalize();   // upper arm

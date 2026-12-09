@@ -11,7 +11,7 @@ import { FaceEditor } from './editor.js';
 import { autoPatches } from './faces.js';
 import { drawOverlay, drawBody } from './overlay.js';
 import { World } from './world.js';
-import { Director, shotView, CAM_PRESETS } from './cameras.js';
+import { Director, shotView, CAM_PRESETS, DESK_CAMS } from './cameras.js';
 import { ScreenGlow } from './screenglow.js';
 import { buildSimpleBar, buildQuickPanel } from './ui.js';
 import { buildDock } from './dock.js';
@@ -90,7 +90,7 @@ class App {
     if (!this.settings.face.patches) this.regenerateFaces(true);
     if (!OVERLAY) this.editor = new FaceEditor(this);
     this.rebuildModel();
-    this.stage.beforeRender = () => this.avatar.updateRim(this.stage.camera, this.settings);
+    this.stage.beforeRender = () => { this.avatar.updateRim(this.stage.camera, this.settings); this.world?.hideMonitors(this.stage.camera); };
     this.applyLighting();
     this.applyScene();
     this.stage.setCamera(this.settings.scene.camera || CAMERA_PRESETS.upper);
@@ -140,7 +140,9 @@ class App {
       case 'open':
         if (!OVERLAY) this.setKeyHook();
         // Catch up on anything that changed while disconnected.
-        this.queue(async () => { const st = await fetchState(); if (st) await this.applyRemoteState(st); await this.refreshRemoteBackground(); });
+        this.queue(async () => { const st = await fetchState(); if (st) await this.applyRemoteState(st); await this.refreshRemoteBackground();
+          if (!OVERLAY && !localStorage.getItem('mcvt-trailer')) { localStorage.setItem('mcvt-trailer', '1'); this.renderLookPreset('trailer'); }   // once: start from the new soft look
+        });
         break;
       case 'state': this.queue(() => this.applyRemoteState(m.state)); break;
       case 'background': this.queue(() => this.refreshRemoteBackground()); break;
@@ -414,7 +416,11 @@ class App {
     this.save();
     return true;
   }
-  applyLighting() { this.stage.applyLighting(this.settings); this.avatar.applyLook(this.settings); this.world?.bake(this.settings.lighting.bounce ?? 1); }
+  applyLighting() { this.stage.applyLighting(this.settings); this.hideHelpers(); this.avatar.applyLook(this.settings); this.bake(); }
+  /** Light gizmos are for editing only: never in a recording, a render or OBS. */
+  hideHelpers() { this.stage.helpers.visible = this.settings.lighting.showHelpers && !this.overlay && !this.recording; }
+  /** Steady colours: the scene's bounce light only lightly tints the character, so it looks the same in every scene. */
+  bake() { const s = this.settings; this.world?.bake((s.lighting.bounce ?? 1) * (s.scene.steadyColors !== false ? 0.3 : 1)); }
   /** Soft room look: window daylight from behind, a soft warm key, wide soft shadows, neutral contrast and colour,
    *  and bounce light from the room. Applied when the Minecraft room is picked. */
   roomLook() {
@@ -423,9 +429,9 @@ class App {
     // Night room, studio-lit from the front: big soft key + strong fill keep contrast low, moonlight rims from the window.
     // Mine-imator style night interior: shadows filled with soft blue sky light (never black), warm lamp pools,
     // cool moonlight rim from the window, strong AO, gentle bloom. Front studio lights stay soft so the face is clean.
-    Object.assign(L, { toneMapping: 'agx', exposure: 1.1, contrast: 1.03, saturation: 1.15, ambientColor: '#a9b8e6', ambientIntensity: 0.3,
+    Object.assign(L, { toneMapping: 'neutral', exposure: 1, contrast: 1, saturation: 1, ambientColor: '#a9b8e6', ambientIntensity: 0.3,
       skyColor: '#8b9bd0', groundColor: '#3e2c20', hemiIntensity: 0.45, shadows: true, shadowRadius: 5, shadowIntensity: 0.55, fitShadow: true,
-      edgeGlimmer: 0.45, rimFresnel: 0, bounce: 0.6 });
+      edgeGlimmer: 0.2, rimFresnel: 0, bounce: 0.3 });
     const point = (name, color, intensity, x, y, z, range) => ({ name, type: 'point', color, intensity, x, y, z, castShadow: false, range, enabled: true });
     L.lights = [light('Studio key (softbox, front-left)', '#ffe8cf', 1.5, 35, 40, 55, true), light('Studio fill (front-right, cool)', '#d4defc', 0.55, -40, 28, 50),
       point('Ring light (face)', '#fff3e6', 0.7, 0, 30, 34, 70), light('Moonlight rim (window)', '#86a4ff', 1.3, -20, 45, -60)];
@@ -444,8 +450,8 @@ class App {
     if (s.space) s.space.enabled = false;
     const light = (name, color, intensity, x, y, z, castShadow = false) => ({ name, type: 'directional', color, intensity, x, y, z, castShadow, range: 0, enabled: true });
     // Colour-accurate: neutral key (whites stay white, no blue glow), gentle rims, no bloom.
-    Object.assign(L, { toneMapping: 'neutral', exposure: 1.05, ambientColor: '#dfe6f5', ambientIntensity: 0.3, skyColor: '#b8c6e6', groundColor: '#2a3044', hemiIntensity: 0.6,
-      shadows: true, shadowRadius: 4, shadowIntensity: 0.6, fitShadow: true, contrast: 1.04, saturation: 1.08, edgeGlimmer: 0.25 });
+    Object.assign(L, { toneMapping: 'neutral', exposure: 1, ambientColor: '#dfe6f5', ambientIntensity: 0.3, skyColor: '#b8c6e6', groundColor: '#2a3044', hemiIntensity: 0.6,
+      shadows: true, shadowRadius: 4, shadowIntensity: 0.6, fitShadow: true, contrast: 1, saturation: 1, edgeGlimmer: 0.15 });
     L.lights = [light('Key light', '#fff4e8', 2.0, 35, 40, 40, true), light('Rim left (cool)', '#a9c0ff', 0.9, -45, 30, -35),
       light('Rim right (cool)', '#b5e6ff', 0.7, 45, 25, -35), light('Fill (soft)', '#c9d4f0', 0.45, -30, 10, 35)];
     s.scene.bloom = 0;
@@ -493,6 +499,14 @@ class App {
     if (!name) { this.director.release(); this.toast('Free camera'); return; }
     this.director.shot({ cam: name, dur: cut ? 0 : 0.7, ease: 'smooth' });   // glide into the shot (Alt+Shift: hard cut)
     this.toast(`📷 Alt+${n}: ${CAM_PRESETS[n - 1][1]}`);
+  }
+  /** A camera angle round the streamer desk. */
+  deskCam(id) {
+    const s = this.settings, c = JSON.parse(JSON.stringify(DESK_CAMS[id][1]));
+    if (!s.desk.on) this.streamDesk(true);
+    this.director.release();
+    Object.assign(s.scene, { fov: c.fov, camera: { pos: c.pos, target: c.target } });
+    this.applyScene(); this.stage.setCamera(s.scene.camera); this.refreshGui(); this.save();
   }
   /** Streamer desk on / off: room, gaming chair, webcam-style camera, hands on the keyboard. Off puts everything back. */
   streamDesk(on = !this.settings.desk.on) {
@@ -563,43 +577,43 @@ class App {
   renderLookPreset(kind) {
     const s = this.settings, L = s.lighting;
     const light = (name, color, intensity, x, y, z, castShadow = false) => ({ name, type: 'directional', color, intensity, x, y, z, castShadow, range: 0, enabled: true });
+    // 'neutral' tone mapping keeps the skin's own colours. White skin facing the key gets about 2.5 / pi of light in all, so it
+    // lands near 225 and never clips. The grade stays at 1: the block scenes apply it before tone mapping, where it crushed colours.
+    Object.assign(L, { toneMapping: 'neutral', exposure: 1.45, contrast: 1, saturation: 1, bounce: 0.3, rimFresnel: 0, edgeWidth: 0.06, edgeAmbient: 0.03 });
+    const look = { contrast: 1, brightness: 1, saturation: 1, gamma: 1, preview: true, obs: true };
+    s.scene.mapBrightness = 0.7;   // the room a step darker than the character, like a trailer shot
     if (kind === 'studio') {
-      // Studio: big soft key from the front (camera left, above), soft front fill, the sun kept as a side light, two back rims.
-      Object.assign(L, { toneMapping: 'neutral', exposure: 1.1, contrast: 1.05, saturation: 1.12, ambientColor: '#eaf2ff', ambientIntensity: 0.35,
-        skyColor: '#bcd6ff', groundColor: '#a08c70', hemiIntensity: 0.6, shadows: true, shadowRadius: 8, shadowIntensity: 0.3, fitShadow: true,
-        rimFresnel: 0, edgeGlimmer: 1.0, edgeWidth: 0.07, edgeAmbient: 0.06 });
-      L.lights = [light('Front key (softbox)', '#fff4e6', 2.2, 25, 35, 70, true), light('Front fill', '#dde8ff', 0.8, -35, 12, 55),
-        light('Sun (side)', '#ffe2b8', 1.0, 60, 45, 10), light('Back rim (white)', '#ffffff', 1.3, -40, 40, -55), light('Back rim (warm)', '#ffd9a8', 1.1, 45, 35, -50)];
+      // Studio: big soft white key close to the camera, even fill, two back rims.
+      Object.assign(L, { ambientColor: '#f1f4fa', ambientIntensity: 0.45, skyColor: '#dfe8f5', groundColor: '#9a938a', hemiIntensity: 0.55,
+        shadows: true, shadowRadius: 8, shadowIntensity: 0.6, fitShadow: true, edgeGlimmer: 0.2 });
+      L.lights = [light('Front key (softbox)', '#fffaf3', 1.5, 28, 42, 62, true), light('Front fill', '#e6eefc', 0.4, -42, 18, 48),
+        light('Back rim (white)', '#ffffff', 1.4, -44, 38, -50), light('Back rim (warm)', '#ffe3c2', 1.0, 46, 34, -48)];
     } else if (kind === 'trailer') {
-      // Minecraft trailer look: soft filmic colours, one gentle warm key, a lot of fill, faint rims. Calm, never punchy.
-      Object.assign(L, { toneMapping: 'agx', exposure: 1.08, contrast: 1.08, saturation: 1.3, ambientColor: '#e4e8f2', ambientIntensity: 0.4,
-        skyColor: '#b9c9e2', groundColor: '#7d746a', hemiIntensity: 0.8, shadows: true, shadowRadius: 6, shadowIntensity: 0.4, fitShadow: true,
-        rimFresnel: 0, edgeGlimmer: 0.3, edgeWidth: 0.07, edgeAmbient: 0.03 });
-      L.lights = [light('Soft key', '#fff1df', 1.9, -30, 45, 55, true), light('Soft fill', '#d3def0', 0.7, 38, 20, 50),
-        light('Rim (cool)', '#dfe9f7', 1.1, 42, 38, -50), light('Rim (warm)', '#ffe0ba', 0.7, -48, 30, -42)];
-      Object.assign(s.record.look, { contrast: 1, brightness: 1, saturation: 0.96, gamma: 1, preview: true, obs: true });
-      this.applyLook();
+      // Minecraft trailer look: matte colours, one soft warm key from the side, cool open shadows, a faint rim, a darker room.
+      Object.assign(L, { ambientColor: '#dfe6f4', ambientIntensity: 0.3, skyColor: '#c3d1ea', groundColor: '#86796c', hemiIntensity: 0.55,
+        shadows: true, shadowRadius: 6, shadowIntensity: 0.65, fitShadow: true, edgeGlimmer: 0 });
+      L.lights = [light('Soft key', '#fff3e2', 1.9, -34, 46, 52, true), light('Soft fill', '#cfdcf2', 0.3, 42, 20, 46),
+        light('Rim (cool)', '#dfe9f7', 1.2, 42, 38, -50), light('Rim (warm)', '#ffe0ba', 0.6, -48, 30, -42)];
+      look.saturation = 0.84;
     } else if (kind === 'thumb') {
-      // Mine-imator / Blender thumbnail look: punchy ACES colour, bright warm key from top-front-left with crisp shadows,
-      // shadow side filled by blue sky (never grey), strong cool + warm back rims and bright pixel-edge highlights.
-      Object.assign(L, { toneMapping: 'aces', exposure: 1.0, contrast: 1.15, saturation: 1.22, ambientColor: '#d6e8ff', ambientIntensity: 0.3,
-        skyColor: '#86bcff', groundColor: '#7a8f5a', hemiIntensity: 1.1, shadows: true, shadowRadius: 2.5, shadowIntensity: 0.75, fitShadow: true,
-        rimFresnel: 0, edgeGlimmer: 1.1, edgeWidth: 0.07, edgeAmbient: 0.08 });
-      L.lights = [light('Sun key (top-front-left)', '#fff8ef', 3.2, -32, 52, 46, true), light('Sky fill (front-right)', '#bcd8ff', 0.7, 40, 18, 50),
-        light('Rim (cool, back-right)', '#dff0ff', 3.4, 42, 38, -50), light('Rim (warm, back-left)', '#ffd7a0', 2.2, -48, 30, -42)];
+      // Mine-imator thumbnail look: strong warm key with crisp shadows, blue shadow side, bright back rims. Full colour, no blown whites.
+      Object.assign(L, { ambientColor: '#d6e4ff', ambientIntensity: 0.25, skyColor: '#a9c8f5', groundColor: '#7f7c78', hemiIntensity: 0.5,
+        shadows: true, shadowRadius: 2.5, shadowIntensity: 0.8, fitShadow: true, edgeGlimmer: 0.35 });
+      L.lights = [light('Sun key (top-front-left)', '#fff6ea', 2.4, -32, 52, 46, true), light('Sky fill (front-right)', '#c4dbff', 0.35, 40, 18, 50),
+        light('Rim (cool, back-right)', '#dff0ff', 2.6, 42, 38, -50), light('Rim (warm, back-left)', '#ffd7a0', 1.6, -48, 30, -42)];
       Object.assign(s.scene, { ao: 1.0, bloom: 0, dof: Math.min(s.scene.dof ?? 0, 0.2) });   // crisp background, no glow on the character
     } else if (kind === 'sunset') {
-      Object.assign(L, { toneMapping: 'agx', exposure: 1.1, ambientColor: '#ffd9ee', ambientIntensity: 0.3, skyColor: '#ff9fc8', groundColor: '#4a3a7a', hemiIntensity: 0.85, shadows: true,
-        shadowRadius: 4, shadowIntensity: 0.6, fitShadow: true, contrast: 1.1, saturation: 1.25, rimFresnel: 0, edgeGlimmer: 0.6, edgeAmbient: 0.04, edgeWidth: 0.06 });
-      L.lights = [light('Sun (back)', '#ffb45c', 4.2, -22, 30, -42, true), light('Sky key (front, cool)', '#c8d0ff', 1.7, 25, 28, 40),
-        light('Pink fill', '#ff9ccc', 0.35, -35, 10, 30)];
+      Object.assign(L, { ambientColor: '#ffe2e6', ambientIntensity: 0.25, skyColor: '#f5b3bd', groundColor: '#6b5f86', hemiIntensity: 0.5,
+        shadows: true, shadowRadius: 4, shadowIntensity: 0.6, fitShadow: true, edgeGlimmer: 0.2 });
+      L.lights = [light('Sun (back)', '#ffc794', 2.2, -22, 30, -42, true), light('Sky key (front, soft)', '#ffe6d6', 1.4, 25, 34, 45),
+        light('Pink fill', '#ffb9c9', 0.35, -35, 10, 30)];
     } else {
-      const D = DEFAULTS();
-      Object.assign(L, D.lighting, { showHelpers: L.showHelpers });
+      Object.assign(L, DEFAULTS().lighting, { showHelpers: L.showHelpers, toneMapping: 'neutral', exposure: 1.45, contrast: 1, saturation: 1, bounce: 0.3 });
     }
+    Object.assign(s.record.look, look);   // screen, recording and OBS alike
     Object.assign(s.model, { ao: 0.6, aoOuter: 0.2 });
     this.applyLighting(); this.rebuildModel(); this.renderLights?.(); this.refreshGui(); this.save();
-    if (kind === 'thumb') this.applyScene();
+    this.applyScene();
     this.toast(kind === 'trailer' ? 'Trailer look: soft and calm' : kind === 'thumb' ? 'Thumbnail look applied (Mine-imator style)' : kind === 'sunset' ? 'Backlit sunset look applied' : kind === 'studio' ? 'Studio lights applied (front key + fill, sun on the side)' : 'Render look applied');
   }
   /** Recording colour sliders, shown live here (preview) or in the OBS overlay. */
@@ -623,8 +637,7 @@ class App {
     this._sceneKey = sceneKey;
     this.world.room = s.desk.room; this.world.gear = s.desk.gear;
     const hasWorld = this.world.apply(s.scene, s.model.scale, skyOn);
-    // Steady colours: the scene's bounce light only lightly tints the character, so it looks the same in every scene.
-    this.world.bake((s.lighting.bounce ?? 1) * (s.scene.steadyColors !== false ? 0.3 : 1));
+    this.bake(); this.hideHelpers();
     if (this.stage.shadowBox !== this.world.setBox) { this.stage.shadowBox = this.world.setBox; this.stage.followShadow(); }   // shadows cover the set too
     if (hasWorld) this.stage.floor.visible = false;
     this.stage.setPost(hasWorld && skyOn ? { dof: s.scene.dof, bloom: s.scene.bloom, ao: s.scene.ao ?? 0.8 } : null);

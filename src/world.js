@@ -588,6 +588,7 @@ export class World {
       blocks.group.position.y = -6;   // the desk and chair models stand on y = -6
       blocks.group.traverse((n) => { n.castShadow = false; });   // walls and ceiling would keep the sun off the character
       this.group.add(blocks.group); this.mapMats = blocks.mats;
+      for (const m of blocks.mats) if (m.emissiveMap) { m.emissiveIntensity = 0.5; m.userData.base.multiplyScalar(0.4); }   // lanterns, fire: bright, not blown out
     }
     parts.forEach((o, i) => {
       if (!o) return;
@@ -596,15 +597,19 @@ export class World {
         n.receiveShadow = true; n.castShadow = i > 0;
         const m = n.material;
         for (const t of [m.map, m.emissiveMap]) if (t) { t.magFilter = THREE.NearestFilter; t.anisotropy = 8; t.needsUpdate = true; }
-        if (m.name === 'glow') m.emissiveIntensity = 1.1;
+        if (m.name === 'glow') { m.emissiveIntensity = 0.65; m.color.multiplyScalar(0.25); }   // lit from inside: light falling on it too would blow it out
         if (!i) { m.userData.base = m.color.clone(); this.mapMats.push(m); }   // Room brightness slider
       });
       this.group.add(o);
     });
     this.mouse = this.group.getObjectByName('mouse') || null;
+    const screens = gearFiles(this.gear).findIndex((f) => f.startsWith('gear/monitors_'));
+    this.monitors = screens >= 0 ? parts[screens + 1] : null;
     if (this.mouse) this.mouseHome = this.mouse.position.clone();
     this.onChange?.();   // light it now that it is there
   }
+  /** The monitors stand between the desk and a camera in front: only seen from the side and behind. */
+  hideMonitors(cam) { if (this.monitors) this.monitors.visible = cam.position.z < 14; }
   /** Desk mouse, moved by the character's hand. */
   moveMouse(m) { if (this.mouse?.parent && m) this.mouse.position.set(this.mouseHome.x + m[0], this.mouseHome.y, this.mouseHome.z + m[1]); }
 

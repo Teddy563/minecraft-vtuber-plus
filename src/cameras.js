@@ -239,5 +239,13 @@ export class Director {
 }
 
 /** Alt+1..9 camera angles: built-in follow shots (SHOTS above). */
+/** Angles round the streamer desk. From in front the monitors are hidden (world.js), so they never block the face. */
+export const DESK_CAMS = {
+  webcam: ['🎥 Webcam', { pos: [0, 29.5, 22.5], target: [0, 22, 0], fov: 64 }],
+  shoulder: ['👤 Over shoulder', { pos: [23, 44, -13], target: [-2, 20, 15], fov: 60 }],
+  behind: ['⬆ Behind', { pos: [0, 46, -40], target: [0, 20, 14], fov: 55 }],
+  side: ['➡ Side', { pos: [46, 28, 9], target: [0, 19, 7], fov: 50 }],
+  corner: ['↗ Corner', { pos: [-34, 40, 34], target: [0, 18, 4], fov: 50 }],
+};
 export const CAM_PRESETS = [['full', 'Full body'], ['medium', 'Medium (waist up)'], ['mcu', 'Upper body'], ['close', 'Close-up'], ['three4', 'Three-quarter'],
   ['side', 'Side'], ['hero', 'Hero (low angle)'], ['high', 'High angle'], ['wide', 'Wide']];

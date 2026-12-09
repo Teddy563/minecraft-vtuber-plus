@@ -2,34 +2,34 @@
 Run: python models/gear.py    Uses the painter and box builder of build.py (same coordinates)."""
 import numpy as np
 import build
-from build import Model, R, D, hexs, chair
+from build import Model, R, C, image
 
 build.OUT = build.OUT / 'gear'
 build.OUT.mkdir(exist_ok=True)
-R.update(leaf=hexs('1d3a17 2b5220 3d6e2b 528a38 6ba64a 8dc265'), honey=hexs('7a4408 a8640e d18a18 ecab2c f8c858 ffe39a'), cream=hexs('8f7c62 ab9677 c7b391 dccaa9 ece0c6 f9f3e2'),
-         gold=hexs('6b4508 96660f c38f1e e2b238 f5d566 fff0a8'), dark=hexs('24160e 35210f 4a3019 5e4022 75522e 8f693d'), sky=hexs('3f7fd0 5596e0 6fade8 8cc2ef add6f6 d3ebfb'), fur=hexs('4a2c16 63401f 7d552c 98703f b58b57 d0ab78'))
 
 
-def d_plaid(f, w, h, r, face):
-    f[::6] -= 1.2; f[:, ::6] -= 1.2; f[3::6] += .6; f[:, 3::6] += .6
+# ---------------------------------------------------------------- what the monitors show
+@image
+def img_mcview(w, h, r):                 # standing in a plains biome
+    y, x = np.indices((h, w)); a = np.linspace(C('6f9fff'), C('bcd6ff'), h)[:, None].repeat(w, 1)
+    a[2:6, w - 9:w - 5] = C('fffbd0')
+    for cx, cy, l in ((3, 3, 9), (w // 2 - 2, 6, 8)): a[cy:cy + 2, cx:cx + l] = 255
+    top = np.array([.56, .56, .48, .48, .62, .62, .62, .52, .52, .66, .66, .58, .58])[np.arange(w) // 4 % 13] * h
+    n = r.integers(0, 3, (h, w)); t = np.rint(top).astype(int)[None]
+    for m, cols in ((y >= t, ('5d9c3a', '68ab42', '73b84b')), (y >= t + 2, ('7a5638', '866043', '936c4c')), (y >= int(h * .78), ('5d9c3a', '68ab42', '73b84b'))): a[m] = np.array([C(c) for c in cols])[n][m]
+    k = w // 2 + 6; g = int(h * .6); a[g - 7:g + 1, k:k + 2] = C('6b4f2c'); a[g - 11:g - 5, k - 3:k + 5] = np.array([C('3f7a26'), C('357020'), C('4a8a2e')])[n[g - 11:g - 5, k - 3:k + 5]]
+    a[h // 2 - 1:h // 2 + 2, w // 2 - 4] = a[h // 2, w // 2 - 5:w // 2 - 2] = 245           # crosshair
+    q = w // 2 - 14; a[h - 4:h - 1, q:q + 28] = C('3b3b3b'); a[h - 3:h - 2, q + 1:q + 27] = C('8b8b8b'); a[h - 4:h - 1, q:q + 28:3] = C('3b3b3b')     # hotbar, hearts, food
+    for i, c in ((1, '4ad8d0'), (4, 'b87a3a'), (7, 'd03030'), (10, '7d7d7d')): a[h - 3, q + i:q + i + 2] = C(c)
+    a[h - 6, q:q + 10:2] = C('e02020'); a[h - 6, q + 18:q + 28:2] = C('b8763a'); return a
 
 
-def d_game(f, w, h, r, face):            # a screen showing Minecraft: sky, hills, grass, hotbar
-    f[:] = 3 + r.normal(0, .3, (h, w)); sky = np.ones((h, w), bool); y = np.arange(h)[:, None]; x = np.arange(w)[None]
-    hill = h * .55 + np.round(np.sin(x * .45) * h * .08 + np.sin(x * .17 + 1) * h * .1); grass = y >= hill; dirt = y >= hill + 2
-    bar = (y >= h - 3) & (abs(x - w / 2) < w * .28)
-    return [(sky, 'sky', 2), (grass, 'leaf', 3), (dirt, 'fur', None), (bar, 'char', 2), (bar & (x % 3 == 0), 'steel', 4)]
-
-
-def d_chat(f, w, h, r, face):            # a screen with a stream chat
-    out = [(np.ones((h, w), bool), 'char', 1)]
-    for k, y in enumerate(range(2, h - 2, 3)):
-        m = np.zeros((h, w), bool); m[y, 2:4] = True; out.append((m, ['cyan', 'pink', 'amber', 'green'][k % 4], 3))
-        t = np.zeros((h, w), bool); t[y, 5:5 + r.integers(w // 4, max(w // 4 + 1, w - 7))] = True; out.append((t, 'steel', 4))
-    return out
-
-
-D.update(plaid=d_plaid, game=d_game, chat=d_chat)
+@image
+def img_chatview(w, h, r):               # stream chat
+    a = np.full((h, w, 3), 1.) * C('18181b'); a[:3] = C('2a2a30'); a[1, 2:9] = C('b48cff'); a[1, w - 4:w - 2] = C('e03a3a')
+    for i, y in enumerate(range(5, h - 5, 3)):
+        l = 4 + i * 2 % 5; a[y, 2:2 + l] = C(('ff7ab0', '5ad8ff', 'ffcf4a', '74e08a')[i % 4]); a[y, 4 + l:min(6 + l + int(r.integers(6, w - 12)), w - 3)] = C('d6d6de')
+    a[h - 4:h - 1, 2:w - 2] = C('35353d'); return a
 
 
 def save(name, make, **swap):            # swap: paint with other colour ramps, e.g. blue='red'
@@ -41,115 +41,124 @@ def save(name, make, **swap):            # swap: paint with other colour ramps, 
 
 
 # ---------------------------------------------------------------- chairs (seat top y 10, see build.chair)
-def star(B):
-    for i in range(5):
-        rot = [('y', i * 72 + 36, np.zeros(3))]
-        B(-1.1, -4, 0, 1.1, -2.6, 9.5, 'steel', rot=rot); B(-1, -6, 8, 1, -3.4, 10.4, 'char@-.6', rot=rot)
-    B(-1.6, -4, -1.6, 1.6, 0, 1.6, 'char'); B(-.9, 0, -.9, .9, 7, .9, 'steel@1')
+def star(B, trim='steel'):
+    for x, z in ((1, 0), (0, 1)):                                                              # a plain cross on four wheels
+        B(-9 * x - z, -4, -9 * z - x, 9 * x + z, -2, 9 * z + x, 'char@1')
+        for q in (-1, 1): B(q * 9 * x - 1, -6, q * 9 * z - 1, q * 9 * x + 1, -2.9, q * 9 * z + 1, 'char')
+    B(-2, -4, -2, 2, -1, 2, trim); B(-1, -1, -1, 1, 7, 1, 'steel')
+
+
+def racing():                           # gaming chair out of wool and concrete
+    m = Model('x'); B = m.box; star(B, 'blue')
+    B(-7, 7, -5, 7, 9, 9, 'char'); B(-5, 9, -5, 5, 10, 8, 'char.quilt@.8'); B(-5, 8, 8, 5, 9, 10, 'blue.quilt')
+    for s in (-1, 1):
+        B(s * 5, 8, -5, s * 8, 11, 8, 'blue.quilt')
+        B(s * 9, 8, -2, s * 11, 12, 1, 'char@1'); B(s * 8, 7, -2, s * 11, 8, 1, 'char@1'); B(s * 8.5, 12, -5, s * 11.5, 14, 5, 'char@.6')     # armrest
+    m.xf = [('x', -10, np.array([0, 10, -3.]))]
+    B(-5, 9, -6, 5, 25, -3, 'char.quilt@.8', faces={'k': 'char@.6'})
+    for s in (-1, 1):
+        B(s * 5, 9, -6, s * 7, 16, -2, 'blue.quilt'); B(s * 5, 16, -6, s * 10, 26, -2, 'char.quilt@.3'); B(s * 7, 18, -5.9, s * 9, 24, -1.5, 'blue.quilt')
+        B(s * 2, 26, -6, s * 5, 30, -4, 'char@.6'); B(s * 5, 26, -6, s * 6, 31, -4, 'blue.quilt')
+    B(-5, 30, -6, 5, 32, -4, 'char@.6')
+    B(-4, 26, -4, 4, 30, -3, 'blue.quilt'); B(-4, 11, -3, 4, 15, -2.4, 'blue.quilt')       # pillows
+    B(-2, 10, -6.5, 2, 24, -6, 'blue'); B(-2, 26, -5.6, 2, 30, -4.4, 'blue.quilt')                 # stripe down the back
+    return m
 
 
 def armchair():
     m = Model('x'); B = m.box
-    for x in (-9, 7):
-        for z in (-6, 5.5): B(x, -6, z, x + 2, 0, z + 2, 'wood')
-    B(-10, 0, -7, 10, 6, 8, 'red.plaid'); B(-7.8, 6, -4, 7.8, 10, 8.6, 'red.quilt@.5')
-    for s in (-1, 1):
-        B(s * 8.5, 0, -6, s * 12.5, 12, 7.5, 'red.plaid'); B(s * 8.2, 12, -6, s * 13, 14, 8, 'red.quilt@.6'); B(s * 8.6, 4, 7.5, s * 12.4, 13, 8.4, 'wood')
+    for x in (-10, 7):
+        for z in (-7, 5): B(x, -6, z, x + 3, 0, z + 3, 'dark')
+    B(-10, 0, -7, 10, 6, 8, 'red.quilt'); B(-8, 6, -4, 8, 10, 9, 'red.quilt@.5')
+    for s in (-1, 1): B(s * 8, 0, -7, s * 13, 14, 8, 'red.quilt')
     m.xf = [('x', -10, np.array([0, 10, -3.]))]
-    B(-8, 8, -7, 8, 28, -3, 'red.quilt'); B(-9.5, 8, -8, 9.5, 31, -6, 'red.plaid'); B(-10, 31, -8.4, 10, 33, -5.4, 'wood')
-    for s in (-1, 1): B(s * 7.6, 14, -7.5, s * 10.6, 30, -1.5, 'red.plaid'); B(s * 10, 13, -7.6, s * 11, 31, -1, 'wood')
-    for x in (-4, 0, 4):
-        for y in (14, 20, 26): B(x - .5, y, -3.2, x + .5, y + 1, -2.8, 'gold')
-    B(-7, 24, -6.8, 2, 34, -2.7, 'cream.plaid'); B(-7, 33, -9, 2, 34, -5, 'cream.plaid')          # blanket over the back
+    B(-10, 8, -8, 10, 27, -3, 'red.quilt')
+    B(-6, 10, -3, 6, 18, -2, 'cream.quilt')
     return m
 
 
 def throne():
     m = Model('x'); B = m.box
-    B(-11, -6, -9, 11, -4, 10, 'steel.panel'); B(-9, -4, -7, 9, 6, 8, 'dark.panel', faces={'f': 'dark.crate'}); B(-7.4, 6, -4, 7.4, 10, 8, 'red.quilt', faces={'f': 'gold'})
-    for s in (-1, 1):
-        B(s * 8.4, -4, 5, s * 11.4, 13, 8, 'dark.panel'); B(s * 8.2, 12, -6, s * 11.6, 14, 8.4, 'gold.slats'); B(s * 8.6, 13.4, 6, s * 11.2, 16, 8.6, 'gold'); B(s * 8.6, -4, -7, s * 11.2, 12, -4, 'dark')
+    B(-11, -6, -9, 11, -4, 10, 'stone.brick'); B(-9, -4, -7, 9, 6, 8, 'dark.planks'); B(-8, 6, -4, 8, 10, 8, 'red.quilt', faces={'f': 'gold.panel'})
+    for s in (-1, 1): B(s * 8, -4, -6, s * 12, 12, 8, 'dark.planks'); B(s * 8, 12, -6, s * 12, 14, 9, 'gold.panel')
     m.xf = [('x', -9, np.array([0, 10, -3.]))]
-    B(-8.4, 8, -6, 8.4, 34, -4, 'dark.panel'); B(-6.2, 10, -4, 6.2, 30, -3, 'red.quilt')
-    for s in (-1, 1): B(s * 7.4, 8, -6.4, s * 9.6, 37, -3, 'gold.slats'); B(s * 7, 37, -6.8, s * 10, 40, -2.6, 'gold@.6')
-    B(-7.4, 33, -6.2, 7.4, 36, -3.2, 'gold'); B(-3, 36, -6, 3, 39, -3.6, 'gold@.5'); B(-1.4, 37, -3.6, 1.4, 39.8, -3, '!red'); B(-1.4, 39, -5.8, 1.4, 41.5, -3.8, 'gold@1')
+    B(-9, 8, -7, 9, 28, -4, 'dark.planks'); B(-6, 10, -4, 6, 26, -3, 'red.quilt'); B(-9, 28, -7, 9, 30, -3, 'gold.panel'); B(-3, 30, -7, 3, 33, -3, 'gold.panel'); B(-1, 31, -3, 1, 33, -2.5, 'red@1')
+    for s in (-1, 1): B(s * 8, 8, -7.5, s * 10, 32, -3, 'gold.panel')
     return m
 
 
 def office():
     m = Model('x'); B = m.box; star(B)
-    B(-5, 7, -4, 5, 8, 5, 'steel@-1'); B(-7.4, 8, -4.5, 7.4, 10, 8.4, 'teal.quilt')
-    for s in (-1, 1): B(s * 8.6, 8, -1.5, s * 9.8, 12.6, .5, 'steel'); B(s * 7.4, 8, -1.5, s * 9.8, 9, .5, 'steel'); B(s * 8.5, 12.6, -4, s * 10.8, 13.8, 5, 'char')
+    B(-7, 7, -5, 7, 10, 9, 'steel.quilt')
+    for s in (-1, 1): B(s * 8, 8, -2, s * 10, 12, 0, 'char@1'); B(s * 6, 7, -2, s * 10, 8, 0, 'char@1'); B(s * 8, 12, -4, s * 11, 14, 5, 'char@.6')
     m.xf = [('x', -10, np.array([0, 10, -3.]))]
-    B(-1.2, 6, -5.4, 1.2, 24, -4, 'steel'); B(-6.6, 12, -4, 6.6, 28, -3, 'teal.slats')
-    for s in (-1, 1): B(s * 6, 11, -4.4, s * 7.2, 29, -2.6, 'char@.5')
-    B(-7.2, 28, -4.4, 7.2, 29.4, -2.6, 'char@.5'); B(-7.2, 11, -4.4, 7.2, 12.2, -2.6, 'char@.5')
+    B(-1, 6, -6, 1, 14, -4, 'char@1'); B(-7, 12, -5, 7, 29, -3, 'steel.quilt', faces={'k': 'char@.6'})
     return m
 
 
 # ---------------------------------------------------------------- desk, keyboards, mice, pads
-def desk(top='wood.desk@-.6', leg='char.stripe', led='!blue'):
+def desk(top='plank.planks', leg='wood.bark'):
     m = Model('x'); B = m.box
-    for x in (-22, 0): B(x, 14.25, 5.5, x + 22, 15, 19, top, faces=dict.fromkeys('fklr', 'char' if led else top))
-    if led: B(-22.2, 14.2, 5.4, 22.2, 15.05, 5.8, 'char@.6'); B(-20, 12.9, 18.5, 20, 13.5, 18.7, led)
-    for z0, z1 in ((12.5, 13.5), (17.5, 18.5)): B(-20, 12.6, z0, 20, 14.25, z1, 'steel@-1' if led else top)
+    B(-22, 14, 5.5, 22, 15, 19, top); B(-20, 12, 16, 20, 14, 18, top); B(-22, 14, 5.4, 22, 15, 5.5, top + '@-.6', skip='flrtb')
     for s in (-1, 1):
-        for z in (11, 16.6): B(s * 18.4, -6, z, s * 20.6, 14.25, z + 1.8, leg)
-        B(s * 18.9, 2, 12.8, s * 20.1, 4, 16.6, 'steel' if led else leg)
+        B(s * 21, -6, 15, s * 18, 14, 18, leg); B(s * 21, -6, 8, s * 18, 14, 11, leg); B(s * 20, 11, 11, s * 19, 14, 15, top)
     return m
 
 
-ROWS = [(10.5, [1] * 15), (9.55, [1.5] + [1] * 12 + [1.5]), (8.6, [1.75] + [1] * 11 + [2.25]), (7.65, [2.25] + [1] * 10 + [2.75]), (6.7, [1.6, 1.3, 1.3, 6.2, 1.3, 1.3, 2])]
+ROWS = [(10.1, [1] * 10), (8.9, [1] * 10), (7.7, [1] * 10), (6.5, [1.5, 1.2, 4.6, 1.2, 1.5])]
 
 
-def keyboard(case='char@-.4', cap='char@1.2', mod='blue', wasd='!cyan', space='!blue', top=('!pink', '!blue', '!cyan', '!green', '!amber'), glow='!blue', pad=False):
+def keyboard(case='char', cap='char@2', mod='blue', wasd='cyan', space='blue', top=('pink', 'amber', 'lime', 'cyan', 'blue'), pad=False):
     m = Model('x'); B = m.box
-    B(-7, 15, 6.5, 7, 15.35, 11.5, case, d=2); B(-7.1, 15.08, 6.4, 7.1, 15.22, 11.6, glow)
-    for ri, (z, ws) in enumerate(ROWS):
-        x, k = 6.75, 13.5 / sum(ws)
+    keys = [(7, 14, ws, z) for z, ws in ROWS] + ([(12.4, 4.6, [1] * 3, z) for z, _ in ROWS] if pad else [])      # number pad on the character's left
+    B(-7.2, 15, 6.3, 7.2, 15.4, 11.4, case)
+    if pad: B(7.6, 15, 6.3, 12.6, 15.4, 11.4, case)
+    for n, (x, w0, ws, z) in enumerate(keys):
         for ci, w in enumerate(ws):
-            w *= k; x -= w
-            mat = wasd if (ri, ci) in ((1, 2), (2, 1), (2, 2), (2, 3)) else top[ci // 3] if ri == 0 else space if w > 4 else mod if ci in (0, len(ws) - 1) else cap
-            B(x + .1, 15.35, z - .02, x + w - .1, 16.1 - .05 * ri, z + .8, mat, skip='b', d=2)
-    if pad:                                                                                       # number pad, on the character's left
-        B(7.6, 15, 6.5, 12.2, 15.35, 11.5, case, d=2); B(7.5, 15.08, 6.4, 12.3, 15.22, 11.6, glow)
-        for ri, (z, _) in enumerate(ROWS):
-            for ci in range(4): B(7.9 + ci * 1.05, 15.35, z - .02, 8.75 + ci * 1.05, 16.1 - .05 * ri, z + .8, '!amber' if (ri, ci) == (4, 0) else mod if ri == 0 or ci == 0 else cap, skip='b', d=2)
+            w *= w0 / sum(ws); x -= w
+            mat = (mod if n == 4 or (n, ci) == (7, 0) else cap) if n > 3 else wasd if (n, ci) in ((1, 2), (2, 1), (2, 2), (2, 3)) else top[ci // 2] if n == 0 else space if w > 4 else mod if ci in (0, len(ws) - 1) else cap
+            B(x + .12, 15.4, z, x + w - .12, 16.1, z + 1, mat, skip='b', d=2)
     return m
 
 
-def mouse(body='char', glow='!blue', wheel='!cyan'):
-    m = Model('x'); c = m.pos['mouse'] = (-10, 15.16, 9); g = glow or body + '@-1'
-    M = lambda *a, **k: m.box(a[0] + c[0], a[1] + c[1], a[2] + c[2], a[3] + c[0], a[4] + c[1], a[5] + c[2], a[6], node='mouse', d=2, **k)
-    M(-1.15, 0, -1.8, 1.15, .55, 1.8, body + '@.5'); M(-.95, .55, -1.5, .95, .95, .3, body + '@1'); M(-.95, .55, .3, -.12, .8, 1.7, body + '@1.4'); M(.12, .55, .3, .95, .8, 1.7, body + '@1.4')
-    M(-.15, .5, .7, .15, 1, 1.3, wheel); M(-1.22, .12, -1.6, 1.22, .28, 1.5, g); M(-.4, .95, -1.1, .4, 1, -.5, wheel)
+def mouse(body='char@1', wheel='cyan'):
+    m = Model('x'); c = m.pos['mouse'] = (-10, 15.16, 9)
+    M = lambda *a, **k: m.box(a[0] + c[0], a[1] + c[1], a[2] + c[2], a[3] + c[0], a[4] + c[1], a[5] + c[2], a[6], node='mouse', **k)
+    M(-1.2, 0, -2, 1.2, 1, .4, body); M(-1.2, 0, .4, -.1, .8, 2, body); M(.1, 0, .4, 1.2, .8, 2, body); M(-.3, .2, .4, .3, 1.1, 1.4, wheel)
     return m, M
 
 
 def bear_mouse():                        # a little bear: ears, nose, honey wheel
-    m, M = mouse('fur', None, 'honey')
-    for x in (-.9, .4): M(x, .8, -1.5, x + .5, 1.35, -1.1, 'fur@.4')
-    M(-.2, .6, 1.6, .2, .85, 1.95, 'char@-1')
+    m, M = mouse('fur', 'honey')
+    for x in (-1.2, .5): M(x, 1, -2, x + .7, 1.5, -1.3, 'fur@1')
+    M(-.4, .3, 2, .4, .8, 2.2, 'char')
     return m
 
 
-def pad(mat='char@-.6', edge='!blue', big=False):
-    m = Model('x'); x = 8 if big else -7.3
-    m.box(-14.6, 15, 5.9 if big else 5.95, x, 15.12, 14, mat)
-    if edge: m.box(-14.75, 15, 5.82, x + .12, 15.07, 14.15, edge)
+def pad(mat='char.quilt@1', edge='blue', big=False):      # a carpet
+    m = Model('x'); x = 8 if big else -7.4
+    m.box(-14.6, 15, 5.9, x, 15.12, 14, mat)
+    if edge: m.box(-14.8, 15, 5.8, x + .2, 15.06, 14.2, edge)
     return m
 
 
-# ---------------------------------------------------------------- monitors on arms either side, screens turned to the character (and the camera)
-def monitors(sides=(1, -1), frame='char', edge='!blue', screens=('~char.game', '~char.chat')):
-    m = Model('x')
-    for s, scr in zip(sides, screens):
-        cx, cz = s * 20.5, 1.5; piv = np.array([cx, 0, cz], float)
-        m.xf = [('y', -s * 52, piv)]; B = m.box
-        B(cx - 8, 17.6, cz - 1, cx + 8, 28, cz, frame + '@-.4'); B(cx - 7.5, 18.1, cz, cx + 7.5, 27.5, cz + .12, frame, faces={'f': scr}, d=4); B(cx - 8.1, 17.4, cz - .7, cx + 8.1, 17.7, cz - .3, edge)
-        B(cx - 1.2, 16, cz - .9, cx + 1.2, 17.6, cz - .1, 'steel')                                  # neck under the screen, never in front of it
-        m.xf = []
-        B(cx - 1, 15.3, cz - 1, cx + 1, 16.1, cz + 5.5, 'steel'); B(cx - 2, 14.6, cz + 4, cx + 2, 15.3, cz + 6.5, 'steel@-.6')
+# ---------------------------------------------------------------- monitors at the far edge, screens towards the character (-Z)
+def monitors(n=1, frame='char@.6', logo='lime'):
+    m = Model('x'); hw = 11 if n == 1 else 8.5
+    for s in (0,) if n == 1 else (1, -1):
+        cx = s * 9; m.xf = [('y', s * 12, np.array([0, 0, 18.]))]
+        B = lambda x0, y0, z0, x1, y1, z1, *a, **k: m.box(x0 + cx, y0, z0, x1 + cx, y1, z1, *a, **k)
+        B(-hw, 17, 17.2, hw, 29, 18.6, frame)
+        B(1 - hw, 18, 17, hw - 1, 28, 17.2, frame, faces={'k': '~chatview' if s < 0 else '~mcview'}, d=2)
+        for y in (17, 28): B(-hw, y, 16.6, hw, y + 1, 17.2, frame)
+        for x in (-hw, hw - 1): B(x, 18, 16.6, x + 1, 28, 17.2, frame)
+        B(-5, 19, 18.6, 5, 27, 19.6, frame)                                             # back: vents, logo, stand
+        for y in (20, 22): B(-3, y, 19.6, 3, y + 1, 19.65, 'char@-1')
+        B(-1.5, 24, 19.6, 1.5, 26, 19.8, logo)
+        B(-1.5, 15.5, 18, 1.5, 20, 19.2, 'steel'); B(-4, 15, 16.4, 4, 15.6, 19.2, 'steel')
+    m.xf = []; c = m.pos['webcam'] = (0, 29, 17.8)
+    W = lambda *a: m.box(a[0], a[1] + c[1], a[2] + c[2], a[3], a[4] + c[1], a[5] + c[2], a[6], node='webcam')
+    W(-1, 0, -1, 1, .5, 1, 'char'); W(-1.5, .5, -1, 1.5, 2.5, 1, frame); W(-.5, 1, -1.4, .5, 2, -1, 'char@-2'); W(1, 2, -1.1, 1.3, 2.3, -1, '!red')
     return m
 
 
@@ -157,36 +166,33 @@ def monitors(sides=(1, -1), frame='char', edge='!blue', screens=('~char.game', '
 def item(kind):
     m = Model('x'); x, z = 15.2, 8.6; B = lambda *a, **k: m.box(a[0] + x, a[1] + 15, a[2] + z, a[3] + x, a[4] + 15, a[5] + z, *a[6:], **k)
     if kind == 'plant':
-        B(-1.3, 0, -1.3, 1.3, 2.2, 1.3, 'orange.slats@-.6'); B(-1.5, 1.8, -1.5, 1.5, 2.4, 1.5, 'orange'); B(-1.2, 2.2, -1.2, 1.2, 2.5, 1.2, 'dark', skip='b')
-        for a in range(6): m.box(x - .6, 17.2, z - .2, x + .6, 20.6 + a % 2, z + .2, 'leaf', rot=[('x', -28, np.array([x, 17.2, z])), ('y', a * 60, np.array([x, 0, z]))])
-        B(-.9, 2.4, -.9, .9, 4.4, .9, 'leaf@.5')
+        B(-1.5, 0, -1.5, 1.5, 2.5, 1.5, 'copper'); B(-1, 2.5, -1, 1, 2.6, 1, 'dark'); B(-.4, 2.5, -.4, .4, 4, .4, 'wood'); B(-2, 3.6, -2, 2, 7, 2, 'leaf.leaf'); B(-1, 7, -1, 1, 8, 1, 'leaf.leaf@.5')
     elif kind == 'bear':
         B(-1.1, 0, -.8, 1.1, 2, .8, 'blue'); B(-1.3, 2, -1, 1.3, 4.2, 1, 'fur'); B(-1.3, 4.2, -.4, -.5, 4.8, .2, 'fur@.4'); B(.5, 4.2, -.4, 1.3, 4.8, .2, 'fur@.4'); B(-.4, 2.6, 1, .4, 3.1, 1.2, 'char@-1')
         for e in (-.9, .4): B(e, 3.2, 1, e + .5, 3.8, 1.04, 'white@1')
         for e in (-1.1, .2): B(e, 0, .8, e + .9, .7, 2, 'cream')
     elif kind == 'headset':
         B(-1.8, 0, -1.2, 1.8, .4, 1.2, 'char'); B(-.3, .4, -.3, .3, 5, .3, 'steel'); B(-1.8, 5, -.4, 1.8, 5.6, .4, 'blue')
-        for s in (-1, 1): B(s * 1.5, 2.2, -1, s * 2.4, 5, 1, 'char@.4'); B(s * 2.4, 2.8, -.6, s * 2.5, 4.4, .6, '!blue')
+        for s in (-1, 1): B(s * 1.5, 2.2, -1, s * 2.4, 5, 1, 'char@.4'); B(s * 2.4, 2.8, -.6, s * 2.5, 4.4, .6, 'cyan')
     elif kind == 'lamp':
-        B(-1.6, 0, -1.6, 1.6, .5, 1.6, 'steel@-.5'); B(-.3, .5, -.3, .3, 4, .3, 'steel'); B(-1.7, 4, -1.7, 1.7, 6.6, 1.7, '!amber.lamp'); B(-1.9, 6.4, -1.9, 1.9, 6.9, 1.9, 'dark')
+        B(-1.5, 0, -1.5, 1.5, .5, 1.5, 'slate'); B(-1.2, .5, -1.2, 1.2, 3.6, 1.2, '!amber.lamp@-1'); B(-1.5, 3.6, -1.5, 1.5, 4.2, 1.5, 'slate'); B(-1, 4.2, -1, 1, 5, 1, 'slate')      # lantern
     elif kind == 'honey':
-        B(-1.4, 0, -1.4, 1.4, 3, 1.4, 'honey'); B(-1.5, 3, -1.5, 1.5, 3.7, 1.5, 'cream.plaid'); B(-.9, .8, 1.4, .9, 2.2, 1.45, 'cream')
+        B(-1.4, 0, -1.4, 1.4, 3, 1.4, 'honey'); B(-1.5, 3, -1.5, 1.5, 3.7, 1.5, 'dark'); B(-.9, .8, 1.4, .9, 2.2, 1.45, 'cream')
     elif kind == 'can':
-        B(-.9, 0, -.9, .9, 3.6, .9, 'green.stripe@-.8', faces={'t': 'steel@1'}); B(-.7, 3.6, -.7, .7, 3.8, .7, 'steel@1.2')
+        B(-.9, 0, -.9, .9, 3.6, .9, 'lime', faces={'t': 'steel@1'}); B(-.7, 3.6, -.7, .7, 3.8, .7, 'steel@1.2')
     return m
 
 
-CHAIRS = dict(racing_blue={}, racing_red=dict(blue='red'), racing_pink=dict(blue='pink', char='white'), racing_green=dict(blue='leaf'), racing_honey=dict(blue='honey', char='dark'))
+CHAIRS = dict(racing_blue={}, racing_red=dict(blue='red'), racing_pink=dict(blue='pink', char='white'), racing_green=dict(blue='lime'), racing_honey=dict(blue='honey', char='dark'))
 if __name__ == '__main__':
-    for k, sw in CHAIRS.items(): save('chair_' + k, chair, **sw)
+    for k, sw in CHAIRS.items(): save('chair_' + k, racing, **sw)
     save('chair_armchair', armchair); save('chair_throne', throne); save('chair_office', office)
-    save('desk_wood', desk); save('desk_dark', lambda: desk('char@.4', led='!pink')); save('desk_white', lambda: desk('white@-.6', 'white.stripe@-1', '!cyan')); save('desk_log', lambda: desk('dark.planks@.6', 'dark', None))
+    save('desk_wood', desk); save('desk_dark', lambda: desk('dark.planks', 'dark.bark')); save('desk_white', lambda: desk('white.panel', 'plank.planks')); save('desk_log', lambda: desk('wood.planks', 'bark.bark'))
     save('keyboard_rgb', keyboard); save('keyboard_numpad', lambda: keyboard(pad=True))
-    save('keyboard_white', lambda: keyboard('white@-1', 'white@1', 'pink', '!pink', 'white@1', ('!pink',) * 5, '!pink'))
-    save('keyboard_honey', lambda: keyboard('dark', 'cream@.8', 'honey', 'honey@1', 'honey', ('cream@.4',) * 5, 'fur'))
-    save('keyboard_retro', lambda: keyboard('cream@-.6', 'cream@1', 'steel@.8', 'cream@1', 'cream@1', ('steel@1', 'cream@1', 'steel@1', 'cream@1', 'red'), 'cream@-1.4'))
-    save('mouse_rgb', lambda: mouse()[0]); save('mouse_white', lambda: mouse('white', '!pink', '!pink')[0]); save('mouse_red', lambda: mouse('red', '!amber', '!amber')[0]); save('mouse_bear', bear_mouse)
-    save('pad_glow', pad); save('pad_big', lambda: pad('char.quilt@-.6', '!blue', True)); save('pad_red', lambda: pad('red.plaid', None)); save('pad_grass', lambda: pad('leaf', 'fur', True)); save('pad_white', lambda: pad('white@-.4', '!pink', True))
-    save('monitors_two', monitors); save('monitors_left', lambda: monitors((-1,), screens=('~char.game',))); save('monitors_right', lambda: monitors((1,), screens=('~char.game',)))
-    save('monitors_white', lambda: monitors(frame='white', edge='!pink'))
+    save('keyboard_white', lambda: keyboard('white@-1', 'white', 'pink', 'pink', 'pink', ('white',) * 5))
+    save('keyboard_honey', lambda: keyboard('dark', 'cream', 'honey', 'gold', 'honey', ('cream@.4',) * 5))
+    save('keyboard_retro', lambda: keyboard('cream@-1', 'cream', 'steel@.8', 'cream', 'cream', ('steel', 'cream', 'steel', 'cream', 'red')))
+    save('mouse_rgb', lambda: mouse()[0]); save('mouse_white', lambda: mouse('white', 'pink')[0]); save('mouse_red', lambda: mouse('red', 'char')[0]); save('mouse_bear', bear_mouse)
+    save('pad_glow', pad); save('pad_big', lambda: pad(big=True)); save('pad_red', lambda: pad('red.plaid', 'red')); save('pad_grass', lambda: pad('leaf.quilt@.5', 'fur', True)); save('pad_white', lambda: pad('white.quilt', 'pink', True))
+    for n in (1, 2): save(f'monitors_front{n}', lambda: monitors(n)); save(f'monitors_front{n}_white', lambda: monitors(n, 'white@-.3', 'pink'))
     for k in ('plant', 'bear', 'headset', 'lamp', 'honey', 'can'): save('item_' + k, lambda: item(k))

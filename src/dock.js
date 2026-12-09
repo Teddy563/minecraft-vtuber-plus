@@ -7,7 +7,7 @@ import { GEAR } from './gear.js';
 const TABS = {   // id: [side, label, block icon, heading, button groups, settings folders] (both matched by the start of their title)
   cam: ['l', 'Webcam', 'observer_front', 'Webcam & tracking', ['Tracking quality'], ['Face tracking', 'Mouth', 'Arm & hand', 'Body tracking', 'Full body']],
   rooms: ['l', 'Rooms', 'grass_block_side', 'Rooms & cameras', ['Background', 'Camera angles'], ['Scene', '🎥 Cameras']],
-  desk: ['l', 'Desk', 'crafting_table_front', 'Streamer desk', ['🎮', ...Object.values(GEAR).map(([t]) => t), 'Pose'], ['Body lock']],
+  desk: ['l', 'Desk', 'crafting_table_front', 'Streamer desk', ['🎮', 'Desk cameras', ...Object.values(GEAR).map(([t]) => t), 'Pose'], ['Body lock']],
   presets: ['l', 'Presets', 'bookshelf', 'My presets', [], []],
   face: ['r', 'Faces', 'carved_pumpkin', 'Faces & eyes', ['Eyes', '⌨', 'Faces'], ['Expressions', 'Moods']],
   body: ['r', 'Look', 'blue_wool', 'Character', ['Physics'], ['Skin', 'Model', 'Nametag']],
@@ -86,9 +86,9 @@ export function buildDock(app) {
   }
   function fillLight(page) {
     const K = () => s().record.look, look = () => { Object.assign(K(), { preview: true, obs: true }); app.applyLook(); }, lights = () => app.applyLighting();
-    const set = (kind, o) => () => { if (kind) app.renderLookPreset(kind); Object.assign(K(), { brightness: 1 }, o); look(); app.refreshGui(); app.save(); };
-    page.append(el('h3', '', 'Look'), row(btn('Trailer', 'Soft, calm colours like a Minecraft trailer', set('trailer', { contrast: 1, saturation: 0.96, gamma: 1 }), null, 'go'),
-      btn('Softest', 'The least vibrant', set('trailer', { contrast: 0.9, saturation: 0.72, gamma: 1.05 })), btn('Natural', 'Colours as drawn', set('studio', { contrast: 1, saturation: 1, gamma: 1 })), btn('Punchy', 'Bright thumbnail colours', set('thumb', { contrast: 1, saturation: 1, gamma: 1 }))),
+    const set = (kind, o) => () => { if (kind) app.renderLookPreset(kind); Object.assign(K(), o); look(); app.refreshGui(); app.save(); };
+    page.append(el('h3', '', 'Look'), row(btn('Trailer', 'Soft, calm colours like a Minecraft trailer', set('trailer'), null, 'go'),
+      btn('Softest', 'The least vibrant', set('trailer', { contrast: 0.94, saturation: 0.76, gamma: 1.05 })), btn('Natural', 'Studio lights: colours as drawn in your skin', set('studio')), btn('Punchy', 'Bright thumbnail colours', set('thumb'))),
       el('h3', '', 'Picture (screen, recording and OBS)'), slider('Contrast', 'Double-click: back to 1', K, 'contrast', 0.5, 1.5, look), slider('Colour', 'How vibrant', K, 'saturation', 0, 2, look), slider('Brightness', '', K, 'brightness', 0.5, 1.5, look), slider('Lift shadows', '', K, 'gamma', 0.5, 2, look),
       el('h3', '', 'Light'), slider('Light strength', '', () => s().lighting, 'exposure', 0.2, 2.5, lights), slider('Room brightness', 'Desk rooms and imported maps', () => s().scene, 'mapBrightness', 0.2, 2, () => app.applyScene()));
   }
