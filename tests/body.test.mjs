@@ -11,7 +11,7 @@ writeFileSync(join(tmp, 'mp.js'), 'export const FaceLandmarker = {}, PoseLandmar
 for (const f of ['arms.js', 'legs.js', 'settings.js']) copyFileSync(join(repo, 'src', f), join(tmp, f));
 writeFileSync(join(tmp, 'tracking.js'), readFileSync(join(repo, 'src', 'tracking.js'), 'utf8').replace('@mediapipe/tasks-vision', './mp.js'));
 process.on('exit', () => rmSync(tmp, { recursive: true, force: true }));
-const { BodyFilter } = await import(pathToFileURL(join(tmp, 'arms.js')).href);
+const { ArmFilter, BodyFilter } = await import(pathToFileURL(join(tmp, 'arms.js')).href);
 const { LegFilter } = await import(pathToFileURL(join(tmp, 'legs.js')).href);
 const { DEFAULTS } = await import(pathToFileURL(join(tmp, 'settings.js')).href);
 const assert = (c, m) => { if (!c) throw new Error(m); };
@@ -120,4 +120,24 @@ near(bs.spin, 0, 0.05, 'face back: spun back');
 const BC = new BodyFilter(); let bc;
 for (let i = 0; i < 120; i++) { const fr = facing(0.05); for (const j of [0, 2, 5]) fr.img[j].y = -0.2; bc = BC.update(fr.img, fr.wld, S, 1 / 30); }
 near(bc.spin, 0, 0.01, 'head out of frame: no spin');
+// Palm turn: with the elbow bent, turning the hand twists the forearm (and never past a wrist's range); off = no twist.
+{
+  const run = (knuckles, on = true) => {
+    const st = DEFAULTS(), f = new ArmFilter(); st.arms.handTwist = on; st.tracking.mirror = false;
+    let out;
+    for (let k = 0; k < 40; k++) {
+      const { img, wld } = (() => { const img = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, z: 0, visibility: 0.95 })), wld = img.map(() => ({ x: 0, y: 0, z: 0 })); return { img, wld }; })();
+      const set = (i, x, y, z) => { wld[i] = { x, y, z }; };
+      set(11, 0.19, -0.5, 0); set(13, 0.19, -0.22, 0); set(15, 0.19, -0.22, -0.25);   // upper arm down, forearm at the camera
+      set(19, 0.19 + knuckles[0] * 0.03, -0.22 + knuckles[1] * 0.03, -0.3); set(17, 0.19 - knuckles[0] * 0.03, -0.22 - knuckles[1] * 0.03, -0.3);
+      img[0] = { x: 0.5, y: 0.05, z: 0, visibility: 0.95 }; img[11] = { x: 0.6, y: 0.3, z: 0, visibility: 0.95 }; img[13] = img[15] = img[17] = img[19] = { x: 0.6, y: 0.6, z: 0, visibility: 0.95 };
+      out = f.update(img, wld, st, 1 / 30).left;
+    }
+    return out.qe.clone();
+  };
+  const deg = (a, b) => a.angleTo(b) * 180 / Math.PI, up = run([0, -1]), side = run([1, 0]), down = run([0, 1]);
+  near(deg(up, side), 90, 8, 'palm turned a quarter twists the forearm a quarter');
+  assert(deg(run([0, -1], false), run([1, 0], false)) < 1, 'palm turn off: no twist');
+  assert(deg(up, down) < 130, 'palm turn stays in range');
+}
 console.log('body ok');

@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { composeState, eyeLayout } from './faces.js';
 import { EyeLayer } from './eyes.js';
 import { Nametag } from './nametag.js';
-import { Dangles, detectEars, detectRopes, editPixels } from './dangle.js';
+import { Dangles, detectEars, detectHood, detectNose, detectRopes, editPixels } from './dangle.js';
 
 /**
  * The six faces of a Minecraft "box UV" part of size W×H×D texels.
@@ -364,7 +364,7 @@ export class Avatar {
     this.desk = 0;
     // Sits in world space (added to the scene by the host), positioned each frame from the head pivot.
     this.nametag = new Nametag();
-    this.dangles = new Dangles();   // springy ears, hanging hoodie strings
+    this.dangles = new Dangles();   // springy ears, hanging hoodie strings, 3D hood, nose
   }
 
   build(skin, settings) {
@@ -393,8 +393,11 @@ export class Avatar {
     // Ears and hoodie strings the skin draws become their own moving meshes: take their pixels out of the head / body.
     const ears = m.ears3d && m.showOuter && m.outerStyle === 'voxel' ? detectEars(skin.data, faceSpecs(8, 8, 8)) : null;
     const ropes = m.ropes3d ? detectRopes(skin.data) : [];
-    this.earPixels = ears?.pixels || [];
-    const bodySkin = ropes.length ? { ...skin, data: editPixels(skin.data, ropes.flatMap((r) => r.edits)) } : skin;
+    const nose = m.nose3d && m.showOuter && m.outerStyle === 'voxel' ? detectNose(skin.data) : null;
+    const hood = m.hood3d && m.showOuter && m.outerStyle === 'voxel' ? detectHood(skin.data) : null;
+    this.movedPixels = [...(ears?.pixels || []), ...(nose?.pixels || [])];
+    const edits = [...ropes.flatMap((r) => r.edits), ...(hood?.edits || [])];
+    const bodySkin = edits.length ? { ...skin, data: editPixels(skin.data, edits) } : skin;
     this.invalidateFaces();
     // Elbow joint: the row (counted from the shoulder, 0 = top) that stretches.
     // Arm groups pivot at the shoulder; the arm's top is at y = 2.
@@ -436,7 +439,7 @@ export class Avatar {
       this.groups[name].add(mesh);
     }
     this.setFace({ eyeR: false, eyeL: false, mouth: 0 });
-    this.dangles.build({ ears, ropes, head: this.groups.head, body: this.groups.body, t: m.outerThickness * defs.head.inflate, ropeLength: m.ropeLength, material: this.currentMaterial() });
+    this.dangles.build({ img: skin.data, ears, ropes, nose, hood, head: this.groups.head, body: this.groups.body, t: m.outerThickness * defs.head.inflate, ropeLength: m.ropeLength, material: this.currentMaterial() });
     this.applyMaterial(settings);
     this.groups.rightLeg.visible = this.groups.leftLeg.visible = m.showLegs;
     this.root.scale.setScalar(m.scale);
@@ -498,7 +501,7 @@ export class Avatar {
     let geo = this.faceCache.get(key);
     if (!geo) {
       let data = composeState(this.skin, this.settings, state);
-      if (this.earPixels?.length) data = editPixels(data, this.earPixels.map(([x, y]) => ({ x, y, c: [0, 0, 0, 0] })));
+      if (this.movedPixels?.length) data = editPixels(data, this.movedPixels.map(([x, y]) => ({ x, y, c: [0, 0, 0, 0] })));
       geo = buildPart(this.headDef, { ...this.skin, data }, this.headOpts);
       this.faceCache.set(key, geo);
     }
@@ -508,16 +511,33 @@ export class Avatar {
 
   /** pose: { headYaw, headPitch, headRoll, lean, blinkL, blinkR, mouthLevel, talk, t } */
   /** Hand centre in torso space (arms pivot at the shoulder; the hand is the bottom ~3 px of the 12 px arm). */
-  handAt(grp, side, out) {
+  handAt(grp, side, out, len = 8.5) {
     const eb = this.elbows?.[side], sp = this.armSplit ?? -3.5;
-    if (eb) out.set(0, -8.5 - sp, 0).applyQuaternion(eb.quaternion).add(_hv.set(0, sp, 0));
-    else out.set(0, -8.5, 0);
+    if (eb) out.set(0, -len - sp, 0).applyQuaternion(eb.quaternion).add(eb.position);
+    else out.set(0, -len, 0);
     return out.applyQuaternion(grp.quaternion).add(grp.position);
+  }
+  /**
+   * Elbow hinge: slides from the middle of the arm to its inner edge as the arm closes, so the forearm folds
+   * flat against the upper arm instead of cutting through it. The forearm's own twist (palm turn) doesn't matter.
+   */
+  hingeElbows() {
+    for (const bone of Object.values(this.elbows || {})) {
+      const d = _hA.set(0, -1, 0).applyQuaternion(bone.quaternion), bend = Math.acos(Math.max(-1, Math.min(1, -d.y)));
+      const k = THREE.MathUtils.smoothstep(bend, 0.8, 2.1) * 1.5;   // px: most of the way to the inner edge (all the way stretches the elbow too much)
+      bone.position.set(0, this.armSplit, 0);
+      const l = Math.hypot(d.x, d.z);
+      if (k < 0.001 || l < 1e-4) continue;
+      const p = _hB.set(d.x / l * k * (Math.abs(d.x) > Math.abs(d.z) ? this.armW / 4 : 1), 0, d.z / l * k);
+      _emoQ.setFromUnitVectors(_hS.set(0, -1, 0), d);   // the bend without the twist
+      bone.position.add(p).sub(_hV.copy(p).applyQuaternion(_emoQ));
+    }
   }
   /**
    * Hands vs head and each other (torso space, head box ±4 px around x / z, y 12..20):
    * - a hand inside the head is swung out of it: behind the head when it came from the back half, in front of the face
    *   (palm on the face) when it came from the front;
+   * - a hand or wrist inside the chest is pushed out through its nearest face;
    * - two hands close together in front of the chest (a clap) are pulled the last few pixels so they really touch.
    */
   handContacts(g) {
@@ -535,6 +555,17 @@ export class Avatar {
         const v = _hV.subVectors(H, grp.position), n = _hN.crossVectors(v, _hS.set(...push));
         if (n.lengthSq() < 1e-6) n.set(1, 0, 0);
         grp.quaternion.premultiply(_emoQ.setFromAxisAngle(n.normalize(), 0.05));
+      }
+    }
+    for (const [grp, side] of [[g.rightArm, 'right'], [g.leftArm, 'left']]) for (const len of [6, 8.5]) {   // chest: wrist, hand
+      let push = null;
+      for (let i = 0; i < 60; i++) {
+        const H = this.handAt(grp, side, _hA, len);
+        if (!(Math.abs(H.x) < 4.9 && H.y > -1 && H.y < 11 && Math.abs(H.z) < 4.1)) break;
+        push ||= 4.9 - Math.abs(H.x) < Math.min(4.1 - H.z, 4.1 + H.z + 0.6) ? [Math.sign(H.x) || 1, 0, 0] : [0, 0, H.z > -0.3 ? 1 : -1];
+        const v = _hV.subVectors(H, grp.position), n = _hN.crossVectors(v, _hS.set(...push));
+        if (n.lengthSq() < 1e-6) break;
+        grp.quaternion.premultiply(_emoQ.setFromAxisAngle(n.normalize(), 0.02));
       }
     }
     const aw = this.armW || 4, R = this.handAt(g.rightArm, 'right', _hA), L = this.handAt(g.leftArm, 'left', _hB);
@@ -800,6 +831,7 @@ export class Avatar {
       const allow = 0.08 + 0.95 * Math.max(0, d.z);
       if (inward > allow) grp.quaternion.premultiply(_emoQ.setFromAxisAngle(_Z_AXIS, -side * (Math.asin(Math.min(1, inward)) - Math.asin(Math.min(1, allow)))));
     }
+    this.hingeElbows();
     if (a.armCollide !== false) this.handContacts(g);
     // Eyes handled by the 3D eye layer don't need texture patches; the rest fall back to the texture.
     const E = pose.noEyeLayer ? null : this.eyes;
@@ -836,7 +868,7 @@ export class Avatar {
       lookX: both ? 0 : Math.round(pose.lookX || 0), lookY: both ? 0 : Math.round(pose.lookY || 0), brow: both ? 0 : Math.round(pose.brow || 0),
       skipCols: E?.cols,
     });
-    this.dangles.update(dt, this.root, this.root.scale.x, settings.model.earSwing, settings.model.ropeSwing);
+    this.dangles.update(dt, this.root, this.root.scale.x, settings.model, { t, talk, mood: pose.mood });
   }
 
   /** Place the nametag in world space. Must run after update() and before render(). */

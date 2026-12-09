@@ -43,7 +43,7 @@ const rad = THREE.MathUtils.degToRad;
 export const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
 const _r = new THREE.Vector3(), _prev = new THREE.Vector3(), _Sd = new THREE.Vector3(), _Ed = new THREE.Vector3(), _Wd = new THREE.Vector3();
 const _ax = new THREE.Vector3(), _ud = new THREE.Vector3(), _fd = new THREE.Vector3();
-const BETA = 5, MAX_BEND = rad(150), SNAP_LO = rad(10), SNAP_HI = rad(24), INWARD = -0.35;
+const BETA = 5, MAX_BEND = rad(150), MAX_TWIST = rad(110), SNAP_LO = rad(10), SNAP_HI = rad(24), INWARD = -0.35;
 
 // Gesture assist: clean directions an extended arm is pulled towards (avatar-left; x is mirrored for the right arm).
 const R2 = Math.SQRT1_2;
@@ -120,9 +120,11 @@ export class ArmFilter {
 
   /** One-Euro filtered, unwrapped twist angle (no flips when the hand passes +-180 degrees). */
   twist(a, ang, dtF, mc) {
-    if (!a.twInit) { a.tw = ang; a.twInit = true; a.twEu.x = ang; a.twEu.dx = 0; return ang; }
+    if (!a.twInit) { a.tw = ang; a.twInit = true; a.twEu.x = ang; a.twEu.dx = 0; return clampN(ang, -MAX_TWIST, MAX_TWIST); }
     ang += 2 * Math.PI * Math.round((a.tw - ang) / (2 * Math.PI));
-    return (a.tw = a.twEu.step(ang, dtF, mc * 0.7, 1));
+    a.tw = a.twEu.step(ang, dtF, mc * 0.7, 1);
+    if (Math.abs(a.tw) > Math.PI + 0.5) { const full = 2 * Math.PI * Math.sign(a.tw); a.tw -= full; a.twEu.x -= full; }   // went all the way round: never stuck at the limit
+    return clampN(a.tw, -MAX_TWIST, MAX_TWIST);
   }
 
   /** image: normalised landmarks (for visibility), world: 3D landmarks in metres. */

@@ -18,7 +18,7 @@ export const DEFAULT_CAMERAS = () => [
 ];
 
 
-export const SETTINGS_VERSION = 14;
+export const SETTINGS_VERSION = 15;
 
 export const DEFAULTS = () => ({
   version: SETTINGS_VERSION,
@@ -35,6 +35,7 @@ export const DEFAULTS = () => ({
     hood3d: true,            // hood pixels on the jacket's back get extra depth (reads as a hood behind the neck)
     ears3d: true, earSwing: 1,      // ears drawn on the skin's hat layer bounce and flop with the head (swing 0 = stiff)
     ropes3d: true, ropeSwing: 1, ropeLength: 1.35,   // painted hoodie strings become 3D ropes with gravity (length x the painted one)
+    nose3d: true, noseMove: 1,      // nose drawn on the hat layer sniffs now and then and wiggles while talking
     shading: 'lit',          // lit | unlit
     roughness: 0.85,
     showLegs: true,
@@ -309,6 +310,7 @@ const STEPS = {
   12: (o) => drop(o.emotes, 'angryTh', 'confusedTh', 'suspiciousTh'),   // brow moods measured from the resting face: lower thresholds
   13: (o) => drop(o.body, 'maxTilt'),   // full body tilt: 5 -> 30 degrees
   14: (o) => { if (o.tracking && !(o.tracking.returnAfter > 0)) delete o.tracking.returnAfter; },   // face lost -> idle head after 1.5 s
+  15: (o) => drop(o.arms, 'handTwist'),   // palm rotation back on (steadier now, limited to a real wrist's range)
 };
 function migrate(saved) {
   if (!saved || typeof saved !== 'object' || (saved.version || 0) >= SETTINGS_VERSION) return saved;
