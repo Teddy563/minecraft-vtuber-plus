@@ -35,6 +35,7 @@ export const DEFAULTS = () => ({
     hood3d: true,            // hood pixels on the jacket's back get extra depth (reads as a hood behind the neck)
     ears3d: true, earSwing: 1,      // ears drawn on the skin's hat layer bounce and flop with the head (swing 0 = stiff)
     ropes3d: true, ropeSwing: 1, ropeLength: 1.1,   // painted hoodie strings become 3D ropes with gravity (length x the painted one)
+    noseTalk: 'speech',     // nose while talking: 'speech' (bounces with your voice) | 'lift' (small rise) | 'off'
     nose3d: true, noseMove: 1,      // nose drawn on the hat layer lifts a little while talking
     shading: 'lit',          // lit | unlit
     roughness: 0.85,
@@ -127,6 +128,7 @@ export const DEFAULTS = () => ({
     armR: [0, 0, 0, 5], armL: [0, 0, 0, 5],   // [forward(-)/back, forearm twist, out(-R / +L), elbow deg]
     legR: [0, -0.04, 0], legL: [0, 0.04, 0],  // [swing (- forward), splay, knee deg]
     lean: 0, fwd: 0, roll: 0, yaw: 0, turn: 0, x: 0, z: 0, sit: 0,
+    trackBody: true,         // the locked body still turns and leans with you (added to the set pose); legs and place stay locked
     trackArms: false,        // desk mode: webcam-tracked arms override the set arm pose while they are in view
     idle: false,             // custom idle: loop the recorded idle clip (/clips/idle.json) while tracking is idle
     idleAfter: 2,            // seconds without a face (or webcam off) before the custom idle fades in
@@ -165,7 +167,13 @@ export const DEFAULTS = () => ({
     surpriseJaw: 0.45,       // open-mouth surprise: jawOpen held >= 250 ms (or a fast wide open while the mic is quiet)
     surpriseJawTalk: 0.7,    // same, but while the mic hears speech
     smileTh: 0.55, frownTh: 0.4, wideTh: 0.5, angryTh: 0.3, confusedTh: 0.25, suspiciousTh: 0.35, browUpTh: 0.3, moodHold: 450,   // brow values are measured from your resting face
-    hotkeys: true,           // 1-4 moods, 5-8 body emotes
+    hotkeys: true,           // face key combos, 5-8 body emotes
+    faceHold: true,          // face keys: true = shown while held, false = tap to switch on / off
+    keys: {                  // face key combos (KeyboardEvent.code), set in the quick panel
+      happy: ['KeyF', 'Digit1'], sad: ['KeyF', 'Digit2'], angry: ['KeyF', 'Digit3'], surprised: ['KeyF', 'Digit4'],
+      confused: ['KeyF', 'Digit5'], suspicious: ['KeyF', 'Digit6'], shocked: ['KeyF', 'Digit7'], excited: ['KeyF', 'Digit8'],
+      curious: ['KeyF', 'Digit9'], sleepy: ['KeyF', 'Digit0'], smug: ['KeyF', 'Minus'], nose: ['KeyF', 'KeyN'],
+    },
   },
   obs: {
     transparent: true,       // OBS overlay ignores the background and shows only the model

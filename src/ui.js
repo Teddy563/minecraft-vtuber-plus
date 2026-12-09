@@ -1,4 +1,5 @@
-import { HOLD_FACES } from './model.js';
+import { FACES, comboText } from './hotkeys.js';
+import { DEFAULTS } from './settings.js';
 // Settings panel (lil-gui). Every change writes into app.settings and calls back into the app.
 import GUI from 'lil-gui';
 import { rigFromSpec } from './motion.js';
@@ -34,7 +35,8 @@ export function buildGui(app) {
   fModel.add(s.model, 'hood3d').name('3D hood (jacket back)').onChange(rebuild);
   fModel.add(s.model, 'ears3d').name('Ears move (physics)').onChange(rebuild);
   fModel.add(s.model, 'earSwing', 0, 3, 0.05).name('Ear swing').onChange(() => app.save());
-  fModel.add(s.model, 'nose3d').name('Nose moves').onChange(rebuild);
+  fModel.add(s.model, 'nose3d').name('3D nose').onChange(rebuild);
+  fModel.add(s.model, 'noseTalk', { 'With your voice': 'speech', 'Soft lift': 'lift', Off: 'off' }).name('Nose while talking').onChange(() => app.save());
   fModel.add(s.model, 'noseMove', 0, 3, 0.05).name('Nose movement').onChange(() => app.save());
   fModel.add(s.model, 'ropes3d').name('3D hoodie strings (physics)').onChange(rebuild);
   fModel.add(s.model, 'ropeSwing', 0, 3, 0.05).name('String swing').onChange(() => app.save());
@@ -192,13 +194,14 @@ export function buildGui(app) {
 
   // ---- Body lock & pose setup: arms / legs / body posed by hand, the head, face and mouth stay tracked
   const R = s.rig, fRig = gui.addFolder('Body lock & pose setup');
-  fRig.add(R, 'lock').name('🔒 Lock body (only head + face move)').onChange(save);
+  fRig.add(R, 'lock').name('🔒 Lock body pose').onChange(save);
+  fRig.add(R, 'trackBody').name('🔄 Locked body still turns with you').onChange(save);
   fRig.add(R, 'trackArms').name('✋ Tracked arms override the pose').onChange(save);
   fRig.add(R, 'sway', 0, 2, 0.05).name('Idle sway').onChange(save);
   fRig.add({ go: () => app.recordIdle(10) }, 'go').name('⏺ Record custom idle (10 s)');
   fRig.add(R, 'idle').name('💤 Custom idle when tracking is idle').onChange((v) => app.toggleIdle(v));
   fRig.add(R, 'idleAfter', 0.5, 10, 0.5).name('Idle starts after (s without face)').onChange(save);
-  fRig.add({ go: () => app.deskMode() }, 'go').name('🖥 Desk mode (typing arms, body still)');
+  fRig.add({ go: () => app.deskMode() }, 'go').name('🖥 Desk mode (typing arms)');
   const rigPick = { pose: '' }, rigCtl = fRig.add(rigPick, 'pose', ['']).name('Start from pose');
   Promise.all([fetch('/pngtuber/poses.json').then((r) => r.json()), fetch('/pngtuber/thumbs.json').then((r) => r.json())]).then(([P, T]) => {
     const specs = { ...Object.fromEntries(P.poses.map((p) => [p.id, p.spec])), ...Object.fromEntries(Object.entries(T.bodies).map(([k, v]) => ['body: ' + k, v])) };
@@ -261,9 +264,9 @@ export function buildGui(app) {
   fAnim.add(s.animation, 'elbowBend', 0, 120, 1).name('Resting elbow bend (°)').onChange(save);
   fAnim.close();
 
-  // ---- Moods & emotes (keys: 1 happy, 2 sad, 3 angry, 4 surprised, 9 confused, - suspicious, 0 clears; 5 wave, 6 nod, 7 headbang, 8 dance)
+  // ---- Moods & emotes (face combos: see hotkeys.js; keys: 0 clears; 5 wave, 6 nod, 7 headbang, 8 dance)
   const fEmo = gui.addFolder('Moods & emotes');
-  fEmo.add(s.emotes, 'hotkeys').name('Number-key hotkeys').onChange(save);
+  fEmo.add(s.emotes, 'hotkeys').name('Face + emote hotkeys').onChange(save);
   fEmo.add(s.emotes, 'moodFromFace').name('Detect mood from webcam').onChange(save);
   fEmo.add(s.emotes, 'smileTh', 0.1, 0.9, 0.01).name('Happy: smile needed').onChange(save);
   fEmo.add(s.emotes, 'frownTh', 0.1, 0.9, 0.01).name('Sad: frown needed').onChange(save);
@@ -599,9 +602,9 @@ export function buildQuickPanel(app) {
     const sec = document.createElement('div'); sec.className = 'sec' + (closed ? ' closed' : '');
     const g = document.createElement('div'); g.className = 'g';
     for (const [text, title, fn, isOn, onHold] of buttons) {
-      const b = document.createElement('button'); b.textContent = text; b.title = title; b.onclick = () => { fn(); sync(); }; g.append(b);
+      const b = document.createElement('button'); if (typeof text === 'function') toggles.push([b, () => { const s = text(); if (b.textContent !== s) b.textContent = s; return isOn?.(); }]); else b.textContent = text; b.title = title; b.onclick = () => { fn(); sync(); }; g.append(b);
       if (onHold) b.onpointerdown = () => { onHold(); sync(); };
-      if (isOn) toggles.push([b, isOn]);
+      if (isOn && typeof text !== 'function') toggles.push([b, isOn]);
     }
     sec.append(head(label, sec), g); el.append(sec);
   };
@@ -613,6 +616,7 @@ export function buildQuickPanel(app) {
     ['🖥 Desk · typing', 'Body locked in place (gentle sway), arms forward like typing, head + face + tracked arms move', () => app.deskMode('typing')],
     ['🖥 Desk · arms fwd', 'Body locked, straight arms angled forward', () => app.deskMode('forward')],
     ['🧍 Desk · arms down', 'Body locked, arms hanging', () => app.deskMode('down')],
+    ['🔄 Body turns with me', 'While the body is locked, it still turns and leans with you', () => { const R = app.settings.rig; R.trackBody = R.trackBody === false; save(); }, () => app.settings.rig.trackBody !== false],
     ['🔓 Full tracking', 'Unlock the body: shoulders, arms, legs all tracked', () => app.unlockBody()],
     ['🧘 Steady hands', 'Smoother, calmer tracked hands (a little more lag)', () => { const A = app.settings.arms; A.smoothing = A.smoothing >= 0.75 ? 0.55 : 0.8; save(); }, () => app.settings.arms.smoothing >= 0.75],
   ]);
@@ -669,13 +673,19 @@ export function buildQuickPanel(app) {
     ['💤 Idle on / off', 'Use your recorded idle when tracking is idle', () => app.toggleIdle(), () => app.settings.rig.idle],
     ['👁 Preview', 'Play the idle now even while you are tracked (click again to stop)', () => { const R = app.settings.rig; R.idleAlways = !R.idleAlways; if (R.idleAlways && !R.idle) app.toggleIdle(true); app.toast(R.idleAlways ? 'Idle preview on' : 'Idle preview off'); }, () => app.settings.rig.idleAlways],
   ]);
-  group('Faces (hold the key or button)', [...Object.values(HOLD_FACES).map(([mood, label]) => [label, 'Shown only while you hold the key (or this button)', () => {}, () => app.heldMood?.mood === mood, () => { app.heldMood = { code: 'mouse', mood }; }]),
-    ['👃 N Nose', 'Nose wiggle while you hold the key (or this button)', () => {}, () => app.heldNose, () => { app.heldNose = true; }]]);
-  window.addEventListener('pointerup', () => { if (app.heldMood?.code === 'mouse') app.heldMood = null; app.heldNose = false; });
+  const emo = () => app.settings.emotes, isNose = (id) => id === 'nose';
+  group('Faces (hold the keys or button)', Object.entries(FACES).map(([id, label]) => [() => `${label} · ${comboText(emo().keys[id])}`, 'Shown while you hold these keys (or this button)', () => {},
+    () => (isNose(id) ? app.mouseNose || app.heldFace?.nose || app.noseOn : [app.mouseFace, app.heldFace?.mood, app.forcedMood].includes(id)), () => { if (isNose(id)) app.mouseNose = true; else app.mouseFace = id; }]));
+  window.addEventListener('pointerup', () => { app.mouseFace = ''; app.mouseNose = false; });
+  group('⌨ Set face keys (click, then press your keys)', [...Object.entries(FACES).map(([id, label]) => [() => (app.keyRec?.id === id ? `${label}: press keys…` : `${label}: ${comboText(emo().keys[id])}`), 'Click, press your keys together, let go. Esc cancels, Backspace removes the keys.',
+    () => { document.activeElement?.blur(); app.startKeys(id); }, () => app.keyRec?.id === id]),
+    [() => (emo().faceHold === false ? '👆 Mode: tap on / off' : '✊ Mode: hold'), 'Hold: the face shows while you hold the keys. Tap: press once to show it, again to hide it.', () => { emo().faceHold = emo().faceHold === false; app.forcedMood = ''; app.noseOn = false; save(); }],
+    ['↩ Reset keys', 'Back to F + number', () => { emo().keys = DEFAULTS().emotes.keys; save(); }]], true);
   group('Physics', [
     ['🐻 Ears', 'Ears bounce and flop when your head moves', () => { const m = app.settings.model; m.ears3d = !m.ears3d; app.rebuildModel(); save(); }, () => app.settings.model.ears3d],
     ['🧵 Hoodie strings', '3D hoodie strings that hang and swing with gravity', () => { const m = app.settings.model; m.ropes3d = !m.ropes3d; app.rebuildModel(); save(); }, () => app.settings.model.ropes3d],
-    ['👃 Nose', 'The nose lifts a little while you talk', () => { const m = app.settings.model; m.nose3d = !m.nose3d; app.rebuildModel(); save(); }, () => app.settings.model.nose3d],
+    [() => `👃 Nose talk: ${{ speech: 'voice', lift: 'soft', off: 'off' }[app.settings.model.noseTalk] || 'voice'}`, 'How the nose moves while you talk: with your voice, a soft lift, or off', () => { const m = app.settings.model, o = ['speech', 'lift', 'off']; m.noseTalk = o[(o.indexOf(m.noseTalk) + 1) % 3]; app.save(); }, () => app.settings.model.noseTalk !== 'off'],
+    ['👃 3D nose', '3D nose that can move', () => { const m = app.settings.model; m.nose3d = !m.nose3d; app.rebuildModel(); save(); }, () => app.settings.model.nose3d],
     ['🤝 Touch', 'Hands really reach your chest, the other arm and each other', () => { const A = app.settings.arms; A.touch = A.touch === false; save(); }, () => app.settings.arms.touch !== false],
     ['✋ Palm turn', 'Turning your palm turns the forearm and hand', () => { const A = app.settings.arms; A.handTwist = !A.handTwist; save(); }, () => app.settings.arms.handTwist],
   ]);

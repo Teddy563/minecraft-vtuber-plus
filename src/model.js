@@ -298,13 +298,6 @@ const MOODS = {
   smug: { lid: 0.35, lidL: 0.15, lidLow: 0.2, lidTilt: -0.15, gazeX: -0.4, tilt: -0.08, pitch: -0.05 },
 };
 
-/** Faces shown while a key is held: key code -> [mood, button label]. */
-export const HOLD_FACES = {
-  Digit1: ['happy', '😊 1 Happy'], Digit2: ['sad', '😢 2 Sad'], Digit3: ['angry', '😠 3 Angry'], Digit4: ['surprised', '😮 4 Surprised'],
-  Digit9: ['confused', '🤨 9 Confused'], Minus: ['suspicious', '🧐 - Suspicious'], KeyZ: ['shocked', '😱 Z Shocked'], KeyX: ['excited', '🤩 X Excited'],
-  KeyV: ['curious', '🤔 V Curious'], KeyB: ['sleepy', '😪 B Sleepy'], KeyM: ['smug', '😏 M Smug'],
-};
-
 /** The rigged avatar: pivot groups + meshes. The head is rebuilt per expression. */
 export class Avatar {
   constructor() {
@@ -659,7 +652,7 @@ export class Avatar {
     const shNow = B?.shift || 0, ywNow = B?.yaw || 0, inv = dt > 0 ? 1 / dt : 0;
     St.v += ((shNow - St.sh) * inv - St.v) * Math.min(1, dt * 6); St.turn += ((ywNow - St.yw) * inv - St.turn) * Math.min(1, dt * 6);
     St.sh = shNow; St.yw = ywNow;
-    const stepAmt = a.bodySteps ?? 1, dead = (v, d, k) => Math.sign(v) * Math.min(1, Math.max(0, Math.abs(v) - d) * k);
+    const stepAmt = settings.rig?.lock ? 0 : a.bodySteps ?? 1, dead = (v, d, k) => Math.sign(v) * Math.min(1, Math.max(0, Math.abs(v) - d) * k);
     const bodyX = stepAmt * (dead(St.v, 1.5, 0.25) + 0.5 * dead(St.turn, 0.25, 1.5));
     // Room scale: the feet step while the tracked body really moves, unless tracked legs are doing it for real.
     const Sp = (this.space ||= { x: B?.spaceX || 0, z: B?.spaceZ || 0, vx: 0, vz: 0 }), LG = pose.legs;
@@ -872,7 +865,7 @@ export class Avatar {
       lookX: both ? 0 : Math.round(pose.lookX || 0), lookY: both ? 0 : Math.round(pose.lookY || 0), brow: both ? 0 : Math.round(pose.brow || 0),
       skipCols: E?.cols,
     });
-    this.dangles.update(dt, this.root, this.root.scale.x, settings.model, { t, talk, wiggle: pose.noseWiggle || 0 });
+    this.dangles.update(dt, this.root, this.root.scale.x, settings.model, { t, talk, level: pose.mouthLevel || 0, wiggle: pose.noseWiggle || 0 });
   }
 
   /** Place the nametag in world space. Must run after update() and before render(). */

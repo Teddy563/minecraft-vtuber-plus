@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Stage, CAMERA_PRESETS } from './scene.js';
-import { Avatar, HOLD_FACES } from './model.js';
+import { Avatar } from './model.js';
+import { activeFaces, comboText, isMod, keyCode, FACES } from './hotkeys.js';
 import { FaceTracker, PoseFilter } from './tracking.js';
 import { defaultSkin, skinFromFile, skinFromUsername, storeSkin, storedSkin, clearStoredSkin } from './skin.js';
 import { loadSettings, saveSettings, mergeImported, DEFAULTS } from './settings.js';
@@ -286,8 +287,8 @@ class App {
     const k = this.keys ||= new Set(), on = this.settings.animation.walkKeys && k.size;
     const shift = this.shiftDown;
     pose.walk = { x: on ? +k.has('KeyD') - +k.has('KeyA') : 0, z: on ? +k.has('KeyW') - +k.has('KeyS') : 0, run: !!shift };
-    pose.mood = this.heldMood?.mood || this.forcedMood || pose.mood || '';
-    pose.noseWiggle = this.heldNose ? 1 : 0;
+    pose.mood = this.mouseFace || this.heldFace?.mood || this.forcedMood || pose.mood || '';
+    pose.noseWiggle = this.mouseNose || this.heldFace?.nose || this.noseOn ? 1 : 0;
     const E = this.emote, dur = { wave: 2.5, nod: 1.2, headbang: 3 }[E?.id];
     if (E && dur && now - E.t0 > dur * 1000) this.emote = null;
     pose.emote = this.emote?.id || '';
@@ -445,7 +446,7 @@ class App {
     if (s.space) s.space.enabled = false;
     this.setView('upper');
     this.applyScene(); this.refreshGui(); this.save();
-    this.toast(`Desk mode: body still, ${arms === 'typing' ? 'typing' : arms === 'forward' ? 'arms forward' : 'arms down'}, head + face + arms tracked`);
+    this.toast(`Desk mode: body turns with you, ${arms === 'typing' ? 'typing' : arms === 'forward' ? 'arms forward' : 'arms down'}, head + face + arms tracked`);
   }
   /** Record your own idle: a 3 s countdown, then `seconds` of your tracked motion, saved as /clips/idle.json and looped
    *  whenever tracking is idle. Tip: sit / stand how you want to look while away, breathe, glance around, blink. */
@@ -956,12 +957,18 @@ class App {
       const f = e.dataTransfer.files[0];
       if (f) this.loadImageFile(f);
     });
-    // Keys: H hide UI, C calibrate, G gaze centre, W A S D walk / strafe (Shift runs), hold 1-4 9 - Z X V B M for a face and N for a nose wiggle (HOLD_FACES), 5-8 wave / nod / headbang / dance.
-    this.keys ||= new Set();
+    // Keys: H hide UI, C calibrate, G gaze centre, W A S D walk / strafe (Shift runs), face combos F+1 ... (settings.emotes.keys), 5-8 wave / nod / headbang / dance.
+    this.keys ||= new Set(); this.down = new Set();
     const typing = (e) => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || e.target.isContentEditable;
     window.addEventListener('keydown', (e) => {
       this.shiftDown = e.shiftKey;
+      const code = keyCode(e.code);
+      if (this.keyRec) { this.recordKey(e, code); return; }
       if (typing(e)) return;
+      // Face combos first, so your own combo wins over a built-in shortcut on the same keys.
+      for (const [k, on] of [['Alt', e.altKey], ['Control', e.ctrlKey], ['Shift', e.shiftKey], ['Meta', e.metaKey]]) if (!on) this.down.delete(k);   // missed key-ups
+      this.down.add(code);
+      if (this.settings.emotes.hotkeys && this.updateFaceKeys(code)) { e.preventDefault(); return; }
       // Studio cameras: Numpad 1-9 or Shift+1-9; camera angle presets: Alt+1-9 (Alt+0 = free view);
       // scene slots: Ctrl+Alt+1-4 (Ctrl+Alt+Shift+1-4 saves).
       const dig = /^(Digit|Numpad)([0-9])$/.exec(e.code);
@@ -976,15 +983,46 @@ class App {
       if ((e.key === 'r' || e.key === 'R') && !e.repeat) this.toggleRecording();
       if (/^Key[WASD]$/.test(e.code)) this.keys.add(e.code);
       if (e.repeat || !this.settings.emotes.hotkeys) return;
-      const mood = HOLD_FACES[e.code]?.[0];   // held faces: shown only while the key is down
       const emote = { Digit5: 'wave', Digit6: 'nod', Digit7: 'headbang', Digit8: 'dance' }[e.code];
-      if (mood) this.heldMood = { code: e.code, mood };
-      if (e.code === 'KeyN') this.heldNose = true;
-      if (e.code === 'Digit0') this.forcedMood = '';
+      if (e.code === 'Digit0') { this.forcedMood = ''; this.noseOn = false; }
       if (emote) this.emote = emote === 'dance' && this.emote?.id === 'dance' ? null : { id: emote, t0: performance.now() };
     });
-    window.addEventListener('keyup', (e) => { this.keys.delete(e.code); this.shiftDown = e.shiftKey; if (this.heldMood?.code === e.code) this.heldMood = null; if (e.code === 'KeyN') this.heldNose = false; });
-    window.addEventListener('blur', () => { this.keys.clear(); this.shiftDown = false; this.heldMood = null; this.heldNose = false; });
+    window.addEventListener('keyup', (e) => {
+      this.keys.delete(e.code); this.shiftDown = e.shiftKey; this.down.delete(keyCode(e.code));
+      if (this.keyRec) { e.preventDefault(); this.finishKeys(); } else this.updateFaceKeys();
+    });
+    window.addEventListener('blur', () => { this.keys.clear(); this.shiftDown = false; this.down.clear(); this.keyRec = null; this.updateFaceKeys(); });
+  }
+  /** Faces for the keys now held. pressed: the key that just went down; returns true when it is part of an active combo. */
+  updateFaceKeys(pressed) {
+    const E = this.settings.emotes, a = E.hotkeys ? activeFaces([...this.down], E.keys) : { mood: '', nose: false }, was = this.faceKeys || {};
+    this.faceKeys = a;
+    this.heldFace = E.faceHold !== false ? a : null;
+    if (E.faceHold === false && pressed) {   // tap on / off
+      if (a.mood && a.mood !== was.mood) this.forcedMood = this.forcedMood === a.mood ? '' : a.mood;
+      if (a.nose && !was.nose) this.noseOn = !this.noseOn;
+    }
+    return !!pressed && ((!!a.mood && E.keys[a.mood].includes(pressed)) || (a.nose && E.keys.nose.includes(pressed)));
+  }
+  /** Set your own face combo: the next keys pressed together become it (Esc cancels, Backspace clears). */
+  startKeys(id) { this.keyRec = this.keyRec?.id === id ? null : { id, codes: [] }; }
+  recordKey(e, code) {
+    e.preventDefault();
+    const K = this.keyRec;
+    if (code === 'Escape') { this.keyRec = null; return; }
+    if (code === 'Backspace' && !K.codes.length) { this.settings.emotes.keys[K.id] = []; this.keyRec = null; this.save(); return; }
+    if (!K.codes.includes(code) && K.codes.length < 4) K.codes.push(code);
+  }
+  finishKeys() {
+    const { id, codes } = this.keyRec, keys = this.settings.emotes.keys;
+    if (!codes.length) return;
+    this.keyRec = null;
+    if (codes.every(isMod)) { this.toast('Add a normal key to that combo', true); return; }
+    const same = Object.keys(FACES).find((f) => f !== id && keys[f]?.length === codes.length && codes.every((c) => keys[f].includes(c)));
+    if (same) keys[same] = [];   // the combo moves here
+    keys[id] = codes;
+    this.save();
+    this.toast(`${FACES[id]}: ${comboText(codes)}${same ? ` (taken from ${FACES[same]})` : ''}`);
   }
   status(text, level = 'ok', quiet = false) {
     if (quiet && this._statusText === text) return;

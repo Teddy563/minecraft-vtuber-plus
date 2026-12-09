@@ -153,11 +153,12 @@ export class Dangles {
     }
   }
 
-  /** Call after the pose is set. dt in seconds, scale = world units per pixel, m = settings.model (earSwing / ropeSwing: 0 = stiff, 1 = normal), face = { t, talk, wiggle }. */
+  /** Call after the pose is set. dt in seconds, scale = world units per pixel, m = settings.model (earSwing / ropeSwing: 0 = stiff, 1 = normal), face = { t, talk, level, wiggle }. */
   update(dt, root, scale, m, face) {
-    if (this.nose) {   // just a small lift while talking
-      const N = this.nose;
-      N.up = (N.up || 0) + ((face.talk || 0) * 0.2 * (m.noseMove ?? 1) - (N.up || 0)) * Math.min(1, dt * 10);
+    if (this.nose) {
+      // noseTalk: 'speech' bounces with every syllable (mouth level 0..2), 'lift' just rises a little while talking
+      const N = this.nose, how = m.noseTalk ?? 'speech', up = how === 'speech' ? (face.level || 0) * 0.2 : how === 'lift' ? (face.talk || 0) * 0.2 : 0;
+      N.up = (N.up || 0) + (up * (m.noseMove ?? 1) - (N.up || 0)) * Math.min(1, dt * (how === 'speech' ? 18 : 10));
       N.w = (N.w || 0) + ((face.wiggle || 0) - (N.w || 0)) * Math.min(1, dt * 14);   // held key: quick sniffing
       N.mesh.position.set(N.x + 0.2 * N.w * Math.sin(face.t * 17), N.y + N.up + 0.18 * N.w * Math.abs(Math.sin(face.t * 17)), 0);
     }

@@ -44,8 +44,10 @@ export function applyRig(pose, R, now = performance.now() / 1000) {
   pose.legs = { sit: R.sit || 0, left: leg(R.legL), right: leg(R.legR) };
   // sway: a little life in the locked body (slow, out-of-phase waves), 0 = perfectly still
   const sw = R.sway ?? 0, wave = (f, p) => Math.sin(now * f + p) * sw;
-  pose.body = { roll: (R.roll || 0) + 0.012 * wave(0.7, 0), yaw: (R.yaw || 0) + 0.03 * wave(0.37, 1), lean: R.lean || 0, fwd: (R.fwd || 0) + 0.012 * wave(0.9, 2),
-    shift: 0.15 * wave(0.45, 3), w: 1, spaceX: R.x || 0, spaceZ: R.z || 0 };
+  // trackBody: your own turning and leaning is added on top of the set pose.
+  const live = R.trackBody !== false, b = (live && pose.body) || {}, B = (k) => b[k] || 0;
+  pose.body = { roll: (R.roll || 0) + 0.012 * wave(0.7, 0) + B('roll'), yaw: (R.yaw || 0) + 0.03 * wave(0.37, 1) + B('yaw'), lean: (R.lean || 0) + B('lean'), fwd: (R.fwd || 0) + 0.012 * wave(0.9, 2) + B('fwd'),
+    shift: 0.15 * wave(0.45, 3) + B('shift'), w: live ? B('w') : 1, spaceX: (R.x || 0) + B('spaceX'), spaceZ: (R.z || 0) + B('spaceZ'), spin: B('spin') };
   pose.turn = R.turn || 0;
 }
 /** A pose from pngtuber/poses.json or thumbs.json bodies -> rig values (for the pose setup panel). */
