@@ -45,16 +45,30 @@ export class Recorder {
   }
 
   finish(blob, type) {
+    const app = this.app;
     this.cleanup();
     this.lastBlob = blob;
     const d = new Date(), p = (n) => String(n).padStart(2, '0');
     this.lastName = `minecraft-vtuber-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${type.includes('mp4') ? 'mp4' : 'webm'}`;
     this.app.onRecorded?.(this);
     if (this.noDownload) return;
+    const url = URL.createObjectURL(blob);
+    this.convert(blob, this.lastName, type).then((name) => { this.download(`/api/record/${name}`, name); app.toast(`Saved ${name}`); })
+      .catch((e) => { console.warn('Colour fix failed', e); this.download(url, this.lastName); app.toast('Saved without the colour fix: restart the app (and check that ffmpeg is installed)', true); })
+      .finally(() => setTimeout(() => URL.revokeObjectURL(url), 10000));
+  }
+
+  /** The server converts Chrome's full-range file to standard video colours (and applies the recording sliders). */
+  async convert(blob, file, type) {
+    const { fps, transparent, look } = this.opts, alpha = transparent && type.includes('webm');
+    const q = new URLSearchParams({ ...look, fps, alpha: alpha ? 1 : 0 });
+    const res = await fetch(`/api/record/${file.replace(/\.\w+$/, '')}?${q}`, { method: 'PUT', body: blob });
+    if (!res.ok) throw new Error((await res.text()).slice(-500));
+    return (await res.json()).name;
+  }
+
+  download(href, name) {
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = this.lastName;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    a.href = href; a.download = name; a.click();
   }
 }

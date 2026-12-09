@@ -191,6 +191,7 @@ export const DEFAULTS = () => ({
   record: {
     fps: 60,                 // 30 | 60
     mbps: 12,                // video bitrate
+    look: { contrast: 1, brightness: 1, saturation: 1, gamma: 1, preview: true, obs: false },   // recording colours (1 = exactly as on screen); preview: also show them here, obs: also in the OBS overlay
     res: 'window',           // window | 1080p | 1440p
     transparent: false,      // record without the background (alpha, VP9 webm)
     audio: false,            // add the microphone to the video

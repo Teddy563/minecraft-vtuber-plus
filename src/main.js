@@ -22,6 +22,7 @@ import { prepareSkin, loadImage } from './skin.js';
 import { IdleGaze } from './eyes.js';
 import { RenderSmoother } from './smooth.js';
 import { Recorder } from './recorder.js';
+import { showLook } from './look.js';
 import { Motion, applyRig, unpackTouch } from './motion.js';
 import { Offline } from './offline.js';
 
@@ -535,11 +536,14 @@ class App {
     if (kind === 'thumb') this.applyScene();
     this.toast(kind === 'thumb' ? 'Thumbnail look applied (Mine-imator style)' : kind === 'sunset' ? 'Backlit sunset look applied' : kind === 'studio' ? 'Studio lights applied (front key + fill, sun on the side)' : 'Render look applied');
   }
+  /** Recording colour sliders, shown live here (preview) or in the OBS overlay. */
+  applyLook() { const k = this.settings.record.look; showLook(this.stage.renderer.domElement, k, this.overlay ? k.obs : k.preview); }
   applyScene() {
     // In OBS the background is usually transparent so the model sits on top of your scene.
     const s = this.settings;
     const eff = (this.overlay && s.obs.transparent) || this.recording && s.record.transparent ? { ...s, scene: { ...s.scene, background: 'transparent' } } : s;
     this.stage.applyScene(eff);
+    this.applyLook();
     // Block scenes: the shader sky only replaces a solid-colour background (transparent / green / image keep theirs).
     const skyOn = eff.scene.background === 'color';
     // Scene change: a quick fade-in instead of a hard cut (never while rendering offline).
@@ -894,7 +898,7 @@ class App {
         setTimeout(tick, 250);
       };
       tick();
-      this.onRecorded = () => { this.recButton?.name('⏺ Record'); this.updateTicker?.(); this.toast(`Saved ${r.lastName}`); };
+      this.onRecorded = () => { this.recButton?.name('⏺ Record'); this.updateTicker?.(); if (!r.noDownload) this.toast('Recording done: saving the video…'); };
     } catch (e) { this.updateTicker?.(); this.toast(`Could not record: ${e.message}`, true); }
   }
 

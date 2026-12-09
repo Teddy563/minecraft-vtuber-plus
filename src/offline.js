@@ -122,7 +122,7 @@ export class Offline {
         }
       });
     } finally { rec.transparent = keepAlpha; st.setFixedSize(null); app.applyScene(); app.motion.stop(); }
-    const r = await (await fetch(`/api/render/${job}/done?fps=${fps}&alpha=${alpha ? 1 : 0}`, { method: 'POST' })).json();
+    const r = await (await fetch(`/api/render/${job}/done?fps=${fps}&alpha=${alpha ? 1 : 0}&${new URLSearchParams(app.settings.record.look)}`, { method: 'POST' })).json();
     app.status?.(r.ok ? `Rendered: ${r.file}` : `Encoding failed: ${r.error}`, r.ok ? 'ok' : 'err');
     return r;
   }

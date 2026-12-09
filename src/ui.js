@@ -527,6 +527,14 @@ export function buildGui(app) {
   fRec.add(s.record, 'res', { 'Window size': 'window', '1080p (1920×1080)': '1080p', '1440p (2560×1440)': '1440p' }).name('Recording resolution').onChange(save);
   fRec.add(s.record, 'transparent').name('Transparent background (alpha)').onChange(save);
   fRec.add(s.record, 'audio').name('Include microphone').onChange(save);
+  const fRL = fRec.addFolder('🎨 Recording colours'), K = s.record.look, relook = () => { app.applyLook(); save(); };
+  fRL.add(K, 'contrast', 0.5, 1.5, 0.01).name('Contrast').onChange(relook);
+  fRL.add(K, 'brightness', 0.5, 1.5, 0.01).name('Brightness').onChange(relook);
+  fRL.add(K, 'saturation', 0, 2, 0.01).name('Saturation').onChange(relook);
+  fRL.add(K, 'gamma', 0.5, 2, 0.01).name('Shadows (higher = lighter)').onChange(relook);
+  fRL.add(K, 'preview').name('Show on my screen too').onChange(relook);
+  fRL.add(K, 'obs').name('Use in the OBS overlay too').onChange(relook);
+  fRL.add({ go: () => { Object.assign(s.record.look, { contrast: 1, brightness: 1, saturation: 1, gamma: 1 }); app.refreshGui(); relook(); } }, 'go').name('↺ Same as on screen');
   fRec.close();
 
   // ---- Presets

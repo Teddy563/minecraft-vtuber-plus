@@ -10,6 +10,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { WebSocketServer } = require('ws');
+const { encode } = require('./video');
 
 const PORT = Number(process.env.PORT) || 8417;
 const ROOT = __dirname;
@@ -180,20 +181,42 @@ async function handleOffline(req, res, urlPath) {
     if (op === 'done' && req.method === 'POST') {
       const q = new URL(req.url, 'http://x').searchParams, fps = Math.max(1, Math.min(120, +q.get('fps') || 30)), alpha = q.get('alpha') === '1';
       const out = path.join(ROOT, 'renders', name + (alpha ? '.webm' : '.mp4'));
-      const args = ['-y', '-framerate', String(fps), '-i', path.join(dir, 'f%06d.png'),
-        ...(alpha ? ['-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-b:v', '0', '-crf', '18'] : ['-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-crf', '16', '-preset', 'slow']), out];
-      const { spawn } = require('child_process');
-      const p = spawn('ffmpeg', args, { stdio: ['ignore', 'ignore', 'pipe'] });
-      let err = ''; p.stderr.on('data', (d) => { err = (err + d).slice(-2000); });
-      p.on('error', (e) => send(res, 200, JSON.stringify({ ok: false, error: 'ffmpeg not found: ' + e.message }), 'application/json'));
-      p.on('close', (code) => {
-        if (code === 0) fs.rmSync(dir, { recursive: true, force: true });
-        send(res, 200, JSON.stringify(code === 0 ? { ok: true, file: '/renders/' + path.basename(out) } : { ok: false, error: err }), 'application/json');
+      encode({ input: ['-framerate', String(fps), '-i', path.join(dir, 'f%06d.png')], out, look: Object.fromEntries(q), alpha, fps }, (err) => {
+        if (!err) fs.rmSync(dir, { recursive: true, force: true });
+        send(res, 200, JSON.stringify(err ? { ok: false, error: err } : { ok: true, file: '/renders/' + path.basename(out) }), 'application/json');
       });
       return;
     }
     return send(res, 404, 'Not found');
   } catch (e) { return send(res, 400, String(e.message || e)); }
+}
+
+// ---- Recordings: the page uploads what Chrome recorded (PUT), it is converted to standard video colours, then downloaded
+// (GET, which removes the server's copy). Streamed to disk, so long recordings are fine.
+function handleRecord(req, res, urlPath) {
+  const name = safeName(urlPath.slice('/api/record/'.length)), dir = path.join(ROOT, 'renders');
+  if (!name) return send(res, 400, 'Bad name');
+  if (req.method === 'GET') {
+    const file = path.join(dir, name);
+    if (!/^minecraft-vtuber-[\w-]+\.(mp4|webm)$/.test(name) || !fs.existsSync(file)) return send(res, 404, 'Not found');
+    res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': fs.statSync(file).size, 'Content-Disposition': `attachment; filename="${name}"` });
+    res.on('finish', () => fs.rm(file, { force: true }, () => {}));
+    fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);
+    return;
+  }
+  if (req.method !== 'PUT' || !/^minecraft-vtuber-[\w-]+$/.test(name)) return send(res, 405);
+  const q = new URL(req.url, 'http://x').searchParams, alpha = q.get('alpha') === '1', fps = Math.max(1, Math.min(120, +q.get('fps') || 60));
+  fs.mkdirSync(dir, { recursive: true });
+  const src = path.join(dir, name + '.src'), out = path.join(dir, name + (alpha ? '.webm' : '.mp4')), w = fs.createWriteStream(src);
+  const fail = (e) => { fs.rm(src, { force: true }, () => {}); if (!res.headersSent) send(res, 500, String(e)); };
+  req.on('aborted', () => { w.destroy(); fail('upload stopped'); });
+  w.on('error', fail);
+  w.on('finish', () => encode({ input: [...(alpha ? ['-c:v', 'libvpx-vp9'] : []), '-i', src], out, look: Object.fromEntries(q), alpha, fps, live: true }, (err) => {
+    if (err) return fail(err);
+    fs.rm(src, { force: true }, () => {});
+    send(res, 200, JSON.stringify({ ok: true, name: path.basename(out) }), 'application/json');
+  }));
+  req.pipe(w);
 }
 
 // ---- Minecraft maps (data/maps/*.schem | *.nbt): list, parse for the page, upload from the page
@@ -244,6 +267,7 @@ const server = http.createServer((req, res) => {
   // Writes only from our own pages (blocks other websites from changing your setup).
   if (req.method !== 'GET' && req.method !== 'HEAD' && !allowedOrigin(req.headers.origin, true)) return send(res, 403, 'Forbidden');
   if (urlPath.startsWith('/api/clip/') || urlPath.startsWith('/api/render/')) return handleOffline(req, res, urlPath);
+  if (urlPath.startsWith('/api/record/')) return handleRecord(req, res, urlPath);
   if (urlPath === '/api/state') {
     if (req.method !== 'GET') return send(res, 405);
     return serveFile(res, STATE_FILE, 'application/json');
@@ -325,6 +349,7 @@ wss.on('connection', (ws) => {
   ws.on('close', () => { if (ws.role === 'overlay') announceOverlays(); });
 });
 
+server.requestTimeout = 0;   // big recordings upload and convert for longer than Node's 5 minute default
 server.listen(PORT, '127.0.0.1', () => {
   console.log(`\n  Minecraft VTuber running`);
   console.log(`    Control page (open in Chrome/Edge/Opera):  http://localhost:${PORT}`);
