@@ -1,4 +1,4 @@
-import { ROOMS } from './rooms.js';
+import { GEAR } from './gear.js';
 import { FACES, comboText } from './hotkeys.js';
 import { DEFAULTS } from './settings.js';
 // Settings panel (lil-gui). Every change writes into app.settings and calls back into the app.
@@ -649,7 +649,7 @@ export function buildQuickPanel(app) {
   const dk = () => app.settings.desk, dflip = (k, after) => () => { dk()[k] = !dk()[k]; after?.(); save(); };
   group('🎮 Streamer desk', [
     ['🪑 Sit at the desk', 'Gaming chair, streamer room, webcam-style camera, hands on the keyboard. Click again to go back', () => app.streamDesk(), () => dk().on],
-    ['⌨ Follow my keyboard', 'The hands press roughly where you press and move with your mouse, also inside games. Nothing you type is saved or sent anywhere', dflip('keys', () => app.setKeyHook()), () => dk().keys],
+    ['⌨ Follow my keyboard + mouse', 'The hands press roughly where you press and move with your mouse, also inside games. Nothing you type is saved or sent anywhere', dflip('keys', () => app.setKeyHook()), () => dk().keys],
     ['✋ Hand gestures', 'Raise a hand in front of the webcam to use it; otherwise the hands stay on the keyboard', dflip('gestures'), () => dk().gestures],
     ['🖱 Types by itself', 'The hands type and move the mouse on their own while you press nothing', dflip('typing'), () => dk().typing],
     ['💤 Idle when lost', 'Idle animation while the webcam cannot see your face', dflip('autoIdle'), () => dk().autoIdle],
@@ -659,7 +659,7 @@ export function buildQuickPanel(app) {
     ['▶ Right', 'Your main monitor is on the right: look at it, then click', () => app.setMonitor('right'), () => dk().monitor === 'right'],
     [() => `👀 Eyes: ${dk().eyes}`, 'Look at your screen, or into the camera', () => { dk().eyes = dk().eyes === 'screen' ? 'camera' : 'screen'; save(); }],
   ]);
-  group('🏠 Desk room', Object.entries(ROOMS).map(([id, [label]]) => [label, 'Use this room behind the streamer desk', () => app.setRoom(id), () => dk().on && dk().room === id]));
+  for (const [kind, [title, list]] of Object.entries(GEAR)) group(title, Object.entries(list).map(([id, label]) => [label, `${title}: ${label}`, () => { dk().gear[kind] = id; save(); }, () => dk().gear[kind] === id]));
   group('Pose / body', [
     ['🖥 Desk · typing', 'Body locked in place (gentle sway), arms forward like typing, head + face + tracked arms move', () => app.deskMode('typing')],
     ['🖥 Desk · arms fwd', 'Body locked, straight arms angled forward', () => app.deskMode('forward')],

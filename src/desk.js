@@ -38,11 +38,11 @@ export class Desk {
     if (!fake) this.lastKey = this.t;
     if (down) { h.keys.set(id, this.t); h.spot = keyPos(x, row); h.until = this.t + 0.9; } else h.keys.delete(id);
   }
-  /** The mouse moved (dx, dy roughly -1..1). */
-  mouseMove(dx, dy) {
+  /** The mouse moved (counts / pixels). */
+  mouseMove(dx, dy, amount = 1) {
     this.lastMouse = this.t;
-    this.mouse[0] = Math.max(-1.6, Math.min(1.6, this.mouse[0] - dx * 1.4));   // your right = the character's right = -X
-    this.mouse[1] = Math.max(-1.2, Math.min(1.2, this.mouse[1] - dy * 1.2));
+    this.mouse[0] = Math.max(-2.6, Math.min(2.6, this.mouse[0] - dx * 0.006 * amount));   // your right = the character's right = -X
+    this.mouse[1] = Math.max(-1.8, Math.min(1.8, this.mouse[1] - dy * 0.006 * amount));
     this.hands.right.until = Math.min(this.hands.right.until, this.t + 0.15);
   }
   mouseClick(down) { this.lastMouse = this.t; this.clicking = down; }
@@ -66,9 +66,9 @@ export class Desk {
     // ---- Idle: forced, or by itself while the tracking has lost you.
     this.idleW += ((D.idle || (D.autoIdle !== false && lost) ? 1 : 0) - this.idleW) * ease(3);
     const iw = this.idleW;
-    pose.headYaw = lerp(pose.headYaw, 0.14 * Math.sin(t * 0.43) + 0.06 * Math.sin(t * 1.1 + 1), iw);
+    pose.headYaw = lerp(pose.headYaw, 0.06 * Math.sin(t * 0.43) + 0.03 * Math.sin(t * 1.1 + 1), iw);
     pose.headPitch = lerp(pose.headPitch, 0.05 * Math.sin(t * 0.37 + 2), iw);
-    pose.headRoll = lerp(pose.headRoll, 0.06 * Math.sin(t * 0.29 + 4), iw);
+    pose.headRoll = lerp(pose.headRoll, 0.03 * Math.sin(t * 0.29 + 4), iw);
     pose.lean = lerp(pose.lean, 0, iw);
     // ---- Monitor: your calibrated straight-ahead is the screen, which can stand to the left or right of the camera.
     const want = D.monitor === 'left' ? 1 : D.monitor === 'right' ? -1 : 0;
@@ -86,7 +86,9 @@ export class Desk {
     const leg = (s) => ({ rx: -1.53, rz: s * 0.05, knee: 0, w: 1, ry: s * 0.07 });
     pose.legs = { sit: 0, left: leg(1), right: leg(-1) };
     // ---- Hands.
-    if (D.typing !== false && t - this.lastKey > 5 && t - this.lastMouse > 3 && (!D.keys || iw > 0.5)) this.fakeTyping();
+    this.mouse = this.mouse.map((v) => v * Math.exp(-dt * 0.6));   // drifts back to the middle of the pad, like lifting the mouse
+    if (D.typing && t - this.lastKey > 5 && t - this.lastMouse > 3 && iw < 0.5) { this.faking = true; this.fakeTyping(); }
+    else if (this.faking) { this.faking = false; this.clearKeys(); }   // never leaves a made-up key held down
     const arms = {}, touch = {};
     for (const side of ['left', 'right']) {
       const h = this.hands[side], src = pose.arms?.[side], gw = this.gesture(h, src, D, dt);

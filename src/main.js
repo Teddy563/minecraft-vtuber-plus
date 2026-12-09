@@ -150,8 +150,8 @@ class App {
         if (m.camera) this.stage.setCamera(m.camera);
         if (m.fov && this.stage.camera.fov !== m.fov) { this.stage.camera.fov = m.fov; this.stage.camera.updateProjectionMatrix(); } break;
       case 'pose': this.remotePose = m; break;
-      case 'keys': this.desk.key(m.x, m.row, m.down); break;
-      case 'mouse': if (m.click != null) this.desk.mouseClick(m.click); else this.desk.mouseMove(m.dx, m.dy); break;
+      case 'keys': this.hookSeen = true; this.desk.key(m.x, m.row, m.down); break;
+      case 'mouse': this.hookSeen = true; if (m.click != null) this.desk.mouseClick(m.click); else this.desk.mouseMove(m.dx, m.dy, this.settings.desk.mouseAmount); break;
       case 'glow': this.glow.remote(m); break;
     }
   }
@@ -528,7 +528,7 @@ class App {
     this.applyScene(); this.refreshGui(); this.save();
   }
   /** Hands follow the real keyboard (the server watches it only while this is on). */
-  setKeyHook() { const D = this.settings.desk; this.link?.send({ type: 'keyhook', on: !!(D.on && D.keys) }); this.desk?.clearKeys(); }
+  setKeyHook() { this.hookSeen = false; const D = this.settings.desk; this.link?.send({ type: 'keyhook', on: !!(D.on && D.keys) }); this.desk?.clearKeys(); }
   /** Which side your main monitor stands on; where you look now becomes straight at it. */
   setMonitor(side) {
     this.settings.desk.monitor = side; this.save();
@@ -621,7 +621,7 @@ class App {
       setTimeout(() => { c.style.transition = 'opacity 0.45s ease-out'; c.style.opacity = '1'; }, 30);
     }
     this._sceneKey = sceneKey;
-    this.world.room = s.desk.room;
+    this.world.room = s.desk.room; this.world.gear = s.desk.gear;
     const hasWorld = this.world.apply(s.scene, s.model.scale, skyOn);
     // Steady colours: the scene's bounce light only lightly tints the character, so it looks the same in every scene.
     this.world.bake((s.lighting.bounce ?? 1) * (s.scene.steadyColors !== false ? 0.3 : 1));
@@ -1039,7 +1039,7 @@ class App {
       // Face combos first, so your own combo wins over a built-in shortcut on the same keys.
       for (const [k, on] of [['Alt', e.altKey], ['Control', e.ctrlKey], ['Shift', e.shiftKey], ['Meta', e.metaKey]]) if (!on) this.down.delete(k);   // missed key-ups
       this.down.add(code);
-      if (!this.settings.desk.keys && !e.repeat) { const k = keySpot(e.code); if (k) this.desk.key(k.x, k.row, true); }
+      if (!this.hookSeen && !e.repeat) { const k = keySpot(e.code); if (k) this.desk.key(k.x, k.row, true); }
       if (this.settings.emotes.hotkeys && this.updateFaceKeys(code)) { e.preventDefault(); return; }
       // Studio cameras: Numpad 1-9 or Shift+1-9; camera angle presets: Alt+1-9 (Alt+0 = free view);
       // scene slots: Ctrl+Alt+1-4 (Ctrl+Alt+Shift+1-4 saves).
@@ -1061,10 +1061,11 @@ class App {
     });
     window.addEventListener('keyup', (e) => {
       this.keys.delete(e.code); this.shiftDown = e.shiftKey; this.down.delete(keyCode(e.code));
-      if (!this.settings.desk.keys) { const k = keySpot(e.code); if (k) this.desk.key(k.x, k.row, false); }
+      if (!this.hookSeen) { const k = keySpot(e.code); if (k) this.desk.key(k.x, k.row, false); }
       if (this.keyRec) { e.preventDefault(); this.finishKeys(); } else this.updateFaceKeys();
     });
-    window.addEventListener('blur', () => { this.keys.clear(); this.shiftDown = false; this.down.clear(); if (!this.settings.desk.keys) this.desk.clearKeys(); this.keyRec = null; this.updateFaceKeys(); });
+    window.addEventListener('pointermove', (e) => { if (!this.hookSeen) this.desk.mouseMove(e.movementX, e.movementY, this.settings.desk.mouseAmount); });   // without the helper: at least over this window
+    window.addEventListener('blur', () => { this.keys.clear(); this.shiftDown = false; this.down.clear(); if (!this.hookSeen) this.desk.clearKeys(); this.keyRec = null; this.updateFaceKeys(); });
   }
   /** Faces for the keys now held. pressed: the key that just went down; returns true when it is part of an active combo. */
   updateFaceKeys(pressed) {

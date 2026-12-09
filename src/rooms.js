@@ -139,6 +139,7 @@ const BUILD = {
 
 /** Rooms to pick from: id -> [label, sky, model]. With a model the room is models/<model>.glb (made by models/build.py), the rest are built here. */
 export const ROOMS = {
+  cabin3d: ['🪵 Log cabin 3D', 'sunset', 'room_cabin'], bedroom3d: ['🎮 Gamer bedroom 3D', 'night', 'room_bedroom'], wizard3d: ['🔮 Wizard study 3D', 'night', 'room_wizard'], tree3d: ['🌳 Treehouse 3D', 'sunset', 'room_treehouse'],
   cabin: ['🪵 Cozy cabin', 'sunset'], bedroom: ['🛏 Bedroom at night', 'night'], mine: ['⛏ Mine', 'night'], library: ['📚 Magic library', 'night'],
   beach: ['🏝 Beach hut', 'sunset'], garden: ['🌸 Cherry garden', 'day'], nether: ['🔥 Nether', 'night'], scifi: ['🧪 Sci-fi lab', 'day', 'room'],
 };

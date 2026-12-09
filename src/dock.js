@@ -2,11 +2,12 @@
 // It holds no settings of its own: the settings folders (lil-gui) and button groups (buildQuickPanel) move into the tabs.
 import { FACES, comboText } from './hotkeys.js';
 import { ROOMS } from './rooms.js';
+import { GEAR } from './gear.js';
 
 const TABS = {   // id: [side, label, block icon, heading, button groups, settings folders] (both matched by the start of their title)
   cam: ['l', 'Webcam', 'observer_front', 'Webcam & tracking', ['Tracking quality'], ['Face tracking', 'Mouth', 'Arm & hand', 'Body tracking', 'Full body']],
   rooms: ['l', 'Rooms', 'grass_block_side', 'Rooms & cameras', ['Background', 'Camera angles'], ['Scene', '🎥 Cameras']],
-  desk: ['l', 'Desk', 'crafting_table_front', 'Streamer desk', ['🎮', 'Pose'], ['Body lock']],
+  desk: ['l', 'Desk', 'crafting_table_front', 'Streamer desk', ['🎮', ...Object.values(GEAR).map(([t]) => t), 'Pose'], ['Body lock']],
   presets: ['l', 'Presets', 'bookshelf', 'My presets', [], []],
   face: ['r', 'Faces', 'carved_pumpkin', 'Faces & eyes', ['Eyes', '⌨', 'Faces'], ['Expressions', 'Moods']],
   body: ['r', 'Look', 'blue_wool', 'Character', ['Physics'], ['Skin', 'Model', 'Nametag']],
@@ -40,7 +41,7 @@ export function buildDock(app) {
     const img = el('img', '', '', { src: `/api/mc/block/${icon}.png`, alt: '' }); img.onerror = () => img.remove();   // no game installed: text only
     b.append(img, label); b.onclick = () => { open(side, state[side] === id ? '' : id); b.blur(); };
     strips[side].append(track(b, () => state[side] === id)); panes[side].append(page);
-    if (id === 'cam') fillCam(page); else if (id === 'rooms') fillRooms(page); else if (id === 'presets') page.append($('quick').querySelector('.presets')); else if (id === 'face') fillFace(page); else if (id === 'light') fillLight(page);
+    if (id === 'cam') fillCam(page); else if (id === 'rooms') fillRooms(page); else if (id === 'presets') page.append($('quick').querySelector('.presets')); else if (id === 'face') fillFace(page); else if (id === 'light') fillLight(page); else if (id === 'desk') page.append(slider('Mouse hand', 'How far the hand moves with your mouse (double-click: 1)', () => s().desk, 'mouseAmount', 0.1, 3, () => {}));
     for (const g of groups) { const sec = take(secs, g, (x) => x.firstChild.textContent); if (sec) page.append(sec); }
     names.forEach((n, i) => { const f = take(folders, n, (x) => x._title); if (f) { page.append(f.domElement); f[i || id === 'cam' || id === 'rooms' || id === 'face' ? 'close' : 'open'](); } });
   }
@@ -76,14 +77,14 @@ export function buildDock(app) {
     page.append(row(btn('✎ Paint faces', 'Open the pixel face editor', () => app.editor.toggle(), () => app.editor.open, 'go')), app.editor.el);
   }
 
-  function fillLight(page) {
-    const slider = (label, title, o, k, min, max, after) => {
+  function slider(label, title, o, k, min, max, after) {
       const inp = el('input', '', '', { type: 'range', min, max, step: 0.01, title }), val = el('b'), d = el('label', 'mcslide', label, { title });
       d.append(inp, val); inp.oninput = () => { o()[k] = +inp.value; val.textContent = inp.value; after(); app.save(); }; inp.onchange = () => { app.refreshGui(); inp.blur(); };
       inp.ondblclick = () => { inp.value = 1; inp.oninput(); };
       toggles.push([inp, () => { const v = o()[k] ?? 1; if (+inp.value !== v && document.activeElement !== inp) inp.value = v; val.textContent = (+v).toFixed(2); return false; }]);
       return d;
-    };
+  }
+  function fillLight(page) {
     const K = () => s().record.look, look = () => { Object.assign(K(), { preview: true, obs: true }); app.applyLook(); }, lights = () => app.applyLighting();
     const set = (kind, o) => () => { if (kind) app.renderLookPreset(kind); Object.assign(K(), { brightness: 1 }, o); look(); app.refreshGui(); app.save(); };
     page.append(el('h3', '', 'Look'), row(btn('Trailer', 'Soft, calm colours like a Minecraft trailer', set('trailer', { contrast: 1, saturation: 0.96, gamma: 1 }), null, 'go'),

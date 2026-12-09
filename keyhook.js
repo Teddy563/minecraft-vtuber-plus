@@ -19,7 +19,7 @@ let proc = null;
 /** Start / stop. send(msg): { type: 'keys', x, row, down } | { type: 'mouse', dx, dy } | { type: 'mouse', click }. */
 function setHook(on, send) {
   if (!on) { proc?.kill(); proc = null; return; }
-  if (proc || process.platform !== 'win32') return;
+  if (proc || process.platform !== 'win32' || process.env.NO_KEYHOOK) return;   // NO_KEYHOOK: test servers never read the keyboard
   const p = proc = spawn('powershell', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'keyhook.ps1'), [...SPOT.keys(), 1, 2].join('-'), String(process.pid)],
     { stdio: ['ignore', 'pipe', 'ignore'], windowsHide: true });
   let rest = '';
@@ -27,7 +27,8 @@ function setHook(on, send) {
     const lines = (rest + d).split(/\r?\n/); rest = lines.pop();
     for (const l of lines) {
       const [c, a, b] = l.split(' ');
-      if (c === 'm') send({ type: 'mouse', dx: Math.max(-1, Math.min(1, a / 60)), dy: Math.max(-1, Math.min(1, b / 60)) });
+      if (c === 'm') send({ type: 'mouse', dx: +a, dy: +b });
+      else if (c !== 'd' && c !== 'u') console.warn('keyboard follower:', l);
       else if (+a <= 2) send({ type: 'mouse', click: c === 'd' });
       else { const s = SPOT.get(+a); if (s) send({ type: 'keys', ...s, down: c === 'd' }); }
     }

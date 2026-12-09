@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { gearFiles } from './gear.js';
 import { roomMap, ROOMS } from './rooms.js';
 import { buildMap, GRASS_TINT, FOLIAGE_TINT } from './mapmesh.js';
 
@@ -566,7 +567,7 @@ export class World {
       this.loading = loadMcTextures().then((r) => { this.mc = r; this.T = r.T; this.key = null; this.onChange?.(); })
         .catch(() => console.info('Minecraft textures not found: using the built-in drawn textures'));
     }
-    const key = `${scene.world}|${scene.set}|${scene.setX}|${scene.sky}|${!!this.mc}` + (scene.world === 'import' ? `|${scene.map}|${scene.mapLight}` : scene.world === 'gamer' ? `|${this.room}` : '');
+    const key = `${scene.world}|${scene.set}|${scene.setX}|${scene.sky}|${!!this.mc}` + (scene.world === 'import' ? `|${scene.map}|${scene.mapLight}` : scene.world === 'gamer' ? `|${this.room}|${gearFiles(this.gear)}` : '');
     if (key !== this.key) this.build(scene);
     this.key = key;
     if (this.sky) this.sky.visible = has && showSky;
@@ -581,7 +582,7 @@ export class World {
   async loadGamer(scene) {
     const token = this.mapToken, L = new GLTFLoader(), map = roomMap(this.room);
     const blocks = map && await buildMap(map, { skyLight: { day: 1, sunset: 0.75, night: 0.2 }[scene.sky] ?? 1 }).catch((e) => { console.warn('room', e); return null; });
-    const parts = await Promise.all([map ? null : ROOMS[this.room]?.[2], 'desk', 'chair'].map((f) => f && L.loadAsync(`/models/${f}.glb`).then((g) => g.scene).catch((e) => { console.warn(`models/${f}.glb`, e); return null; })));
+    const parts = await Promise.all([map ? null : ROOMS[this.room]?.[2], ...gearFiles(this.gear)].map((f) => f && L.loadAsync(`/models/${f}.glb`).then((g) => g.scene).catch((e) => { console.warn(`models/${f}.glb`, e); return null; })));
     if (token !== this.mapToken) return;   // another scene was picked meanwhile
     if (blocks) {
       blocks.group.position.y = -6;   // the desk and chair models stand on y = -6
