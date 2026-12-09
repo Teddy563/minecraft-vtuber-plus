@@ -1,6 +1,7 @@
 // Builds a 3D Minecraft character from a skin as voxel geometry.
 // Units: 1 world unit = 1 Minecraft pixel. The model faces +Z, Y is up,
 // feet at y = 0. The character's right side is at -X.
+import { Joint } from './joints.js';
 import * as THREE from 'three';
 import { composeState, eyeLayout } from './faces.js';
 import { EyeLayer } from './eyes.js';
@@ -138,7 +139,9 @@ function buildPart(def, skin, opts) {
     for (let axis = 0; axis < 3; axis++) for (const sign of [-1, 1]) {
       const fk = axis * 2 + (sign > 0 ? 1 : 0);
       if (faces[fk]) { if (cover?.[fk]) covered.push(buf.pos.length / 3); buf.boxFace(c, hsBase, axis, sign, faces[fk], false, ao); continue; }
-      if (vs > 0.999) continue;                                   // solid: no inner walls
+      // solid: no inner walls, except the two faces meeting under a joint's row (a turned forearm would show a hole there)
+      const atJoint = opts.splitY !== undefined && axis === 1 && Math.abs(c[1] + sign * 0.5 - (opts.splitY - 0.5)) < 0.1;
+      if (vs > 0.999 && !atJoint) continue;
       if (faceKeys.some((k) => (k >> 1) === axis)) continue;      // points into the part
       const other = faceKeys.find((k) => (k >> 1) !== axis) ?? faceKeys[0];
       buf.boxFace(c, hsBase, axis, sign, faces[other], false, ao);
@@ -405,6 +408,7 @@ export class Avatar {
     this.armSplit = armSplit;
     const kneeRow = Math.max(1, Math.min(10, Math.round(m.kneeRow)));
     const legSplit = -0.5 - kneeRow;             // legs pivot at the hip, row 0 = top
+    this.joints = [];
     this.elbows = {};
     this.knees = {};
     for (const [name, def] of Object.entries(defs)) {
@@ -429,6 +433,7 @@ export class Avatar {
         mesh.bind(new THREE.Skeleton([upper, elbow]));
         this.groups[name].remove(mesh);
         (isArm ? this.elbows : this.knees)[name.startsWith('left') ? 'left' : 'right'] = elbow;
+        this.joints.push(new Joint(geo, splitY, elbow));
       } else {
         mesh = new THREE.Mesh(geo, this.material);
       }
@@ -510,6 +515,31 @@ export class Avatar {
 
   /** pose: { headYaw, headPitch, headRoll, lean, blinkL, blinkR, mouthLevel, talk, t } */
   /**
+   * Feet under a turning body: they stay planted through small turns, then step round one after the other (the foot on the
+   * side you turn to goes first) and end up most of the way towards where the body faces. Returns { left, right }: yaw, lift 0..1.
+   */
+  turnFeet(dt, bodyYaw, amount, sit) {
+    const T = (this.feet ||= { left: { yaw: 0, lift: 0 }, right: { yaw: 0, lift: 0 }, step: null, wait: 0 });
+    const goal = bodyYaw * 0.8 * Math.min(1, amount) * (1 - Math.min(1, sit * 2));
+    const off = (f) => goal - f.yaw, far = Math.max(Math.abs(off(T.left)), Math.abs(off(T.right)));
+    T.wait = far > 0.1 ? T.wait + dt : 0;
+    if (!T.step && amount > 0 && (far > 0.26 || T.wait > 0.5)) {   // 15 degrees behind at once, or a little behind for a while
+      const lead = off(T.left) + off(T.right) > 0 ? 'left' : 'right', other = lead === 'left' ? 'right' : 'left';
+      const id = Math.abs(off(T[lead])) > 0.08 ? lead : other;
+      T.step = { id, t: 0, from: T[id].yaw };
+    }
+    const S = T.step;
+    if (S) {
+      S.t += dt / 0.26;
+      const u = Math.min(1, S.t), f = T[S.id];
+      f.yaw = S.from + (goal - S.from) * u * u * (3 - 2 * u);
+      f.lift = Math.sin(Math.PI * u);
+      if (u >= 1) { f.lift = 0; T.step = null; }
+    }
+    if (amount <= 0) T.left.yaw = T.right.yaw = T.left.lift = T.right.lift = 0;
+    return T;
+  }
+  /**
    * Two-bone reach: bend one arm so its hand lands on T (torso space px), blended in by c.w. Keeps the elbow on the side
    * it is tracked on. The shoulder slides up to 2.5 px towards a point the short arm can't reach.
    */
@@ -587,7 +617,7 @@ export class Avatar {
 
     // Body: shoulders (roll / turn / lean / forward) plus the head-based follow. The head cancels what the
     // torso adds so it still looks where the real head looks.
-    const B = pose.body, bw = B?.w || 0, bY = B?.yaw || 0, bX = B?.fwd || 0, bZ = (B?.roll || 0) + (B?.lean || 0);
+    const B = pose.body, bw = B?.w || 0, bY = B?.yaw || 0, bX = 0.35 * Math.tanh((B?.fwd || 0) / 0.35), bZ = (B?.roll || 0) + (B?.lean || 0);
     const bs = a.bodySway ?? 1;
     // Sideways tilt from head follow + shoulders is soft-clamped (tanh) to settings.body.maxTilt degrees; the head cancels what remains.
     const tiltLim = THREE.MathUtils.degToRad(Math.max(0.5, settings.body.maxTilt ?? 30));
@@ -647,13 +677,13 @@ export class Avatar {
 
     // ---- Locomotion: walk / strafe / run (Fresh-Moves-like), plus a weight shift when standing.
     // Works with bendable knees (shin bones) and with rigid legs (whole-limb swing).
-    // Body steps: when your real body shifts sideways or turns, the feet take steps that way (instead of sliding).
-    const St = (this.steps ||= { sh: B?.shift || 0, yw: B?.yaw || 0, v: 0, turn: 0 });
-    const shNow = B?.shift || 0, ywNow = B?.yaw || 0, inv = dt > 0 ? 1 / dt : 0;
-    St.v += ((shNow - St.sh) * inv - St.v) * Math.min(1, dt * 6); St.turn += ((ywNow - St.yw) * inv - St.turn) * Math.min(1, dt * 6);
-    St.sh = shNow; St.yw = ywNow;
+    // Body steps: when your real body shifts sideways, the feet take steps that way (instead of sliding). Turning: see turnFeet().
+    const St = (this.steps ||= { sh: B?.shift || 0, v: 0 });
+    const shNow = B?.shift || 0, inv = dt > 0 ? 1 / dt : 0;
+    St.v += ((shNow - St.sh) * inv - St.v) * Math.min(1, dt * 6);
+    St.sh = shNow;
     const stepAmt = settings.rig?.lock ? 0 : a.bodySteps ?? 1, dead = (v, d, k) => Math.sign(v) * Math.min(1, Math.max(0, Math.abs(v) - d) * k);
-    const bodyX = stepAmt * (dead(St.v, 1.5, 0.25) + 0.5 * dead(St.turn, 0.25, 1.5));
+    const bodyX = stepAmt * dead(St.v, 1.5, 0.25);
     // Room scale: the feet step while the tracked body really moves, unless tracked legs are doing it for real.
     const Sp = (this.space ||= { x: B?.spaceX || 0, z: B?.spaceZ || 0, vx: 0, vz: 0 }), LG = pose.legs;
     Sp.vx += (((B?.spaceX || 0) - Sp.x) * inv - Sp.vx) * Math.min(1, dt * 6); Sp.vz += (((B?.spaceZ || 0) - Sp.z) * inv - Sp.vz) * Math.min(1, dt * 6);
@@ -711,6 +741,16 @@ export class Avatar {
         feet.push(12 + ((jk ? l1 * Math.cos(T.rx) + l2 * Math.cos(T.rx + T.knee) : 12 * Math.cos(swing)) - 12) * T.w);   // how far below the hip this foot is
       }
       drop = LG.sit * Math.max(0, 12 - Math.max(...feet));
+    }
+    // Turning the body: the feet step round after it.
+    const tf = this.turnFeet(dt, g.torso.rotation.y, a.bodySteps ?? 1, LG?.sit || 0);
+    for (const side of ['left', 'right']) {
+      const leg = g[side + 'Leg'], f = tf[side], free = settings.rig?.lock ? 1 : 1 - (LG?.[side].w || 0);   // really tracked legs turn by themselves
+      leg.rotation.y += f.yaw * free;
+      leg.rotation.x -= 0.4 * f.lift * free;
+      if (jk) { if (side === 'left') kL += 0.85 * f.lift * free; else kR += 0.85 * f.lift * free; }
+      const x = side === 'left' ? 2 : -2;   // the hips turn with the legs, so they stay under the body
+      leg.position.x = x * Math.cos(leg.rotation.y); leg.position.z = -x * Math.sin(leg.rotation.y);
     }
     this.root.position.set((0.3 * shift + (B?.shift || 0) + (B?.spaceX || 0) + Math.sin(t * 0.45) * 0.25 * bs) * m.scale, (-walkBob - drop) * m.scale, (B?.spaceZ || 0) * m.scale);
     this.baseYaw = pose.turn || 0;   // facing for follow cameras (without the turn-around spin)
@@ -865,6 +905,7 @@ export class Avatar {
       lookX: both ? 0 : Math.round(pose.lookX || 0), lookY: both ? 0 : Math.round(pose.lookY || 0), brow: both ? 0 : Math.round(pose.brow || 0),
       skipCols: E?.cols,
     });
+    for (const j of this.joints) j.update();
     this.dangles.update(dt, this.root, this.root.scale.x, settings.model, { t, talk, level: pose.mouthLevel || 0, wiggle: pose.noseWiggle || 0 });
   }
 

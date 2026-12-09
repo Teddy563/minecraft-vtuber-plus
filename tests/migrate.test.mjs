@@ -20,8 +20,8 @@ const v7 = mergeImported({ version: 7, lighting: { exposure: 2, toneMapping: 'ne
 assert(v7.lighting.toneMapping === 'agx' && v7.lighting.exposure === 1.1 && v7.lighting.lights.length === 3 && v7.lighting.showHelpers === true, 'v8 applies render look, keeps helpers');
 assert(v7.model.ao === 0.6 && v7.model.scale === 2, 'v8 resets ao, keeps scale');
 const v8 = mergeImported({ version: 8, body: { yaw: 0.6, roll: 2 }, face: { lookDeadzone: 0.25, lookThreshold: 0.3 } });
-assert(v8.body.yaw === 1 && v8.body.roll === 2 && v8.face.lookDeadzone === 0.4 && v8.face.lookThreshold === 0.3, 'v9 resets yaw + deadzone only');
-assert(DEFAULTS().body.maxTilt === 30 && DEFAULTS().animation.idleArms === 'down', 'v9/v10 defaults');
+assert(v8.body.yaw === 1 && v8.face.lookDeadzone === 0.4 && v8.face.lookThreshold === 0.3, 'v9 resets yaw + deadzone only');
+assert(DEFAULTS().body.maxTilt === 18 && DEFAULTS().animation.idleArms === 'down', 'v9/v10 defaults');
 assert(mergeImported({ version: 9, animation: { idleArms: 'desk', stride: 2 } }).animation.idleArms === 'down', 'v10 resets idleArms to down');
 assert(mergeImported({ version: 9, animation: { stride: 2 } }).animation.stride === 2, 'v10 keeps other animation');
 // Full body / motion capture: only new keys (no version bump), so old saves keep everything and gain the defaults.

@@ -18,7 +18,7 @@ export const DEFAULT_CAMERAS = () => [
 ];
 
 
-export const SETTINGS_VERSION = 16;
+export const SETTINGS_VERSION = 17;
 
 export const DEFAULTS = () => ({
   version: SETTINGS_VERSION,
@@ -137,12 +137,12 @@ export const DEFAULTS = () => ({
   },
   body: {
     trackShoulders: true,    // torso follows your shoulders / hips (needs arm tracking on)
-    roll: 1,                 // shoulder-line tilt -> torso roll
+    roll: 0.7,               // shoulder-line tilt -> torso roll
     yaw: 1,                  // shoulder depth difference -> torso turn (1 = follows your real body turn)
-    maxTilt: 30,             // degrees: sideways torso tilt (head follow + shoulders) is soft-clamped to this
-    lean: 1,                 // sideways lean: spine tilt (hips in view) or shoulder midpoint offset
+    maxTilt: 18,             // degrees: sideways torso tilt (head follow + shoulders) is soft-clamped to this
+    lean: 0.6,               // sideways lean: spine tilt (hips in view) or shoulder midpoint offset
     shift: 0.5,              // sideways body shift
-    forward: 0.8,            // forward / back lean
+    forward: 0.4,            // forward / back lean
     turnAround: true,        // turning your back to the camera spins the character round (face out of view, shoulders seen)
   },
   legs: {
@@ -211,7 +211,7 @@ export const DEFAULTS = () => ({
     stride: 1,               // leg swing multiplier
     walkKeys: true,          // W A S D walk / strafe, Shift to run
     bodySway: 1,             // subtle idle body tilt and sway
-    bodySteps: 1,            // feet step when your real body shifts sideways or turns (0 = off)
+    bodySteps: 1,            // feet step when your real body shifts sideways or turns (0 = off, 1 = legs turn with you)
     elbowBend: 10,           // degrees of elbow bend when the arms aren't tracked
     idleArms: 'down',        // untracked arms: 'down' (hanging, with small idle moves) | 'desk' (forearms forward, typing / mouse)
     armLife: 1,              // idle hand movements: occasional small moves when hanging + faint sway on tracked arms (0 = off)
@@ -325,6 +325,7 @@ const STEPS = {
   13: (o) => drop(o.body, 'maxTilt'),   // full body tilt: 5 -> 30 degrees
   14: (o) => { if (o.tracking && !(o.tracking.returnAfter > 0)) delete o.tracking.returnAfter; },   // face lost -> idle head after 1.5 s
   15: (o) => drop(o.arms, 'handTwist'),   // palm rotation back on (steadier now, limited to a real wrist's range)
+  17: (o) => drop(o.body, 'roll', 'maxTilt', 'lean', 'forward'),   // calmer tilting
   16: (o) => drop(o.model, 'ropeLength'),   // hoodie strings closer to their painted length
 };
 function migrate(saved) {

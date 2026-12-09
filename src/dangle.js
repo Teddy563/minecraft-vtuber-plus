@@ -103,10 +103,9 @@ function boxes(list) {
   return out;
 }
 
-const STEP = 1 / 120, GRAVITY = 420, CORD_X = 0.44, CORD_Z = 0.3, CHEST = 2 + CORD_Z + 0.02, FRONT = 1.2;   // px units
+const STEP = 1 / 120, CORD_Z = 0.3, CHEST = 2 + CORD_Z + 0.02, ROPE_K = 150, ROPE_C = 4.5;   // px units; rope spring and damping
 const EAR_K = 400, EAR_C = 8, EAR_LEN = 3;
-const DOWN = new THREE.Vector3(0, -1, 0);
-const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _t = new THREE.Vector3(), _d = new THREE.Vector3(), _q = new THREE.Quaternion(), _inv = new THREE.Matrix4(), _n = new THREE.Vector3(), _ap = new THREE.Vector3();
+const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _t = new THREE.Vector3(), _q = new THREE.Quaternion();
 
 export class Dangles {
   constructor() { this.meshes = []; this.ears = []; this.ropes = []; this.nose = null; }
@@ -134,15 +133,12 @@ export class Dangles {
       this.ears.push({ mesh, head, pivot, p: null, v: new THREE.Vector3() });
     }
     for (const r of ropes || []) {
-      // One square cord, starting right at the bottom of the painted eyelet: two links per painted pixel, each coloured
-      // by its pixel. Links share their ends (see rope()), so it bends like a rope with no gaps or tilted blocks.
-      const rows = r.colors.length, n = rows * 2, total = rows * ropeLength, len = total / n;
-      const list = Array.from({ length: n }, (_, i) => ({ lo: [-CORD_X, -0.5, -CORD_Z], hi: [CORD_X, 0.5, CORD_Z], colors: Array(6).fill(r.colors[i >> 1]) }));
-      const mesh = mk(boxes(list), body), P = mesh.geometry.attributes.position;
-      // each vertex: which point of the rope it follows, and its offset from it (a level square cross-section)
-      const at = Array.from({ length: P.count }, (_, v) => ({ i: Math.floor(v / 24) + (P.getY(v) < 0 ? 1 : 0), x: P.getX(v), z: P.getZ(v) }));
-      P.setUsage(THREE.DynamicDrawUsage);
-      this.ropes.push({ mesh, at, n, body, len, anchor: new THREE.Vector3(r.col - 3.5, 12 - r.row, CHEST), pts: null, prev: null, aw: new THREE.Vector3(), loc: Array.from({ length: n + 1 }, () => new THREE.Vector3()) });
+      // One straight strip as painted: one block per pixel, full pixel width, top edge fixed under the eyelet.
+      // It swings by slanting (see rope()): the long sides lean, the pixels keep their size and stay level.
+      const rows = r.colors.length, len = ropeLength;
+      const list = r.colors.map((c, i) => ({ lo: [-0.5, -(i + 1) * len, -CORD_Z], hi: [0.5, -i * len, CORD_Z], colors: Array(6).fill(c) }));
+      const mesh = mk(boxes(list), body); mesh.matrixAutoUpdate = false;
+      this.ropes.push({ mesh, body, len: rows * len, anchor: new THREE.Vector3(r.col - 3.5, 12 - r.row, CHEST), p: null, v: new THREE.Vector3(), last: new THREE.Vector3() });
     }
     if (nose) {
       const list = nose.cells.map(({ i, j, c }) => ({ lo: [lo0[0] + i * size, lo0[1] + (7 - j) * size, 3.9], hi: [lo0[0] + (i + 1) * size, lo0[1] + (8 - j) * size, 4 + t + 0.12], colors: Array(6).fill(c) }));
@@ -188,44 +184,19 @@ export class Dangles {
   }
 
   rope(r, n, h, scale, swing) {
-    const B = r.body, N = r.n, len = r.len * scale;
-    const a = B.localToWorld(_ap.copy(r.anchor));
-    if (!r.pts || r.aw.distanceTo(a) > 15 * scale) {
-      r.pts = Array.from({ length: N + 1 }, (_, i) => a.clone().addScaledVector(DOWN, i * len));
-      r.prev = r.pts.map((p) => p.clone()); r.aw.copy(a);
+    const B = r.body, A = r.anchor, L = r.len;
+    const hang = B.localToWorld(_t.copy(A)); hang.y -= L * scale;   // where the end hangs: straight down, however the body leans
+    if (!r.p || r.p.distanceTo(hang) > 15 * scale) { r.p = hang.clone(); r.v.set(0, 0, 0); r.last.copy(hang); }
+    for (let i = 1; i <= n; i++) {
+      _w.lerpVectors(r.last, hang, i / n).sub(r.p);
+      r.v.addScaledVector(_w, ROPE_K * h).multiplyScalar(Math.exp(-ROPE_C * h));
+      r.p.addScaledVector(r.v, h);
     }
-    // Chest plane in world space: the rope's points stay in front of it.
-    _n.set(0, 0, 1).transformDirection(B.matrixWorld);
-    const drag = Math.exp(-(1.5 + 2 / Math.max(0.1, swing)) * h), g = GRAVITY * scale * h * h;
-    for (let s = 1; s <= n; s++) {
-      r.pts[0].lerpVectors(r.aw, a, s / n);
-      for (let i = 1; i <= N; i++) {
-        const p = r.pts[i], q = r.prev[i];
-        _d.subVectors(p, q).multiplyScalar(drag); q.copy(p); p.add(_d); p.y -= g;
-      }
-      for (let it = 0; it < 8; it++) for (let i = 1; i <= N; i++) {
-        const p = r.pts[i], u = r.pts[i - 1], k = _d.subVectors(p, u).length() || 1e-6, f = (k - len) / k;
-        if (i === 1) p.addScaledVector(_d, -f); else { p.addScaledVector(_d, -f / 2); u.addScaledVector(_d, f / 2); }
-        const depth = _w.subVectors(p, r.pts[0]).dot(_n);
-        if (depth < 0) {
-          p.addScaledVector(_n, -depth);
-          const back = _w.subVectors(r.prev[i], r.pts[0]).dot(_n);   // no bounce off the chest
-          if (back < 0) r.prev[i].addScaledVector(_n, -back);
-        }
-      }
-    }
-    r.aw.copy(a);
-    _inv.copy(B.matrixWorld).invert();
-    // Into the body's own space, kept tidy: never through the chest, never far enough sideways to reach the arms.
-    for (let i = 0; i <= N; i++) {
-      const p = r.loc[i].copy(r.pts[i]).applyMatrix4(_inv), A = r.anchor, reach = i * r.len;
-      if (swing <= 0) { p.set(A.x, A.y - reach, A.z); continue; }
-      p.x = A.x + 0.42 * reach * Math.tanh((p.x - A.x) / (0.42 * reach || 1));
-      p.z = A.z + FRONT * Math.tanh(Math.max(0, p.z - A.z) / FRONT);
-      p.y = i ? Math.min(p.y, r.loc[i - 1].y - 0.6 * r.len) : A.y;
-    }
-    const P = r.mesh.geometry.attributes.position;
-    r.at.forEach((o, v) => { const p = r.loc[o.i]; P.setXYZ(v, p.x + o.x, p.y, p.z + o.z); });
-    P.needsUpdate = true;
+    r.last.copy(hang);
+    // Offset of the end from its painted place, in body pixels -> how far the strip slants.
+    const o = B.worldToLocal(_v.copy(r.p)).sub(A), soft = (x, m) => m * Math.tanh(x / m), g = 1.7 * swing / L;
+    const kx = soft(o.x * g, 0.5), kz = soft(Math.max(0, o.z * g), 0.6);   // never through the chest, never out to the arms
+    r.mesh.matrix.set(1, -kx, 0, A.x, 0, 1, 0, A.y, 0, -kz, 1, A.z, 0, 0, 0, 1);
+    r.mesh.matrixWorldNeedsUpdate = true;
   }
 }

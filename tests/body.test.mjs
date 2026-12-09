@@ -8,7 +8,7 @@ const repo = fileURLToPath(new URL('../', import.meta.url));
 const tmp = mkdtempSync(join(repo, 'tests', '.tmp-'));
 writeFileSync(join(tmp, 'package.json'), '{"type":"module"}');
 writeFileSync(join(tmp, 'mp.js'), 'export const FaceLandmarker = {}, PoseLandmarker = {}, FilesetResolver = {};');
-for (const f of ['arms.js', 'legs.js', 'settings.js']) copyFileSync(join(repo, 'src', f), join(tmp, f));
+for (const f of ['arms.js', 'legs.js', 'settings.js', 'joints.js']) copyFileSync(join(repo, 'src', f), join(tmp, f));
 writeFileSync(join(tmp, 'tracking.js'), readFileSync(join(repo, 'src', 'tracking.js'), 'utf8').replace('@mediapipe/tasks-vision', './mp.js'));
 process.on('exit', () => rmSync(tmp, { recursive: true, force: true }));
 const { ArmFilter, BodyFilter, flatTurn } = await import(pathToFileURL(join(tmp, 'arms.js')).href);
@@ -36,7 +36,7 @@ function frame({ cx = 0.5, sw = 0.2, legs = true, thigh = [0, -1, 0], shin = [0,
   }
   return { img, wld };
 }
-const S = DEFAULTS(); S.tracking.mirror = false; S.space.enabled = true;
+const S = DEFAULTS(); S.tracking.mirror = false; S.space.enabled = true; Object.assign(S.body, { roll: 1, lean: 1, forward: 0.8, maxTilt: 30 });
 const run = (f, frm, n = 60, dt = 1 / 30) => { let o; for (let i = 0; i < n; i++) { const { img, wld } = frm(i); o = f.update(img, wld, S, dt); } return o; };
 
 // 1. Desk webcam: legs not visible -> weight stays 0, no sit.
@@ -166,5 +166,15 @@ near(bc.spin, 0, 0.01, 'head out of frame: no spin');
   assert(tips.left.w > 0.9 && tips.left.tip > 0.9 && Math.abs(tips.left.x - tips.right.x) < 0.5, 'fingertips meet');
   const out = run({ left: [0.6, 0, 0.05], right: [0, -0.1, 0.55] }); assert(!(out.left?.w > 0.05) && !(out.right?.w > 0.1), 'arm out / hand at the camera: no touch');
   const cross = run({ left: [-0.17, -0.2, 0.16], right: [0.17, -0.2, 0.22] }); assert(cross.left.w > 0.8 && cross.right.z - cross.left.z > 2, 'crossed arms: one on top');
+}
+// Joints: at any bend up to a right angle both halves of the limb meet exactly, whatever the direction; straight = untouched.
+{
+  const { jointVertex, jointBend, UPPER, LOWER, ROW } = await import(pathToFileURL(join(tmp, 'joints.js')).href), { Quaternion, Vector3 } = await import('three');
+  const spin = (a, x, y, z) => new Quaternion().setFromAxisAngle(new Vector3(x, y, z), a), o = {};
+  for (const ang of [0.3, 0.8, 1.5]) for (const q of [spin(-ang, 1, 0, 0), spin(ang, 1, 0, 0), spin(ang, 0, 0, 1), spin(-ang, 1, 0, 0).multiply(spin(1.2, 0, 1, 0))]) for (const [x, z] of [[2, 2], [-2, 2], [1.5, -2]]) {
+    const b = jointBend(q), up = new Vector3().copy(jointVertex({ x, y: 0, z }, UPPER, b, o)), low = new Vector3().copy(jointVertex({ x, y: 0, z }, ROW, b, o)).applyQuaternion(q);
+    near(up.distanceTo(low), 0, 1e-6, 'joint halves meet');
+  }
+  const p = jointVertex({ x: 1, y: -2, z: 2 }, LOWER, jointBend(new Quaternion()), o); near(p.y, -2, 1e-9, 'straight limb untouched');
 }
 console.log('body ok');
