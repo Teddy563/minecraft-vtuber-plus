@@ -106,6 +106,8 @@ export class ArmFilter {
     });
     this.arms = { left: arm(), right: arm() };
     this.img = undefined; this.acc = 0;
+    this.touch = { left: null, right: null };   // per hand: { x, y, z (torso px), w, tip }: touching the chest / other arm / other hand
+    this.hs = 0.17;   // half the real shoulder width (m)
     this.nearFace = false; this.nearT = 0;   // a hand is over the face (head tracking is suspect)
   }
 
@@ -113,6 +115,7 @@ export class ArmFilter {
     for (const a of Object.values(this.arms)) {
       a.w = 0; a.seen = false; a.q.identity(); a.qe.identity(); a.bendDir.set(0, 0, 1); a.hand.set(0, 0, 1); this.forget(a);
     }
+    this.touch = { left: null, right: null };
   }
 
   forget(a) {
@@ -128,6 +131,58 @@ export class ArmFilter {
     a.tw = a.twEu.step(ang, dtF, mc * 0.7, 1);
     if (Math.abs(a.tw) > Math.PI + 0.5) { const full = 2 * Math.PI * Math.sign(a.tw); a.tw -= full; a.twEu.x -= full; }   // went all the way round: never stuck at the limit
     return flatTurn(clampN(a.tw, -MAX_TWIST, MAX_TWIST), snap);
+  }
+
+  /**
+   * Contact: where each hand is relative to the body, in Minecraft torso pixels (shoulders y ~10, chest front z = 2).
+   * A block character has wider shoulders and shorter arms than you, so copying arm angles leaves a hand on the chest
+   * floating or short of it; near the chest, the other arm or the other hand the model aims for these points instead.
+   */
+  updateTouch(image, world, settings, dt, vec, mirror) {
+    const L = this.arms.left, R = this.arms.right, ready = settings.arms.touch !== false && settings.model.elbows && world && L.lm.S.init && R.lm.S.init;
+    const now = {};
+    if (ready) {
+      const m = _Sd.addVectors(L.lm.S.p, R.lm.S.p).multiplyScalar(0.5);
+      _x.subVectors(L.lm.S.p, R.lm.S.p); _x.z *= 0.5;
+      this.hs += (clampN(_x.length() / 2, 0.1, 0.28) - this.hs) * Math.min(1, dt * 2);
+      if (_x.lengthSq() < 1e-6) return;
+      _x.normalize(); _z.crossVectors(_x, Y_AXIS).normalize(); _y.crossVectors(_z, _x);
+      for (const side of ['left', 'right']) {
+        const a = this.arms[side], sg = side === 'left' ? 1 : -1, W = a.lm.W;
+        if (!a.seen || a.behind || a.thinkOn || !W.init) continue;
+        const src = IDX[mirror ? (side === 'left' ? 'right' : 'left') : side];
+        if ((image?.[src.index]?.visibility ?? 0) > 0.3 && W.vis) vec(world[src.index], _a).sub(vec(world[src.wrist], _b));
+        else _a.subVectors(W.p, a.lm.E.p).setLength(0.08);
+        if (_a.length() > 0.15) _a.setLength(0.15);
+        (a.finger ||= _a.clone()).lerp(_a, 1 - Math.exp(-dt * 10));
+        const h = _b.copy(W.p).addScaledVector(a.finger, 0.7).sub(m), n = { x: h.dot(_x) / this.hs, y: h.dot(_y) / this.hs, z: h.dot(_z) / this.hs };
+        const ix = n.x * sg;   // > 0: own side, < 0: across the body
+        const w = smoothstep(1.15, 0.75, ix) * smoothstep(-2.4, -1.8, ix) * smoothstep(-3.4, -2.8, n.y) * smoothstep(0.75, 0.35, n.y) * smoothstep(-0.9, -0.5, n.z) * smoothstep(2.4, 1.5, n.z);
+        now[side] = { n, x: clampN(n.x * 5.3, -6.2, 6.2), y: clampN(10.3 + n.y * 3.8, 0, 11), z: 4.3 + clampN((n.z - 1.2) * 4, 0, 4), w, tip: 0 };
+      }
+      const a = now.left, b = now.right;
+      if (a && b) {
+        // Hands together: fingertips (or palms) meet in the middle.
+        const d = Math.hypot(a.n.x - b.n.x, a.n.y - b.n.y, (a.n.z - b.n.z) * 0.6), mid = (k) => (a.n[k] + b.n[k]) / 2;
+        const ff = smoothstep(1.4, 0.9, d) * smoothstep(-3.6, -3, mid('y')) * smoothstep(0.9, 0.5, mid('y'));
+        for (const [h, sg] of [[a, 1], [b, -1]]) {
+          const mix = (u, v) => u + (v - u) * ff;
+          h.x = mix(h.x, clampN(mid('x') * 5.3, -3, 3) + sg * 0.15); h.y = mix(h.y, clampN(10.3 + mid('y') * 3.8, 1, 11)); h.z = mix(h.z, clampN(2 + mid('z') * 2.4, 4.6, 7.5));
+          h.w = Math.max(h.w, ff); h.tip = ff;
+        }
+        // Crossed arms: one lies on top of the other instead of inside it (which one only changes on a clear difference).
+        const cross = (1 - ff) * smoothstep(0, 2.5, b.x - a.x) * smoothstep(6, 3, Math.abs(a.y - b.y)) * Math.min(a.w, b.w);
+        if (a.n.z > b.n.z + 0.35) this.top = 'left'; else if (b.n.z > a.n.z + 0.35) this.top = 'right';
+        now[this.top || 'right'].z += 3.6 * cross;
+      }
+    }
+    for (const side of ['left', 'right']) {
+      const t = now[side], c = this.touch[side], k = 1 - Math.exp(-dt * 12);
+      if (!c) { if (t && t.w > 0.02) this.touch[side] = { x: t.x, y: t.y, z: t.z, tip: t.tip, w: 0 }; continue; }
+      if (t) for (const q of ['x', 'y', 'z', 'tip']) c[q] += (t[q] - c[q]) * k;
+      c.w += ((t ? t.w * this.arms[side].w : 0) - c.w) * (1 - Math.exp(-dt * 9));
+      if (c.w < 0.005 && !(t?.w > 0.02)) this.touch[side] = null;
+    }
   }
 
   /** image: normalised landmarks (for visibility), world: 3D landmarks in metres. */
@@ -341,6 +396,7 @@ export class ArmFilter {
       const target = arm.seen ? 1 : 0;
       arm.w += (target - arm.w) * Math.min(1, dt * (arm.seen ? 8 : 3));
     }
+    if (fresh) this.updateTouch(image, ok ? world : null, settings, dtF || dt, vec, mirror);
     return this.arms;
   }
 }

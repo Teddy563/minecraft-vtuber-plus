@@ -62,6 +62,8 @@ export function packPose(p) {
     walk: p.walk, mood: p.mood, emote: p.emote, emoteT: p.emoteT, turn: p.turn || 0, eyes: p.eyes || null,
     body: p.body && { roll: +p.body.roll.toFixed(4), yaw: +p.body.yaw.toFixed(4), lean: +p.body.lean.toFixed(4), fwd: +p.body.fwd.toFixed(4), shift: +p.body.shift.toFixed(3), w: +p.body.w.toFixed(3), spaceX: +p.body.spaceX.toFixed(2), spaceZ: +p.body.spaceZ.toFixed(2), spin: +(p.body.spin || 0).toFixed(3) },
     arms: p.arms && { left: arm(p.arms.left), right: arm(p.arms.right) },
+    touch: p.touch && Object.fromEntries(['left', 'right'].map((s) => { const c = p.touch[s]; return [s, c && [c.x, c.y, c.z, c.w, c.tip].map((v) => +v.toFixed(3))]; })),
+    noseWiggle: p.noseWiggle || 0,
     legs: p.legs && { sit: +p.legs.sit.toFixed(3), left: leg(p.legs.left), right: leg(p.legs.right) },
   };
 }

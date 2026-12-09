@@ -1,3 +1,4 @@
+import { HOLD_FACES } from './model.js';
 // Settings panel (lil-gui). Every change writes into app.settings and calls back into the app.
 import GUI from 'lil-gui';
 import { rigFromSpec } from './motion.js';
@@ -277,7 +278,7 @@ export function buildGui(app) {
   for (const k of Object.keys(meters)) mF.add(meters, k).name({ browUp: 'Brows up', browDown: 'Brows down (angry)', oneBrowUp: 'One brow up (confused)', squint: 'Eyes narrowed', smile: 'Smile' }[k]).listen().disable();
   setInterval(() => { const mm = app.filter?.moodMeters || app.tracker?.moodMeters; if (mm) for (const k in meters) meters[k] = +(mm[k] || 0).toFixed(2); }, 200);
   const moodPick = { mood: '' };
-  fEmo.add(moodPick, 'mood', { 'Auto / none': '', '😊 Happy (1)': 'happy', '😢 Sad (2)': 'sad', '😠 Angry (3)': 'angry', '😮 Surprised (4)': 'surprised', '🤨 Confused (9)': 'confused', '🧐 Suspicious (-)': 'suspicious', '😪 Sleepy': 'sleepy', '😏 Smug': 'smug', '😱 Shocked': 'shocked', '🤩 Excited': 'excited', '🧐 Curious': 'curious' })
+  fEmo.add(moodPick, 'mood', { 'Auto / none': '', '😊 Happy': 'happy', '😢 Sad': 'sad', '😠 Angry': 'angry', '😮 Surprised': 'surprised', '🤨 Confused': 'confused', '🧐 Suspicious': 'suspicious', '😪 Sleepy': 'sleepy', '😏 Smug': 'smug', '😱 Shocked': 'shocked', '🤩 Excited': 'excited', '🧐 Curious': 'curious' })
     .name('Hold a mood').onChange((v) => { app.forcedMood = v; });
   fEmo.add(s.emotes, 'surpriseJaw', 0.2, 0.9, 0.01).name('Surprised: mouth open').onChange(save);
   fEmo.add(s.emotes, 'surpriseJawTalk', 0.3, 1, 0.01).name('Surprised: mouth open (talking)').onChange(save);
@@ -597,8 +598,9 @@ export function buildQuickPanel(app) {
   const group = (label, buttons, closed = false) => {
     const sec = document.createElement('div'); sec.className = 'sec' + (closed ? ' closed' : '');
     const g = document.createElement('div'); g.className = 'g';
-    for (const [text, title, fn, isOn] of buttons) {
+    for (const [text, title, fn, isOn, onHold] of buttons) {
       const b = document.createElement('button'); b.textContent = text; b.title = title; b.onclick = () => { fn(); sync(); }; g.append(b);
+      if (onHold) b.onpointerdown = () => { onHold(); sync(); };
       if (isOn) toggles.push([b, isOn]);
     }
     sec.append(head(label, sec), g); el.append(sec);
@@ -616,7 +618,7 @@ export function buildQuickPanel(app) {
   ]);
   // Face: number keys 1-4 / 9 / - toggle a mood (1 = happy = smiling, squinted eyes). Shown here so it is never a mystery.
   const moodChip = document.createElement('button'); moodChip.style.cssText = 'display:none;width:100%;margin:4px 0;background:#5c3b1e;border-color:#a8692c';
-  moodChip.title = 'A mood is forced by a number key (1 happy, 2 sad, 3 angry, 4 surprised, 9 confused, - suspicious). Click or press 0 to clear.';
+  moodChip.title = 'A mood is held on from the Moods folder. Click or press 0 to clear.';
   moodChip.onclick = () => { app.forcedMood = ''; };
   el.append(moodChip);
   group('Camera angles (Alt+1-9)', [...CAM_PRESETS.map(([, label], i) => [`${i + 1} ${label}`, `Alt+${i + 1}`, () => app.cameraPreset(i + 1)]),
@@ -667,10 +669,14 @@ export function buildQuickPanel(app) {
     ['💤 Idle on / off', 'Use your recorded idle when tracking is idle', () => app.toggleIdle(), () => app.settings.rig.idle],
     ['👁 Preview', 'Play the idle now even while you are tracked (click again to stop)', () => { const R = app.settings.rig; R.idleAlways = !R.idleAlways; if (R.idleAlways && !R.idle) app.toggleIdle(true); app.toast(R.idleAlways ? 'Idle preview on' : 'Idle preview off'); }, () => app.settings.rig.idleAlways],
   ]);
+  group('Faces (hold the key or button)', [...Object.values(HOLD_FACES).map(([mood, label]) => [label, 'Shown only while you hold the key (or this button)', () => {}, () => app.heldMood?.mood === mood, () => { app.heldMood = { code: 'mouse', mood }; }]),
+    ['👃 N Nose', 'Nose wiggle while you hold the key (or this button)', () => {}, () => app.heldNose, () => { app.heldNose = true; }]]);
+  window.addEventListener('pointerup', () => { if (app.heldMood?.code === 'mouse') app.heldMood = null; app.heldNose = false; });
   group('Physics', [
     ['🐻 Ears', 'Ears bounce and flop when your head moves', () => { const m = app.settings.model; m.ears3d = !m.ears3d; app.rebuildModel(); save(); }, () => app.settings.model.ears3d],
     ['🧵 Hoodie strings', '3D hoodie strings that hang and swing with gravity', () => { const m = app.settings.model; m.ropes3d = !m.ropes3d; app.rebuildModel(); save(); }, () => app.settings.model.ropes3d],
     ['👃 Nose', 'The nose lifts a little while you talk', () => { const m = app.settings.model; m.nose3d = !m.nose3d; app.rebuildModel(); save(); }, () => app.settings.model.nose3d],
+    ['🤝 Touch', 'Hands really reach your chest, the other arm and each other', () => { const A = app.settings.arms; A.touch = A.touch === false; save(); }, () => app.settings.arms.touch !== false],
     ['✋ Palm turn', 'Turning your palm turns the forearm and hand', () => { const A = app.settings.arms; A.handTwist = !A.handTwist; save(); }, () => app.settings.arms.handTwist],
   ]);
   group('Background', [
@@ -713,7 +719,7 @@ export function buildQuickPanel(app) {
   const mic = document.getElementById('mic');
   setInterval(() => {
     const r = mic.offsetParent ? mic.getBoundingClientRect() : null; el.style.top = (r ? r.bottom + 6 : 48) + 'px';
-    const m = app.forcedMood; moodChip.style.display = m ? '' : 'none'; if (m) moodChip.textContent = `😶 Mood forced: ${m} (key) ✕ clear`;
+    const m = app.forcedMood; moodChip.style.display = m ? '' : 'none'; if (m) moodChip.textContent = `😶 Mood forced: ${m} ✕ clear`;
     sync();
   }, 500);
   return el;

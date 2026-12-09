@@ -110,6 +110,7 @@ export const DEFAULTS = () => ({
     aim: 'wrist',            // without elbows: wrist | elbow, what the whole block arm points at
     depth: 0.6,              // how much forward/back reach to use (depth is the noisiest axis)
     handTwist: true,         // rotate the arm block with your hand
+    touch: true,             // hands really reach the chest, the other arm and each other
     twistSnap: 0.9,          // 0..1: the turn favours flat positions (palm in / palm forward) over diagonal ones
     twistAmount: 1.0,
     twistOffset: 0,          // degrees, fine-tunes which way the palm (inner arm face) points

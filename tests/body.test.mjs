@@ -142,4 +142,29 @@ near(bc.spin, 0, 0.01, 'head out of frame: no spin');
   for (let x = -1.5; x < 1.5; x += 0.01) assert(flatTurn(x + 0.01, 1) >= flatTurn(x, 1) - 1e-9, 'never turns backwards');
   assert(deg(up, down) < 130, 'palm turn stays in range');
 }
+// Touch: hands on the chest, fingertips together, and hands out to the sides / towards the camera.
+{
+  const run = (hands, mirror = false) => {
+    const st = DEFAULTS(), f = new ArmFilter(); st.tracking.mirror = mirror;
+    for (let k = 0; k < 60; k++) {
+      const img = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, z: 0, visibility: 0.95 })), wld = img.map(() => ({ x: 0, y: 0, z: 0 }));
+      img[0] = { x: 0.5, y: 0.05, z: 0, visibility: 0.95 };
+      for (const [side, sg, sh, el, wr, pk, ix] of [['left', 1, 11, 13, 15, 17, 19], ['right', -1, 12, 14, 16, 18, 20]]) {
+        const [x, y, z] = hands[side];   // subject space: x to the subject's left, y up from the shoulders, z towards the camera
+        wld[sh] = { x: sg * 0.17, y: -0.45, z: 0 }; wld[el] = { x: sg * 0.27, y: -0.2, z: -0.08 }; wld[wr] = { x, y: -0.45 - y, z: -z };
+        wld[ix] = { x: x - sg * 0.05, y: -0.45 - y, z: -z }; wld[pk] = { x, y: -0.43 - y, z: -z };
+      }
+      f.update(img, wld, st, 1 / 30);
+    }
+    return f.touch;
+  };
+  const side = { left: [0.3, -0.5, 0.02], right: [-0.3, -0.5, 0.02] };
+  const rest = run(side); assert(!(rest.left?.w > 0.05) && !(rest.right?.w > 0.05), 'hanging arms touch nothing');
+  const chest = run({ ...side, left: [0.05, -0.18, 0.16] }).left;
+  assert(chest?.w > 0.9, 'hand on the chest: ' + JSON.stringify(chest)); near(chest.x, 0.3, 2, 'chest x'); assert(chest.z > 4 && chest.z < 5.5 && chest.y > 4 && chest.y < 9, 'on the chest surface');
+  const tips = run({ left: [0.07, -0.15, 0.3], right: [-0.07, -0.15, 0.3] });
+  assert(tips.left.w > 0.9 && tips.left.tip > 0.9 && Math.abs(tips.left.x - tips.right.x) < 0.5, 'fingertips meet');
+  const out = run({ left: [0.6, 0, 0.05], right: [0, -0.1, 0.55] }); assert(!(out.left?.w > 0.05) && !(out.right?.w > 0.1), 'arm out / hand at the camera: no touch');
+  const cross = run({ left: [-0.17, -0.2, 0.16], right: [0.17, -0.2, 0.22] }); assert(cross.left.w > 0.8 && cross.right.z - cross.left.z > 2, 'crossed arms: one on top');
+}
 console.log('body ok');

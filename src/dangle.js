@@ -153,12 +153,13 @@ export class Dangles {
     }
   }
 
-  /** Call after the pose is set. dt in seconds, scale = world units per pixel, m = settings.model (earSwing / ropeSwing: 0 = stiff, 1 = normal), face = { talk }. */
+  /** Call after the pose is set. dt in seconds, scale = world units per pixel, m = settings.model (earSwing / ropeSwing: 0 = stiff, 1 = normal), face = { t, talk, wiggle }. */
   update(dt, root, scale, m, face) {
     if (this.nose) {   // just a small lift while talking
       const N = this.nose;
       N.up = (N.up || 0) + ((face.talk || 0) * 0.2 * (m.noseMove ?? 1) - (N.up || 0)) * Math.min(1, dt * 10);
-      N.mesh.position.set(N.x, N.y + N.up, 0);
+      N.w = (N.w || 0) + ((face.wiggle || 0) - (N.w || 0)) * Math.min(1, dt * 14);   // held key: quick sniffing
+      N.mesh.position.set(N.x + 0.2 * N.w * Math.sin(face.t * 17), N.y + N.up + 0.18 * N.w * Math.abs(Math.sin(face.t * 17)), 0);
     }
     if (!this.ears.length && !this.ropes.length) return;
     root.updateMatrixWorld(true);

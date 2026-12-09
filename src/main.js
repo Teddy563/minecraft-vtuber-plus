@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Stage, CAMERA_PRESETS } from './scene.js';
-import { Avatar } from './model.js';
+import { Avatar, HOLD_FACES } from './model.js';
 import { FaceTracker, PoseFilter } from './tracking.js';
 import { defaultSkin, skinFromFile, skinFromUsername, storeSkin, storedSkin, clearStoredSkin } from './skin.js';
 import { loadSettings, saveSettings, mergeImported, DEFAULTS } from './settings.js';
@@ -21,7 +21,7 @@ import { prepareSkin, loadImage } from './skin.js';
 import { IdleGaze } from './eyes.js';
 import { RenderSmoother } from './smooth.js';
 import { Recorder } from './recorder.js';
-import { Motion, applyRig } from './motion.js';
+import { Motion, applyRig, unpackTouch } from './motion.js';
 import { Offline } from './offline.js';
 
 const $ = (id) => document.getElementById(id);
@@ -216,6 +216,7 @@ class App {
     this.filter.handNearFace = this.armFilter.nearFace;   // from last frame: a hand over the face makes head jumps suspect
     let pose = this.filter.update(this.tracker.running ? this.tracker.raw : null, this.settings, dt, now, this.tracker.seq);
     pose.arms = this.armFilter.update(this.tracker.running ? this.tracker.poseImage : null, this.tracker.poseWorld, this.settings, dt);
+    pose.touch = this.armFilter.touch;
     pose.body = this.bodyFilter.update(this.tracker.running ? this.tracker.poseImage : null, this.tracker.poseWorld, this.settings, dt);
     pose.legs = this.legFilter.update(this.tracker.running ? this.tracker.poseImage : null, this.tracker.poseWorld, this.settings, dt);
     if (this.tracker.running) {
@@ -285,7 +286,8 @@ class App {
     const k = this.keys ||= new Set(), on = this.settings.animation.walkKeys && k.size;
     const shift = this.shiftDown;
     pose.walk = { x: on ? +k.has('KeyD') - +k.has('KeyA') : 0, z: on ? +k.has('KeyW') - +k.has('KeyS') : 0, run: !!shift };
-    pose.mood = this.forcedMood || pose.mood || '';
+    pose.mood = this.heldMood?.mood || this.forcedMood || pose.mood || '';
+    pose.noseWiggle = this.heldNose ? 1 : 0;
     const E = this.emote, dur = { wave: 2.5, nod: 1.2, headbang: 3 }[E?.id];
     if (E && dur && now - E.t0 > dur * 1000) this.emote = null;
     pose.emote = this.emote?.id || '';
@@ -311,7 +313,7 @@ class App {
       for (const k of ['headYaw', 'headPitch', 'headRoll', 'lean', 'mouthLevel', 'talk', 'lookX', 'lookY', 'brow', 'lidL', 'lidR', 'squint', 'turn']) p[k] += ((r[k] ?? 0) - p[k]) * a;
       p.eyes = r.eyes || null;
       for (const k of ['blinkL', 'blinkR', 'emoteT']) p[k] = r[k] ?? 0;
-      p.walk = r.walk || { x: 0, z: 0, run: false }; p.mood = r.mood || ''; p.emote = r.emote || '';
+      p.walk = r.walk || { x: 0, z: 0, run: false }; p.mood = r.mood || ''; p.emote = r.emote || ''; p.noseWiggle = r.noseWiggle || 0;
       const rb = r.body, pb = p.body;
       for (const k in pb) pb[k] += ((rb?.[k] ?? 0) - pb[k]) * a;
       const pl = p.legs;
@@ -320,6 +322,8 @@ class App {
       for (const side of ['left', 'right']) {
         const src = r.arms?.[side], dst = p.arms[side];
         if (!src) { dst.w = 0; continue; }
+        const tc = unpackTouch(r.touch)?.[side], cur = (p.touch ||= {})[side];
+        if (!tc) { if (cur) cur.w -= cur.w * a; } else if (!cur) p.touch[side] = { ...tc, w: 0 }; else for (const k in tc) cur[k] += (tc[k] - cur[k]) * a;
         dst.q.slerp(_q.fromArray(src.q), a); dst.qe.slerp(_q.fromArray(src.qe), a); dst.w += (src.w - dst.w) * a; dst.seen = src.seen;
       }
     }
@@ -952,7 +956,7 @@ class App {
       const f = e.dataTransfer.files[0];
       if (f) this.loadImageFile(f);
     });
-    // Keys: H hide UI, C calibrate, G gaze centre, W A S D walk / strafe (Shift runs), 1-4 9 - moods (0 clears), 5-8 wave / nod / headbang / dance.
+    // Keys: H hide UI, C calibrate, G gaze centre, W A S D walk / strafe (Shift runs), hold 1-4 9 - Z X V B M for a face and N for a nose wiggle (HOLD_FACES), 5-8 wave / nod / headbang / dance.
     this.keys ||= new Set();
     const typing = (e) => /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || e.target.isContentEditable;
     window.addEventListener('keydown', (e) => {
@@ -972,14 +976,15 @@ class App {
       if ((e.key === 'r' || e.key === 'R') && !e.repeat) this.toggleRecording();
       if (/^Key[WASD]$/.test(e.code)) this.keys.add(e.code);
       if (e.repeat || !this.settings.emotes.hotkeys) return;
-      const mood = { Digit1: 'happy', Digit2: 'sad', Digit3: 'angry', Digit4: 'surprised', Digit9: 'confused', Minus: 'suspicious' }[e.code];
+      const mood = HOLD_FACES[e.code]?.[0];   // held faces: shown only while the key is down
       const emote = { Digit5: 'wave', Digit6: 'nod', Digit7: 'headbang', Digit8: 'dance' }[e.code];
-      if (mood) this.forcedMood = this.forcedMood === mood ? '' : mood;
+      if (mood) this.heldMood = { code: e.code, mood };
+      if (e.code === 'KeyN') this.heldNose = true;
       if (e.code === 'Digit0') this.forcedMood = '';
       if (emote) this.emote = emote === 'dance' && this.emote?.id === 'dance' ? null : { id: emote, t0: performance.now() };
     });
-    window.addEventListener('keyup', (e) => { this.keys.delete(e.code); this.shiftDown = e.shiftKey; });
-    window.addEventListener('blur', () => { this.keys.clear(); this.shiftDown = false; });
+    window.addEventListener('keyup', (e) => { this.keys.delete(e.code); this.shiftDown = e.shiftKey; if (this.heldMood?.code === e.code) this.heldMood = null; if (e.code === 'KeyN') this.heldNose = false; });
+    window.addEventListener('blur', () => { this.keys.clear(); this.shiftDown = false; this.heldMood = null; this.heldNose = false; });
   }
   status(text, level = 'ok', quiet = false) {
     if (quiet && this._statusText === text) return;

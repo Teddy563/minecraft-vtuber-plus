@@ -283,7 +283,7 @@ const _shDir = new THREE.Vector3(), _elbowIdle = new THREE.Quaternion(), _emoQ =
 // Eye keys (no brows: the skin-coloured lids do the brow work):
 //   lid = both lids part-closed, lidL / lidR = one eye extra, lidTilt = lids slanted (+ inner corners down: angry,
 //   - outer corners down: worried / sad), eyeH / eyeHL / eyeHR = eye whites taller, gazeX / gazeY = pupils pulled aside.
-const _ecV = new THREE.Vector3(), _armDir = new THREE.Vector3(), _Z_AXIS = new THREE.Vector3(0, 0, 1), _hv = new THREE.Vector3(), _hA = new THREE.Vector3(), _hB = new THREE.Vector3(), _hS = new THREE.Vector3(), _hV = new THREE.Vector3(), _hN = new THREE.Vector3();
+const _reachM = new THREE.Matrix4(), _ecV = new THREE.Vector3(), _armDir = new THREE.Vector3(), _Z_AXIS = new THREE.Vector3(0, 0, 1), _hv = new THREE.Vector3(), _hA = new THREE.Vector3(), _hB = new THREE.Vector3(), _hS = new THREE.Vector3(), _hV = new THREE.Vector3(), _hN = new THREE.Vector3();
 const MOODS = {
   happy: { lid: 0.12, lidLow: 0.35, tilt: 0.06, pitch: -0.04 },   // smiling eyes: lower lids rise (no bounce: it read as a constant up-down wobble)
   sad: { lid: 0.3, lidTilt: -0.55, gazeY: -0.8, pitch: 0.2, torso: 0.06, arm: 0.07, tilt: 0.04 },
@@ -296,6 +296,13 @@ const MOODS = {
   suspicious: { lid: 0.42, lidR: 0.15, lidLow: 0.15, gazeX: 0.75, still: 1, noblink: 0.6, pitch: 0.06, tilt: -0.05, torso: 0.03 },
   sleepy: { lid: 0.55, lidLow: 0.1, gazeY: -0.3, pitch: 0.1, tilt: 0.06, torso: 0.04, arm: 0.04 },
   smug: { lid: 0.35, lidL: 0.15, lidLow: 0.2, lidTilt: -0.15, gazeX: -0.4, tilt: -0.08, pitch: -0.05 },
+};
+
+/** Faces shown while a key is held: key code -> [mood, button label]. */
+export const HOLD_FACES = {
+  Digit1: ['happy', '😊 1 Happy'], Digit2: ['sad', '😢 2 Sad'], Digit3: ['angry', '😠 3 Angry'], Digit4: ['surprised', '😮 4 Surprised'],
+  Digit9: ['confused', '🤨 9 Confused'], Minus: ['suspicious', '🧐 - Suspicious'], KeyZ: ['shocked', '😱 Z Shocked'], KeyX: ['excited', '🤩 X Excited'],
+  KeyV: ['curious', '🤔 V Curious'], KeyB: ['sleepy', '😪 B Sleepy'], KeyM: ['smug', '😏 M Smug'],
 };
 
 /** The rigged avatar: pivot groups + meshes. The head is rebuilt per expression. */
@@ -509,6 +516,31 @@ export class Avatar {
   }
 
   /** pose: { headYaw, headPitch, headRoll, lean, blinkL, blinkR, mouthLevel, talk, t } */
+  /**
+   * Two-bone reach: bend one arm so its hand lands on T (torso space px), blended in by c.w. Keeps the elbow on the side
+   * it is tracked on. The shoulder slides up to 2.5 px towards a point the short arm can't reach.
+   */
+  reach(grp, side, c) {
+    const bone = this.elbows?.[side], sg = side === 'left' ? 1 : -1, w = c.w;
+    if (!bone || w < 0.01) return;
+    const a = -(this.armSplit ?? -3.5), b = 8.5 + 1.5 * c.tip - a, max = (a + b) * 0.99, min = Math.sqrt(a * a + b * b - 2 * a * b * Math.cos(THREE.MathUtils.degToRad(55)));
+    const T = _hB.set(c.x, c.y, c.z), v = _hV.subVectors(T, grp.position);
+    const far = Math.min(2.5, v.length() - max);
+    if (far > 0) { grp.position.addScaledVector(_hS.copy(v).setY(v.y * 0.4).normalize(), far * w); v.subVectors(T, grp.position); }
+    const L = Math.max(min, Math.min(max, v.length()));
+    v.normalize();
+    // elbow side: where it is now, nudged down and outwards
+    const pole = _hS.set(0, -1, 0).applyQuaternion(grp.quaternion).multiplyScalar(0.6).add(_hN.set(sg * 0.45, -0.75, 0));
+    pole.addScaledVector(v, -pole.dot(v)); if (pole.lengthSq() < 1e-6) pole.set(sg, 0, 0); pole.normalize();
+    const cos = Math.max(-1, Math.min(1, (a * a + L * L - b * b) / (2 * a * L)));
+    const u = _hA.copy(v).multiplyScalar(cos).addScaledVector(pole, Math.sqrt(1 - cos * cos)).normalize();   // upper arm
+    const f = _hN.copy(v).multiplyScalar(L).addScaledVector(u, -a).normalize();                               // forearm
+    const bend = Math.acos(Math.max(-1, Math.min(1, u.dot(f))));
+    const z = _hv.copy(f).addScaledVector(u, -f.dot(u)); if (z.lengthSq() < 1e-5) z.copy(_Z_AXIS).addScaledVector(u, -u.z); z.normalize();
+    const y = u.negate(), x = _hS.crossVectors(y, z);
+    grp.quaternion.slerp(_emoQ.setFromRotationMatrix(_reachM.makeBasis(x, y, z)), w);
+    bone.quaternion.slerp(_emoQ.setFromAxisAngle(X_AXIS, -bend), w);
+  }
   /** Hand centre in torso space (arms pivot at the shoulder; the hand is the bottom ~3 px of the 12 px arm). */
   handAt(grp, side, out) {
     const eb = this.elbows?.[side], sp = this.armSplit ?? -3.5;
@@ -814,6 +846,8 @@ export class Avatar {
       const k = up * up * (3 - 2 * up);
       grp.position.set(grp.userData.rest.x + sx * 0.35 * k, grp.userData.rest.y + 1.3 * k, grp.userData.rest.z);
     }
+    // Hands touching the chest, the other arm or each other.
+    if (pose.touch && E0.w < 0.5 && !IA.id) { if (pose.touch.left) this.reach(g.leftArm, 'left', pose.touch.left); if (pose.touch.right) this.reach(g.rightArm, 'right', pose.touch.right); }
     // Eye contact: the pupils turn towards the camera (counter to the head), so the character keeps looking into
     // the lens while you look around / tilt your head. 0 = tracked gaze only, 1 = locked on the camera.
     const ec = settings.face.eyeContact ?? 0;
@@ -838,7 +872,7 @@ export class Avatar {
       lookX: both ? 0 : Math.round(pose.lookX || 0), lookY: both ? 0 : Math.round(pose.lookY || 0), brow: both ? 0 : Math.round(pose.brow || 0),
       skipCols: E?.cols,
     });
-    this.dangles.update(dt, this.root, this.root.scale.x, settings.model, { t, talk, mood: pose.mood });
+    this.dangles.update(dt, this.root, this.root.scale.x, settings.model, { t, talk, wiggle: pose.noseWiggle || 0 });
   }
 
   /** Place the nametag in world space. Must run after update() and before render(). */

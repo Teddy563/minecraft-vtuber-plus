@@ -39,6 +39,7 @@ export function applyRig(pose, R, now = performance.now() / 1000) {
     return { ...a, w: 1, seen: true };
   };
   pose.arms = { right: arm('right'), left: arm('left') };
+  if (!R.trackArms) pose.touch = null;
   const leg = (v) => ({ rx: v[0], rz: v[1], knee: (v[2] || 0) * Math.PI / 180, w: 1 });
   pose.legs = { sit: R.sit || 0, left: leg(R.legL), right: leg(R.legR) };
   // sway: a little life in the locked body (slow, out-of-phase waves), 0 = perfectly still
@@ -168,6 +169,7 @@ export class Motion {
     else if (A?.act?.held) A.act = null;
     Object.assign(pose, { headYaw: c.yaw, headPitch: c.pitch, headRoll: c.roll, lookX: c.lx, lookY: c.ly, eyes: c.eyes, mood: '', turn: c.turn });
     pose.arms = { right: { q: c.right.q, qe: c.right.qe, w: c.right.w, seen: true }, left: { q: c.left.q, qe: c.left.qe, w: c.left.w, seen: true } };
+    pose.touch = null;   // scripted arms
     pose.body = { roll: 0, yaw: 0, lean: 0, fwd: 0, shift: 0, w: 0, spaceX: c.x, spaceZ: c.z };
   }
 
@@ -200,12 +202,15 @@ export class Motion {
     const p = F[C.i][1], q = (a) => a && { q: new THREE.Quaternion().fromArray(a.q), qe: new THREE.Quaternion().fromArray(a.qe), w: a.w, seen: a.seen };
     for (const k of ['headYaw', 'headPitch', 'headRoll', 'lean', 'lookX', 'lookY', 'brow', 'lidL', 'lidR', 'squint', 'blinkL', 'blinkR']) if (k in p) pose[k] = p[k];
     pose.arms = p.arms ? { left: q(p.arms.left), right: q(p.arms.right) } : pose.arms;
+    pose.touch = unpackTouch(p.touch);
     if (p.legs) pose.legs = { sit: p.legs.sit, left: leg(p.legs.left), right: leg(p.legs.right) };
     pose.body = { ...(p.body || { roll: 0, yaw: 0, lean: 0, fwd: 0, shift: 0, w: 0, spaceX: 0, spaceZ: 0 }) };
     pose.body.spaceX += C.x; pose.body.spaceZ += C.z;
     pose.turn = C.turn; pose.eyes = null;
   }
 }
+/** Packed hand contacts (see packPose) -> { left, right }. */
+export const unpackTouch = (t) => t && Object.fromEntries(['left', 'right'].map((s) => [s, t[s] && { x: t[s][0], y: t[s][1], z: t[s][2], w: t[s][3], tip: t[s][4] }]));
 const leg = (a) => ({ rx: a[0], rz: a[1], knee: a[2], w: a[3], ry: a[4] || 0 });
 
 const frameAt = (F, t) => { let lo = 0, hi = F.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (F[m][0] <= t) lo = m; else hi = m - 1; } return F[lo][1]; };
