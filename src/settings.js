@@ -18,7 +18,7 @@ export const DEFAULT_CAMERAS = () => [
 ];
 
 
-export const SETTINGS_VERSION = 15;
+export const SETTINGS_VERSION = 16;
 
 export const DEFAULTS = () => ({
   version: SETTINGS_VERSION,
@@ -34,8 +34,8 @@ export const DEFAULTS = () => ({
     outerGap: 0.5,           // flat style: shell distance as a fraction of vanilla (0.5 head / 0.25 body)
     hood3d: true,            // hood pixels on the jacket's back get extra depth (reads as a hood behind the neck)
     ears3d: true, earSwing: 1,      // ears drawn on the skin's hat layer bounce and flop with the head (swing 0 = stiff)
-    ropes3d: true, ropeSwing: 1, ropeLength: 1.35,   // painted hoodie strings become 3D ropes with gravity (length x the painted one)
-    nose3d: true, noseMove: 1,      // nose drawn on the hat layer sniffs now and then and wiggles while talking
+    ropes3d: true, ropeSwing: 1, ropeLength: 1.1,   // painted hoodie strings become 3D ropes with gravity (length x the painted one)
+    nose3d: true, noseMove: 1,      // nose drawn on the hat layer lifts a little while talking
     shading: 'lit',          // lit | unlit
     roughness: 0.85,
     showLegs: true,
@@ -110,6 +110,7 @@ export const DEFAULTS = () => ({
     aim: 'wrist',            // without elbows: wrist | elbow, what the whole block arm points at
     depth: 0.6,              // how much forward/back reach to use (depth is the noisiest axis)
     handTwist: true,         // rotate the arm block with your hand
+    twistSnap: 0.9,          // 0..1: the turn favours flat positions (palm in / palm forward) over diagonal ones
     twistAmount: 1.0,
     twistOffset: 0,          // degrees, fine-tunes which way the palm (inner arm face) points
     smoothing: 0.55,
@@ -311,6 +312,7 @@ const STEPS = {
   13: (o) => drop(o.body, 'maxTilt'),   // full body tilt: 5 -> 30 degrees
   14: (o) => { if (o.tracking && !(o.tracking.returnAfter > 0)) delete o.tracking.returnAfter; },   // face lost -> idle head after 1.5 s
   15: (o) => drop(o.arms, 'handTwist'),   // palm rotation back on (steadier now, limited to a real wrist's range)
+  16: (o) => drop(o.model, 'ropeLength'),   // hoodie strings closer to their painted length
 };
 function migrate(saved) {
   if (!saved || typeof saved !== 'object' || (saved.version || 0) >= SETTINGS_VERSION) return saved;

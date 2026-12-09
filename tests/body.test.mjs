@@ -11,7 +11,7 @@ writeFileSync(join(tmp, 'mp.js'), 'export const FaceLandmarker = {}, PoseLandmar
 for (const f of ['arms.js', 'legs.js', 'settings.js']) copyFileSync(join(repo, 'src', f), join(tmp, f));
 writeFileSync(join(tmp, 'tracking.js'), readFileSync(join(repo, 'src', 'tracking.js'), 'utf8').replace('@mediapipe/tasks-vision', './mp.js'));
 process.on('exit', () => rmSync(tmp, { recursive: true, force: true }));
-const { ArmFilter, BodyFilter } = await import(pathToFileURL(join(tmp, 'arms.js')).href);
+const { ArmFilter, BodyFilter, flatTurn } = await import(pathToFileURL(join(tmp, 'arms.js')).href);
 const { LegFilter } = await import(pathToFileURL(join(tmp, 'legs.js')).href);
 const { DEFAULTS } = await import(pathToFileURL(join(tmp, 'settings.js')).href);
 const assert = (c, m) => { if (!c) throw new Error(m); };
@@ -138,6 +138,8 @@ near(bc.spin, 0, 0.01, 'head out of frame: no spin');
   const deg = (a, b) => a.angleTo(b) * 180 / Math.PI, up = run([0, -1]), side = run([1, 0]), down = run([0, 1]);
   near(deg(up, side), 90, 8, 'palm turned a quarter twists the forearm a quarter');
   assert(deg(run([0, -1], false), run([1, 0], false)) < 1, 'palm turn off: no twist');
+  near(flatTurn(0.26, 0.9), 0, 0.1, 'a small hand turn stays flat'); near(flatTurn(Math.PI / 2, 0.9), Math.PI / 2, 1e-6, 'a quarter turn stays a quarter');
+  for (let x = -1.5; x < 1.5; x += 0.01) assert(flatTurn(x + 0.01, 1) >= flatTurn(x, 1) - 1e-9, 'never turns backwards');
   assert(deg(up, down) < 130, 'palm turn stays in range');
 }
 console.log('body ok');

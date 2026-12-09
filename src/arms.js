@@ -39,11 +39,14 @@ export const smoothstep = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x 
 /** v with its component along unit axis removed, normalised; false if too small. */
 const perpTo = (v, axis, out) => { out.copy(v).addScaledVector(axis, -v.dot(axis)); const l = out.length(); if (l < 1e-4) return false; out.divideScalar(l); return true; };
 
+/** Blocky arms look bad turned diagonally: ease an angle towards the nearest quarter turn (k 0 = as is, 1 = strong), sweeping quickly through the diagonals. */
+export const flatTurn = (a, k) => a - k * Math.sin(4 * a) / 4;
+
 const rad = THREE.MathUtils.degToRad;
 export const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
 const _r = new THREE.Vector3(), _prev = new THREE.Vector3(), _Sd = new THREE.Vector3(), _Ed = new THREE.Vector3(), _Wd = new THREE.Vector3();
 const _ax = new THREE.Vector3(), _ud = new THREE.Vector3(), _fd = new THREE.Vector3();
-const BETA = 5, MAX_BEND = rad(150), MAX_TWIST = rad(110), SNAP_LO = rad(10), SNAP_HI = rad(24), INWARD = -0.35;
+const BETA = 5, MAX_BEND = rad(125), MAX_TWIST = rad(90), SNAP_LO = rad(10), SNAP_HI = rad(24), INWARD = -0.35;
 
 // Gesture assist: clean directions an extended arm is pulled towards (avatar-left; x is mirrored for the right arm).
 const R2 = Math.SQRT1_2;
@@ -119,12 +122,12 @@ export class ArmFilter {
   }
 
   /** One-Euro filtered, unwrapped twist angle (no flips when the hand passes +-180 degrees). */
-  twist(a, ang, dtF, mc) {
-    if (!a.twInit) { a.tw = ang; a.twInit = true; a.twEu.x = ang; a.twEu.dx = 0; return clampN(ang, -MAX_TWIST, MAX_TWIST); }
+  twist(a, ang, dtF, mc, snap) {
+    if (!a.twInit) { a.tw = ang; a.twInit = true; a.twEu.x = ang; a.twEu.dx = 0; return flatTurn(clampN(ang, -MAX_TWIST, MAX_TWIST), snap); }
     ang += 2 * Math.PI * Math.round((a.tw - ang) / (2 * Math.PI));
     a.tw = a.twEu.step(ang, dtF, mc * 0.7, 1);
     if (Math.abs(a.tw) > Math.PI + 0.5) { const full = 2 * Math.PI * Math.sign(a.tw); a.tw -= full; a.twEu.x -= full; }   // went all the way round: never stuck at the limit
-    return clampN(a.tw, -MAX_TWIST, MAX_TWIST);
+    return flatTurn(clampN(a.tw, -MAX_TWIST, MAX_TWIST), snap);
   }
 
   /** image: normalised landmarks (for visibility), world: 3D landmarks in metres. */
@@ -224,7 +227,7 @@ export class ArmFilter {
             arm.handSeen = true;
           }
         }
-        const useHand = s.handTwist && arm.handSeen;
+        const useHand = s.handTwist && arm.handSeen, snap = clampN(s.twistSnap ?? 0.9, 0, 1);
         // Reach uses damped depth (it's the noisiest axis); the bend angle uses true depth.
         const damp = (p, out) => out.set(p.x, p.y, p.z * s.depth);
         damp(A.S.p, _Sd); damp(A.E.p, _Ed); damp(A.W.p, _Wd);
@@ -279,6 +282,10 @@ export class ArmFilter {
           const haveBend = _z.lengthSq() > 1e-6 && _z.normalize();
           const haveHand = useHand && perpTo(arm.hand, _u, _h);
           if (haveHand) _h.applyAxisAngle(_u, -offset);
+          if (haveHand && Math.abs(_u.z) < 0.9 && perpTo(FORWARD, _u, _b)) {   // straight arm: the whole arm turns with the hand
+            const a = signedAngle(_b, _h, _u);
+            _h.applyAxisAngle(_u, (flatTurn(a, snap) - a) * smoothstep(0.9, 0.7, Math.abs(_u.z)));
+          }
           if (haveBend && haveHand) {
             _a.copy(_h).multiplyScalar(1 - bentness).addScaledVector(_z, bentness);
             if (_a.lengthSq() > 0.01) _z.copy(_a.normalize()); else if (bentness < 0.5) _z.copy(_h);
@@ -301,7 +308,7 @@ export class ArmFilter {
           if (useHand && perpTo(arm.hand, _f, _a)) {
             _a.applyAxisAngle(_f, -offset);
             if (perpTo(_b.copy(FORWARD).applyQuaternion(_qW), _f, _b)) {
-              _qT.setFromAxisAngle(Y_AXIS, this.twist(arm, -signedAngle(_b, _a, _f) * s.twistAmount, dtF, mc * (1 - 0.5 * showW)));   // local +Y points back up the forearm
+              _qT.setFromAxisAngle(Y_AXIS, this.twist(arm, -signedAngle(_b, _a, _f) * s.twistAmount, dtF, mc * (1 - 0.5 * showW), snap));   // local +Y points back up the forearm
               _qE.multiply(_qT);
             }
           }
@@ -319,7 +326,7 @@ export class ArmFilter {
           if (useHand && perpTo(arm.hand, _f, _a)) {
             _a.applyAxisAngle(_f, -offset);
             if (perpTo(_b.copy(FORWARD).applyQuaternion(_qU), _f, _b)) {
-              _qT.setFromAxisAngle(_f, this.twist(arm, signedAngle(_b, _a, _f) * s.twistAmount, dtF, mc));
+              _qT.setFromAxisAngle(_f, this.twist(arm, signedAngle(_b, _a, _f) * s.twistAmount, dtF, mc, snap));
               _qU.premultiply(_qT);
             }
           }

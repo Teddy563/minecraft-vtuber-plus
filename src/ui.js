@@ -30,7 +30,7 @@ export function buildGui(app) {
   const gap = fModel.add(s.model, 'outerGap', 0, 1, 0.05).name('Flat shell distance').onChange(() => app.rebuildModel()).onFinishChange(rebuild);
   const showStyle = () => { depth.show(s.model.outerStyle === 'voxel'); gap.show(s.model.outerStyle === 'flat'); };
   showStyle();
-  fModel.add(s.model, 'hood3d').name('3D hood').onChange(rebuild);
+  fModel.add(s.model, 'hood3d').name('3D hood (jacket back)').onChange(rebuild);
   fModel.add(s.model, 'ears3d').name('Ears move (physics)').onChange(rebuild);
   fModel.add(s.model, 'earSwing', 0, 3, 0.05).name('Ear swing').onChange(() => app.save());
   fModel.add(s.model, 'nose3d').name('Nose moves').onChange(rebuild);
@@ -141,6 +141,7 @@ export function buildGui(app) {
   fArms.add(s.arms, 'quality', { 'Lite (fast)': 'lite', 'Full (more accurate)': 'full', 'Heavy (most accurate, slow: offline / strong GPU)': 'heavy' }).name('Body tracker').onChange(reArms);
   fArms.add(s.arms, 'aim', { 'Shoulder → wrist': 'wrist', 'Shoulder → elbow': 'elbow' }).name('No elbows: arm points at').onChange(save);
   fArms.add(s.arms, 'handTwist').name('Hand rotation twists arm').onChange(save);
+  fArms.add(s.arms, 'twistSnap', 0, 1, 0.05).name('Keep hand turn flat (0 = free)').onChange(save);
   fArms.add(s.arms, 'twistAmount', 0, 1.5, 0.05).name('Twist amount').onChange(save);
   fArms.add(s.arms, 'twistOffset', -180, 180, 5).name('Hand twist offset (°)').onChange(save);
   fArms.add(s.arms, 'depth', 0, 1.5, 0.05).name('Forward/back reach').onChange(save);
@@ -669,8 +670,7 @@ export function buildQuickPanel(app) {
   group('Physics', [
     ['🐻 Ears', 'Ears bounce and flop when your head moves', () => { const m = app.settings.model; m.ears3d = !m.ears3d; app.rebuildModel(); save(); }, () => app.settings.model.ears3d],
     ['🧵 Hoodie strings', '3D hoodie strings that hang and swing with gravity', () => { const m = app.settings.model; m.ropes3d = !m.ropes3d; app.rebuildModel(); save(); }, () => app.settings.model.ropes3d],
-    ['👃 Nose', 'The nose sniffs now and then and wiggles while you talk', () => { const m = app.settings.model; m.nose3d = !m.nose3d; app.rebuildModel(); save(); }, () => app.settings.model.nose3d],
-    ['🧥 3D hood', 'A sculpted hood behind the neck instead of the painted one', () => { const m = app.settings.model; m.hood3d = !m.hood3d; app.rebuildModel(); save(); }, () => app.settings.model.hood3d],
+    ['👃 Nose', 'The nose lifts a little while you talk', () => { const m = app.settings.model; m.nose3d = !m.nose3d; app.rebuildModel(); save(); }, () => app.settings.model.nose3d],
     ['✋ Palm turn', 'Turning your palm turns the forearm and hand', () => { const A = app.settings.arms; A.handTwist = !A.handTwist; save(); }, () => app.settings.arms.handTwist],
   ]);
   group('Background', [
