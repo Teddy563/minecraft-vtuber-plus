@@ -162,7 +162,9 @@ export const DEFAULTS = () => ({
     autoRecord: false,       // start recording when the video starts, stop at its end (needs loop off)
     saveClip: false,         // save the tracked motion as a clip (JSON) at the video's end, for replay (app.motion)
   },
-  desk: {                    // streamer desk: sitting in the gaming chair, hands on keyboard and mouse
+  desk: {
+    room: 'cabin',           // cabin | bedroom | mine | library | beach | garden | nether | scifi (src/rooms.js)
+    // Streamer desk: sitting in the gaming chair, hands on keyboard and mouse
     on: false,
     keys: false,             // hands follow your real keyboard and mouse, also inside games
     typing: true,            // hands type by themselves while nothing is pressed

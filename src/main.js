@@ -24,6 +24,7 @@ import { RenderSmoother } from './smooth.js';
 import { Recorder } from './recorder.js';
 import { Desk, keySpot } from './desk.js';
 import { Presets } from './presets.js';
+import { ROOMS } from './rooms.js';
 import { showLook } from './look.js';
 import { Motion, applyRig, unpackTouch } from './motion.js';
 import { Offline } from './offline.js';
@@ -496,13 +497,13 @@ class App {
     if (on === D.on) return;
     this.director.release();
     if (on) {
-      D.prev = JSON.parse(JSON.stringify({ world: s.scene.world, background: s.scene.background, fov: s.scene.fov, camera: st.getCamera(), lock: s.rig.lock, dof: s.scene.dof, anim: [s.animation.talkBob, s.animation.talkTilt, s.animation.talkScale] }));
-      Object.assign(s.scene, { world: 'gamer', background: 'color', fov: 64, dof: 0.1, camera: { pos: [0, 29.5, 22.5], target: [0, 22, 0] } });
+      D.prev = JSON.parse(JSON.stringify({ world: s.scene.world, sky: s.scene.sky, background: s.scene.background, fov: s.scene.fov, camera: st.getCamera(), lock: s.rig.lock, dof: s.scene.dof, anim: [s.animation.talkBob, s.animation.talkTilt, s.animation.talkScale] }));
+      Object.assign(s.scene, { world: 'gamer', sky: (ROOMS[D.room] || ROOMS.cabin)[1], background: 'color', fov: 64, dof: 0.1, camera: { pos: [0, 29.5, 22.5], target: [0, 22, 0] } });
       Object.assign(s.animation, { talkBob: Math.max(1.6, s.animation.talkBob), talkTilt: Math.max(1.8, s.animation.talkTilt), talkScale: Math.max(0.07, s.animation.talkScale) });
       s.rig.lock = false;
     } else if (D.prev) {
       const P = D.prev;
-      Object.assign(s.scene, { world: P.world, background: P.background, fov: P.fov, dof: P.dof, camera: P.camera });
+      Object.assign(s.scene, { world: P.world, sky: P.sky ?? s.scene.sky, background: P.background, fov: P.fov, dof: P.dof, camera: P.camera });
       s.rig.lock = P.lock; [s.animation.talkBob, s.animation.talkTilt, s.animation.talkScale] = P.anim;
       D.prev = null;
     }
@@ -510,6 +511,14 @@ class App {
     this.applyScene(); if (s.scene.camera) st.setCamera(s.scene.camera);
     this.setKeyHook(); this.refreshGui(); this.save();
     this.toast(on ? 'Streamer desk: look at your screen and press C to set it as straight ahead' : 'Streamer desk off');
+  }
+  /** The room round the streamer desk (src/rooms.js), with the sky that suits it. */
+  setRoom(id) {
+    const s = this.settings;
+    s.desk.room = id; s.scene.sky = ROOMS[id][1];
+    if (!s.desk.on) return this.streamDesk(true);
+    if (s.scene.world !== 'gamer') s.scene.world = 'gamer';
+    this.applyScene(); this.refreshGui(); this.save();
   }
   /** Hands follow the real keyboard (the server watches it only while this is on). */
   setKeyHook() { const D = this.settings.desk; this.link?.send({ type: 'keyhook', on: !!(D.on && D.keys) }); this.desk?.clearKeys(); }
@@ -596,6 +605,7 @@ class App {
       setTimeout(() => { c.style.transition = 'opacity 0.45s ease-out'; c.style.opacity = '1'; }, 30);
     }
     this._sceneKey = sceneKey;
+    this.world.room = s.desk.room;
     const hasWorld = this.world.apply(s.scene, s.model.scale, skyOn);
     // Steady colours: the scene's bounce light only lightly tints the character, so it looks the same in every scene.
     this.world.bake((s.lighting.bounce ?? 1) * (s.scene.steadyColors !== false ? 0.3 : 1));

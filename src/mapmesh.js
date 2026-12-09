@@ -16,10 +16,10 @@ const TINTS = { grass_block_top: GRASS_TINT, grass_block_side_overlay: GRASS_TIN
 // Light emitted (0-15), as in game. Soul fire is dimmer and blue.
 const EMIT = { torch: 14, wall_torch: 14, lantern: 15, glowstone: 15, sea_lantern: 15, shroomlight: 15, jack_o_lantern: 15, lava: 15,
   soul_torch: 10, soul_wall_torch: 10, soul_lantern: 10, end_rod: 14, beacon: 15, ochre_froglight: 15, verdant_froglight: 15, pearlescent_froglight: 15,
-  magma_block: 3, crying_obsidian: 10, redstone_lamp: 15, campfire: 15, soul_campfire: 10, redstone_torch: 7, redstone_wall_torch: 7, glow_lichen: 7 };
+  magma_block: 3, crying_obsidian: 10, redstone_lamp: 15, campfire: 15, soul_campfire: 10, redstone_torch: 7, redstone_wall_torch: 7, glow_lichen: 7, fire: 15, soul_fire: 10, furnace_front_on: 13 };
 const emits = (name, props) => (props.lit === 'false' || (name === 'redstone_lamp' && props.lit !== 'true')) ? 0 : EMIT[name] || 0;
 
-const SKIP = /(^|_)(sign|banner|button|lever|rail|redstone_wire|tripwire|tripwire_hook|pressure_plate|ladder|vines?|lichen|item_frame|fire|skull|head|scaffolding|cobweb|bubble_column)$/;
+const SKIP = /(^|_)(sign|banner|button|lever|rail|redstone_wire|tripwire|tripwire_hook|pressure_plate|ladder|vines?|lichen|item_frame|skull|head|scaffolding|cobweb|bubble_column)$/;
 const CROSS = /(torch|sapling|tulip|orchid|allium|azure_bluet|oxeye_daisy|cornflower|lily_of_the_valley|wither_rose|dandelion|poppy|^short_grass|^grass$|^tall_grass|^fern|large_fern|dead_bush|^(red|brown|crimson|warped)_fungus|^(red|brown)_mushroom$|sugar_cane|_roots$|sprouts$|sweet_berry_bush|torchflower|pink_petals|bamboo_sapling|wheat|carrots|potatoes|beetroots)$/;
 const SMALL = /(chest|_bed|^cake|flower_pot|^potted_|candle|campfire|anvil|enchanting_table|hopper|cauldron|brewing_stand|end_rod|^chain$|lectern|bell|grindstone|stonecutter|composter|daylight_detector|repeater|comparator|sea_pickle|turtle_egg|conduit|lightning_rod|dripstone|amethyst_cluster|_bud$|lily_pad|bamboo$)/;
 
@@ -28,8 +28,9 @@ function blockInfo(name, props) {
   const I = { name, boxes: null, cross: false, opaque: false, mat: 'solid', cullSame: false, emit: emits(name, props), tex: null, special: null };
   if (name === 'air' || SKIP.test(name)) return null;
   const half = props.half === 'top' || props.type === 'top';
-  if (name === 'lantern' || name === 'soul_lantern') { I.special = name; I.boxes = [[5 / 16, 1 / 16, 5 / 16, 11 / 16, 8 / 16, 11 / 16]]; return I; }
-  if (CROSS.test(name)) { I.cross = true; I.mat = 'cutout'; return I; }
+  if (name === 'lantern' || name === 'soul_lantern') { I.special = name; I.boxes = [[5 / 16, 1 / 16, 5 / 16, 11 / 16, 8 / 16, 11 / 16], [6 / 16, 8 / 16, 6 / 16, 10 / 16, 10 / 16, 10 / 16]]; return I; }
+  if (CROSS.test(name)) { I.cross = true; I.mat = 'cutout'; I.tex = texCandidates(name, name, props); return I; }
+  if (name === 'fire' || name === 'soul_fire') { I.cross = true; I.mat = 'cutout'; I.tex = { all: [`${name}_0`] }; return I; }
   let base = name;
   if (/_slab$/.test(name)) {
     base = name.replace(/_slab$/, '');
@@ -155,6 +156,8 @@ const FACES = [
   { d: [0, 0, -1], slot: 'side', c: (b) => [[b[3], b[1], b[2]], [b[0], b[1], b[2]], [b[0], b[4], b[2]], [b[3], b[4], b[2]]], uv: (b) => [1 - b[3], 1 - b[0], b[1], b[4]] },
 ];
 const FULL = [0, 0, 0, 1, 1, 1];
+// Lantern texture: [body, cap] x [sides, top and bottom], as [u0, u1, v0, v1]
+const LANTERN_UV = [[[0, 6 / 16, 7 / 16, 14 / 16], [0, 6 / 16, 1 / 16, 7 / 16]], [[1 / 16, 5 / 16, 14 / 16, 1], [1 / 16, 5 / 16, 2 / 16, 6 / 16]]];
 const onEdge = (f, b) => (f.d[0] > 0 ? b[3] === 1 : f.d[0] < 0 ? b[0] === 0 : f.d[1] > 0 ? b[4] === 1 : f.d[1] < 0 ? b[1] === 0 : f.d[2] > 0 ? b[5] === 1 : b[2] === 0);
 
 /**
@@ -178,6 +181,7 @@ export async function buildMap(map, opts = {}) {
   }
   if (missing.size) console.warn(`Map: no texture for ${missing.size} block(s), drawn grey:`, [...missing].join(', '));
   const texNames = new Set();
+  for (const I of infos) if (I?.special) texNames.add(I.special);
   for (const I of infos) if (I?.faces) for (const v of Object.values(I.faces)) if (v) texNames.add(v);
   const tex = Object.fromEntries(await Promise.all([...texNames].map(async (n) => [n, await loadTex(n)])));
 
@@ -231,7 +235,7 @@ export async function buildMap(map, opts = {}) {
     const own = lightAt(i), flat = [];
     if (baked) for (let k = 0; k < 4; k++) col(own[0], own[1], 1, flat);
     if (I.cross) {
-      const g = G(`${I.faces.side}|cutout`), a = 0.15, b2 = 0.85;
+      const g = G(`${I.faces.side}|cutout${/fire/.test(I.name) ? '|glow' : ''}`), a = 0.15, b2 = 0.85;
       quad(g, [[x + a, y, z + a], [x + b2, y, z + b2], [x + b2, y + 1, z + b2], [x + a, y + 1, z + a]], [0.7, 0, -0.7], [0, 1, 0, 1], baked ? flat : ONE);
       quad(g, [[x + a, y, z + b2], [x + b2, y, z + a], [x + b2, y + 1, z + a], [x + a, y + 1, z + b2]], [0.7, 0, 0.7], [0, 1, 0, 1], baked ? flat : ONE);
       faces += 2; continue;
@@ -263,7 +267,7 @@ export async function buildMap(map, opts = {}) {
           }
           flip = ao[0] + ao[2] < ao[1] + ao[3];
         } else if (baked) { const L = lightAt(n); cols = []; for (let k = 0; k < 4; k++) col(L[0], L[1], 1, cols); }
-        quad(G(key), corners, f.d, f.uv(b), cols, flip);
+        quad(G(key), corners, f.d, I.special ? LANTERN_UV[b[1] > 0.4 ? 1 : 0][f.slot === 'side' ? 0 : 1] : f.uv(b), cols, flip);
         faces++;
       }
     }
@@ -274,7 +278,7 @@ export async function buildMap(map, opts = {}) {
   for (const [key, g] of groups) {
     const [tn, kind, glow] = key.split('|'), map_ = tex[tn] || null;
     let m;
-    if (key === 'lantern' || key === 'soul_lantern') m = new THREE.MeshStandardMaterial({ color: key === 'lantern' ? '#ffcf7a' : '#9fe8ff', emissive: key === 'lantern' ? '#ffae3d' : '#5fd0ff', emissiveIntensity: 2.2 });
+    if (key === 'lantern' || key === 'soul_lantern') m = new THREE.MeshStandardMaterial({ map: map_, color: map_ ? '#ffffff' : '#ffcf7a', emissive: '#ffffff', emissiveMap: map_, emissiveIntensity: map_ ? 0.9 : 0.4 });
     else {
       m = new THREE.MeshStandardMaterial({ map: map_, color: map_ ? '#ffffff' : '#8a8a8a', roughness: 1, metalness: 0, vertexColors: true });
       if (kind === 'cutout') Object.assign(m, { alphaTest: 0.5, side: THREE.DoubleSide });
@@ -290,6 +294,7 @@ export async function buildMap(map, opts = {}) {
     geo.computeBoundingSphere();
     const mesh = new THREE.Mesh(geo, m);
     mesh.castShadow = kind !== 'blend'; mesh.receiveShadow = true;
+    if (kind === 'cutout') mesh.userData.noAO = true;
     if (kind === 'blend') mesh.renderOrder = 1;
     m.userData.base = m.color.clone();
     group.add(mesh); mats.push(m);

@@ -1,3 +1,4 @@
+import { ROOMS } from './rooms.js';
 import { FACES, comboText } from './hotkeys.js';
 import { DEFAULTS } from './settings.js';
 // Settings panel (lil-gui). Every change writes into app.settings and calls back into the app.
@@ -659,6 +660,7 @@ export function buildQuickPanel(app) {
     ['▶ Right', 'Your main monitor is on the right: look at it, then click', () => app.setMonitor('right'), () => dk().monitor === 'right'],
     [() => `👀 Eyes: ${dk().eyes}`, 'Look at your screen, or into the camera', () => { dk().eyes = dk().eyes === 'screen' ? 'camera' : 'screen'; save(); }],
   ]);
+  group('🏠 Desk room', Object.entries(ROOMS).map(([id, [label]]) => [label, 'Use this room behind the streamer desk', () => app.setRoom(id), () => dk().on && dk().room === id]));
   group('Pose / body', [
     ['🖥 Desk · typing', 'Body locked in place (gentle sway), arms forward like typing, head + face + tracked arms move', () => app.deskMode('typing')],
     ['🖥 Desk · arms fwd', 'Body locked, straight arms angled forward', () => app.deskMode('forward')],

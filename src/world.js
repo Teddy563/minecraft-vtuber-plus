@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { roomMap } from './rooms.js';
 import { buildMap, GRASS_TINT, FOLIAGE_TINT } from './mapmesh.js';
 
 const B = 16;
@@ -565,7 +566,7 @@ export class World {
       this.loading = loadMcTextures().then((r) => { this.mc = r; this.T = r.T; this.key = null; this.onChange?.(); })
         .catch(() => console.info('Minecraft textures not found: using the built-in drawn textures'));
     }
-    const key = `${scene.world}|${scene.set}|${scene.setX}|${scene.sky}|${!!this.mc}` + (scene.world === 'import' ? `|${scene.map}|${scene.mapLight}` : '');
+    const key = `${scene.world}|${scene.set}|${scene.setX}|${scene.sky}|${!!this.mc}` + (scene.world === 'import' ? `|${scene.map}|${scene.mapLight}` : scene.world === 'gamer' ? `|${this.room}` : '');
     if (key !== this.key) this.build(scene);
     this.key = key;
     if (this.sky) this.sky.visible = has && showSky;
@@ -577,10 +578,16 @@ export class World {
   }
 
   /** The streamer room: room, desk and gaming chair models (models/*.glb, made by models/build.py). */
-  async loadGamer() {
-    const token = this.mapToken, L = new GLTFLoader();
-    const parts = await Promise.all(['room', 'desk', 'chair'].map((f) => L.loadAsync(`/models/${f}.glb`).then((g) => g.scene).catch((e) => { console.warn(`models/${f}.glb`, e); return null; })));
+  async loadGamer(scene) {
+    const token = this.mapToken, L = new GLTFLoader(), map = roomMap(this.room);
+    const blocks = map && await buildMap(map, { skyLight: { day: 1, sunset: 0.75, night: 0.2 }[scene.sky] ?? 1 }).catch((e) => { console.warn('room', e); return null; });
+    const parts = await Promise.all([map ? null : 'room', 'desk', 'chair'].map((f) => f && L.loadAsync(`/models/${f}.glb`).then((g) => g.scene).catch((e) => { console.warn(`models/${f}.glb`, e); return null; })));
     if (token !== this.mapToken) return;   // another scene was picked meanwhile
+    if (blocks) {
+      blocks.group.position.y = -6;   // the desk and chair models stand on y = -6
+      blocks.group.traverse((n) => { n.castShadow = false; });   // walls and ceiling would keep the sun off the character
+      this.group.add(blocks.group);
+    }
     parts.forEach((o, i) => {
       if (!o) return;
       o.traverse((n) => {
@@ -623,7 +630,7 @@ export class World {
     const hole = set !== 'none' && setRect(scene);
     if (hole) { const S = buildSet(set, mats, T, hole); this.group.add(S.group); this.setBox = S.box; }
     if (world === 'none') return;
-    if (world === 'gamer') { this.loadGamer(); return; }
+    if (world === 'gamer') { this.addSky(scene); this.loadGamer(scene); return; }
     if (world === 'studio') { this.group.add(studioRoom()); return; }   // no sky / clouds: a closed backdrop
     this.group.add(grassField(mats, world === 'house' ? { x0: -6, x1: 5, z0: -4, z1: 3, floor: 'planks' } : world === 'room' ? MC_ROOM : false, hole));
     if (world === 'house') this.group.add(darkOakRoom(mats));

@@ -192,6 +192,8 @@ export class Stage {
       this.composer.addPass(new RenderPass(this.scene, this.camera));
       // Ambient occlusion: soft contact shadows in corners, under furniture and where blocks meet (Mine-imator's SSAO look).
       this.gtao = new GTAOPass(this.scene, this.camera, 512, 512);
+      const hide = this.gtao._overrideVisibility;   // cut-out blocks (plants, glass) would shade as solid black cards
+      this.gtao._overrideVisibility = function () { hide.call(this); this.scene.traverse((o) => { if (o.userData.noAO && o.visible) { o.visible = false; this._visibilityCache.push(o); } }); };
       this.gtao.updateGtaoMaterial({ radius: 10, distanceExponent: 1.5, thickness: 4, scale: 1, samples: 16 });
       this.composer.addPass(this.gtao);
       this.bokeh = new BokehPass(this.scene, this.camera, { focus: 100, aperture: 0, maxblur: 0 });
