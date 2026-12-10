@@ -18,7 +18,7 @@ export const DEFAULT_CAMERAS = () => [
 ];
 
 
-export const SETTINGS_VERSION = 19;
+export const SETTINGS_VERSION = 20;
 
 export const DEFAULTS = () => ({
   version: SETTINGS_VERSION,
@@ -41,8 +41,8 @@ export const DEFAULTS = () => ({
     roughness: 0.85,
     showLegs: true,
     scale: 1.0,
-    elbows: true,            // bendable arms (off: rigid whole-limb arms)
-    knees: true,             // bendable legs (off: rigid whole-limb legs)
+    elbows: false,           // bendable arms (off: rigid whole-limb arms)
+    knees: false,            // bendable legs (off: rigid whole-limb legs)
     kneeRow: 6,              // leg pixel row (0 = hip) that stretches at the knee
     ao: 0.6,                 // baked ambient occlusion between body parts (0 = off)
     aoOuter: 0.2,            // baked darkening of the base layer under the outer layer
@@ -342,6 +342,10 @@ const STEPS = {
   13: (o) => drop(o.body, 'maxTilt'),   // full body tilt: 5 -> 30 degrees
   14: (o) => { if (o.tracking && !(o.tracking.returnAfter > 0)) delete o.tracking.returnAfter; },   // face lost -> idle head after 1.5 s
   15: (o) => drop(o.arms, 'handTwist'),   // palm rotation back on (steadier now, limited to a real wrist's range)
+  20: (o) => {                           // vanilla arms and legs (no joints), a light outline on the edges
+    drop(o.model, 'elbows', 'knees');
+    for (const L of [o.lighting, o.desk?.other?.lighting]) if (L && !(L.edgeGlimmer >= 0.5)) L.edgeGlimmer = 0.5;
+  },
   19: (o) => drop(o.desk?.gear, 'monitors'),   // monitors stand in front now
   18: (o) => drop(o.desk, 'keys', 'typing'),   // hands follow the real keyboard and mouse, and rest otherwise
   17: (o) => drop(o.body, 'roll', 'maxTilt', 'lean', 'forward'),   // calmer tilting

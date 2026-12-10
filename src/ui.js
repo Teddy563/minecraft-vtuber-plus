@@ -679,6 +679,7 @@ export function buildQuickPanel(app) {
   const an = () => app.settings.animation, fc = () => app.settings.face;
   const flip = (o, k) => { o()[k] = !o()[k]; save(); };
   group('Idle animations', [
+    ['🧱 Vanilla limbs', 'Arms and legs without joints: they only tilt and turn, like in Minecraft', () => { const m = app.settings.model, on = m.elbows || m.knees; m.elbows = m.knees = !on; app.rebuildModel(); save(); }, () => !app.settings.model.elbows && !app.settings.model.knees],
     ['🙆 Idle actions', 'Scratch head / stretch / check watch when the arms are idle', () => flip(an, 'idleActions'), () => an().idleActions],
     ['👀 Glances', 'Natural eye glances and drift', () => flip(fc, 'idleGlances'), () => fc().idleGlances],
     ['🫁 Breathing', 'Breathing + body sway', () => { const o = an(), on = o.breathing > 0; o.breathing = on ? 0 : 1; o.idleSway = on ? 0 : 1; o.bodySway = on ? 0 : 1; save(); }, () => an().breathing > 0],

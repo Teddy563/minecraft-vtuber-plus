@@ -123,7 +123,7 @@ near(bc.spin, 0, 0.01, 'head out of frame: no spin');
 // Palm turn: with the elbow bent, turning the hand twists the forearm (and never past a wrist's range); off = no twist.
 {
   const run = (knuckles, on = true) => {
-    const st = DEFAULTS(), f = new ArmFilter(); st.arms.handTwist = on; st.tracking.mirror = false;
+    const st = DEFAULTS(), f = new ArmFilter(); st.model.elbows = true; st.arms.handTwist = on; st.tracking.mirror = false;
     let out;
     for (let k = 0; k < 40; k++) {
       const { img, wld } = (() => { const img = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, z: 0, visibility: 0.95 })), wld = img.map(() => ({ x: 0, y: 0, z: 0 })); return { img, wld }; })();
@@ -145,7 +145,7 @@ near(bc.spin, 0, 0.01, 'head out of frame: no spin');
 // Touch: hands on the chest, fingertips together, and hands out to the sides / towards the camera.
 {
   const run = (hands, mirror = false) => {
-    const st = DEFAULTS(), f = new ArmFilter(); st.tracking.mirror = mirror;
+    const st = DEFAULTS(), f = new ArmFilter(); st.model.elbows = true; st.tracking.mirror = mirror;
     for (let k = 0; k < 60; k++) {
       const img = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, z: 0, visibility: 0.95 })), wld = img.map(() => ({ x: 0, y: 0, z: 0 }));
       img[0] = { x: 0.5, y: 0.05, z: 0, visibility: 0.95 };
@@ -187,3 +187,12 @@ near(bc.spin, 0, 0.01, 'head out of frame: no spin');
   near(held.touch.right.x, 6.5 - 13 * keySpot('KeyP').x, 0.2, 'right hand on P'); near(held.headYaw, 0.45, 0.03, 'looks at the left monitor');
 }
 console.log('body ok');
+{   // vanilla arms (no joints): point where told, and stay level when reaching forward
+  const { flatArm } = await import(pathToFileURL(join(tmp, 'arms.js')).href), T = await import('three');
+  for (const [x, y, z] of [[0, -1, 0], [0.4, -0.3, 0.9], [-0.5, 0.2, 0.8], [0.9, 0.1, 0.1], [0.2, 0.9, 0.3]]) {
+    const f = new T.Vector3(x, y, z).normalize(), q = flatArm(f, new T.Quaternion());
+    assert(new T.Vector3(0, -1, 0).applyQuaternion(q).distanceTo(f) < 1e-4, `flat arm points along ${[x, y, z]}`);
+    if (z > 0.6) assert(Math.abs(new T.Vector3(1, 0, 0).applyQuaternion(q).y) < 1e-4, `flat arm level at ${[x, y, z]}`);
+  }
+  console.log('flat arms ok');
+}

@@ -591,14 +591,14 @@ class App {
     } else if (kind === 'trailer') {
       // Minecraft trailer look: matte colours, one soft warm key from the side, cool open shadows, a faint rim, a darker room.
       Object.assign(L, { ambientColor: '#dfe6f4', ambientIntensity: 0.3, skyColor: '#c3d1ea', groundColor: '#86796c', hemiIntensity: 0.55,
-        shadows: true, shadowRadius: 6, shadowIntensity: 0.65, fitShadow: true, edgeGlimmer: 0 });
-      L.lights = [light('Soft key', '#fff3e2', 1.9, -34, 46, 52, true), light('Soft fill', '#cfdcf2', 0.3, 42, 20, 46),
-        light('Rim (cool)', '#dfe9f7', 1.2, 42, 38, -50), light('Rim (warm)', '#ffe0ba', 0.6, -48, 30, -42)];
-      look.saturation = 0.84;
+        shadows: true, shadowRadius: 4, shadowIntensity: 0.75, fitShadow: true, edgeGlimmer: 0.5 });
+      L.lights = [light('Soft key', '#fff0da', 2.5, -34, 46, 52, true), light('Soft fill', '#cfdcf2', 0.3, 42, 20, 46),
+        light('Rim (cool)', '#dfe9f7', 2.8, 42, 38, -50), light('Rim (warm)', '#ffe0ba', 1.8, -48, 30, -42)];
+      look.saturation = 0.94;
     } else if (kind === 'thumb') {
       // Mine-imator thumbnail look: strong warm key with crisp shadows, blue shadow side, bright back rims. Full colour, no blown whites.
       Object.assign(L, { ambientColor: '#d6e4ff', ambientIntensity: 0.25, skyColor: '#a9c8f5', groundColor: '#7f7c78', hemiIntensity: 0.5,
-        shadows: true, shadowRadius: 2.5, shadowIntensity: 0.8, fitShadow: true, edgeGlimmer: 0.35 });
+        shadows: true, shadowRadius: 2.5, shadowIntensity: 0.8, fitShadow: true, edgeGlimmer: 0.8 });
       L.lights = [light('Sun key (top-front-left)', '#fff6ea', 2.4, -32, 52, 46, true), light('Sky fill (front-right)', '#c4dbff', 0.35, 40, 18, 50),
         light('Rim (cool, back-right)', '#dff0ff', 2.6, 42, 38, -50), light('Rim (warm, back-left)', '#ffd7a0', 1.6, -48, 30, -42)];
       Object.assign(s.scene, { ao: 1.0, bloom: 0, dof: Math.min(s.scene.dof ?? 0, 0.2) });   // crisp background, no glow on the character

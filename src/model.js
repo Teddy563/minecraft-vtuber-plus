@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { composeState, eyeLayout } from './faces.js';
 import { EyeLayer } from './eyes.js';
 import { Nametag } from './nametag.js';
+import { flatArm } from './arms.js';
 import { Dangles, detectEars, detectNose, detectRopes, editPixels } from './dangle.js';
 
 /**
@@ -605,7 +606,13 @@ export class Avatar {
    */
   reach(grp, side, c) {
     const bone = this.elbows?.[side], sg = side === 'left' ? 1 : -1, w = c.w;
-    if (!bone || w < 0.01) return;
+    if (w < 0.01) return;
+    if (!bone) {   // vanilla arm: one straight block pointing there; the shoulder slides a little to make up the length
+      const v = _hV.set(c.x, c.y, c.z).sub(grp.position), off = Math.max(-2.5, Math.min(2.5, v.length() - 8.5 - 1.5 * c.tip));
+      v.normalize(); grp.position.addScaledVector(v, off * w);
+      grp.quaternion.slerp(flatArm(v, _emoQ), w);
+      return;
+    }
     const a = -(this.armSplit ?? -3.5), b = 8.5 + 1.5 * c.tip - a, max = (a + b) * 0.99, min = Math.sqrt(a * a + b * b - 2 * a * b * Math.cos(THREE.MathUtils.degToRad(55)));
     const T = _hB.set(c.x, c.y, c.z), v = _hV.subVectors(T, grp.position);
     const far = Math.min(2.5, v.length() - max);

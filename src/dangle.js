@@ -133,12 +133,14 @@ export class Dangles {
       this.ears.push({ mesh, head, pivot, p: null, v: new THREE.Vector3() });
     }
     for (const r of ropes || []) {
-      // One straight strip as painted: one block per pixel, full pixel width, top edge fixed under the eyelet.
-      // It swings by slanting (see rope()): the long sides lean, the pixels keep their size and stay level.
+      // One straight strip as painted: one block per pixel. The top pixel is sewn to the hoodie and never moves; the rest
+      // swings under it as one stiff piece, so nothing stretches, twists or gets wider.
       const rows = r.colors.length, len = ropeLength;
-      const list = r.colors.map((c, i) => ({ lo: [-0.5, -(i + 1) * len, -CORD_Z], hi: [0.5, -i * len, CORD_Z], colors: Array(6).fill(c) }));
-      const mesh = mk(boxes(list), body); mesh.matrixAutoUpdate = false;
-      this.ropes.push({ mesh, body, len: rows * len, anchor: new THREE.Vector3(r.col - 3.5, 12 - r.row, CHEST), p: null, v: new THREE.Vector3(), last: new THREE.Vector3() });
+      const list = r.colors.map((c, i) => ({ lo: [-0.5, -i * len, -CORD_Z], hi: [0.5, (1 - i) * len, CORD_Z], colors: Array(6).fill(c) }));
+      mk(boxes(list.slice(0, 1)), body).position.set(r.col - 3.5, 12 - r.row - len, CHEST);
+      const below = list.slice(1); below[0].hi[1] = 0.25; for (const b of below) { b.lo[0] = -0.49; b.hi[0] = 0.49; b.lo[2] = 0.01 - CORD_Z; b.hi[2] = CORD_Z - 0.01; }   // its top hides inside the sewn pixel
+      const mesh = mk(boxes(below), body);
+      this.ropes.push({ mesh, body, len: (rows - 1) * len, anchor: new THREE.Vector3(r.col - 3.5, 12 - r.row - len, CHEST), p: null, v: new THREE.Vector3(), last: new THREE.Vector3() });
     }
     if (nose) {
       const list = nose.cells.map(({ i, j, c }) => ({ lo: [lo0[0] + i * size, lo0[1] + (7 - j) * size, 3.9], hi: [lo0[0] + (i + 1) * size, lo0[1] + (8 - j) * size, 4 + t + 0.12], colors: Array(6).fill(c) }));
@@ -193,10 +195,9 @@ export class Dangles {
       r.p.addScaledVector(r.v, h);
     }
     r.last.copy(hang);
-    // Offset of the end from its painted place, in body pixels -> how far the strip slants.
+    // Offset of the end from its painted place, in body pixels -> how far it swings.
     const o = B.worldToLocal(_v.copy(r.p)).sub(A), soft = (x, m) => m * Math.tanh(x / m), g = 1.7 * swing / L;
-    const kx = soft(o.x * g, 0.5), kz = soft(Math.max(0, o.z * g), 0.6);   // never through the chest, never out to the arms
-    r.mesh.matrix.set(1, -kx, 0, A.x, 0, 1, 0, A.y, 0, -kz, 1, A.z, 0, 0, 0, 1);
-    r.mesh.matrixWorldNeedsUpdate = true;
+    const kx = soft(o.x * g, 0.28), kz = soft(Math.max(0, o.z * g), 0.45);   // never through the chest, never out to the arms
+    r.mesh.position.copy(A); r.mesh.rotation.set(-Math.atan(kz), 0, Math.atan(kx));
   }
 }

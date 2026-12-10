@@ -90,7 +90,7 @@ export function buildDock(app) {
     page.append(el('h3', '', 'Look'), row(btn('Trailer', 'Soft, calm colours like a Minecraft trailer', set('trailer'), null, 'go'),
       btn('Softest', 'The least vibrant', set('trailer', { contrast: 0.94, saturation: 0.76, gamma: 1.05 })), btn('Natural', 'Studio lights: colours as drawn in your skin', set('studio')), btn('Punchy', 'Bright thumbnail colours', set('thumb'))),
       el('h3', '', 'Picture (screen, recording and OBS)'), slider('Contrast', 'Double-click: back to 1', K, 'contrast', 0.5, 1.5, look), slider('Colour', 'How vibrant', K, 'saturation', 0, 2, look), slider('Brightness', '', K, 'brightness', 0.5, 1.5, look), slider('Lift shadows', '', K, 'gamma', 0.5, 2, look),
-      el('h3', '', 'Light'), slider('Light strength', '', () => s().lighting, 'exposure', 0.2, 2.5, lights), slider('Room brightness', 'Desk rooms and imported maps', () => s().scene, 'mapBrightness', 0.2, 2, () => app.applyScene()));
+      el('h3', '', 'Light'), slider('Light strength', '', () => s().lighting, 'exposure', 0.2, 2.5, lights), slider('Light outline', 'Bright line along the edges of the character, like Mine-imator', () => s().lighting, 'edgeGlimmer', 0, 2, lights), slider('Shadows', 'How dark the shadows are', () => s().lighting, 'shadowIntensity', 0, 1, lights), slider('Room brightness', 'Desk rooms and imported maps', () => s().scene, 'mapBrightness', 0.2, 2, () => app.applyScene()));
   }
 
   // ---- Top bar and status line

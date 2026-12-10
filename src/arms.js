@@ -65,6 +65,18 @@ function snapDir(R, sg, k, str) {
 }
 
 /** Keep an upper-arm direction (unit) from pointing too far across the body. side: +1 avatar left (+x), -1 right. */
+const _fq = new THREE.Quaternion(), _fm = new THREE.Matrix4(), _fx = new THREE.Vector3(), _fy = new THREE.Vector3(), _fz = new THREE.Vector3();
+/**
+ * Vanilla arm: one straight block pointing along f (unit). Forward it turns then tilts, like the game, so the hand stays
+ * level; hanging or out to the side it just swings there the short way. Never rolls round its own length.
+ */
+export function flatArm(f, out) {
+  out.setFromUnitVectors(DOWN, f);
+  const w = smoothstep(0.15, 0.5, f.z);
+  if (w <= 0) return out;
+  _fx.set(f.z, 0, -f.x).normalize(); _fy.copy(f).negate(); _fz.crossVectors(_fx, _fy);
+  return out.slerp(_fq.setFromRotationMatrix(_fm.makeBasis(_fx, _fy, _fz)), w);
+}
 function limitUpper(n, side) {
   if (n.x * side < INWARD) {
     n.x = INWARD * side;
@@ -377,14 +389,7 @@ export class ArmFilter {
           arm.st += ((arm.stOn ? 1 : 0) - arm.st) * (1 - Math.exp(-dtF * (arm.stOn ? 8 : 5)));
           const k = arm.st * gS;
           if (k > 0.001) _f.lerp(assistReach(A.S.p, aimE ? A.E.p : A.W.p, rLen, sg, k, str, _r), k).normalize();
-          _qU.setFromUnitVectors(DOWN, _f);
-          if (useHand && perpTo(arm.hand, _f, _a)) {
-            _a.applyAxisAngle(_f, -offset);
-            if (perpTo(_b.copy(FORWARD).applyQuaternion(_qU), _f, _b)) {
-              _qT.setFromAxisAngle(_f, this.twist(arm, signedAngle(_b, _a, _f) * s.twistAmount, dtF, mc, snap));
-              _qU.premultiply(_qT);
-            }
-          }
+          flatArm(_f, _qU);
           _qE.identity();
         }
         if (_qU.dot(arm.q) < 0) _qU.set(-_qU.x, -_qU.y, -_qU.z, -_qU.w);   // stay on one side of the quaternion double cover
