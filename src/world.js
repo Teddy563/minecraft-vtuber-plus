@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { gearFiles } from './gear.js';
-import { roomMap, ROOMS } from './rooms.js';
+import { roomMap, roomProps, ROOMS } from './rooms.js';
+import { loadBB } from './bbmodel.js';
 import { buildMap, GRASS_TINT, FOLIAGE_TINT } from './mapmesh.js';
 
 const B = 16;
@@ -578,17 +579,22 @@ export class World {
     return scene.world !== 'none';   // a world replaces the shadow floor; the set alone keeps it
   }
 
-  /** The streamer room: room, desk and gaming chair models (models/*.glb, made by models/build.py). */
+  /** The streamer room: built from blocks (src/rooms.js) with Blockbench props in it, and the desk gear (models/bb/*.bbmodel). */
   async loadGamer(scene) {
     const token = this.mapToken, L = new GLTFLoader(), map = roomMap(this.room);
     const blocks = map && await buildMap(map, { skyLight: { day: 1, sunset: 0.75, night: 0.2 }[scene.sky] ?? 1 }).catch((e) => { console.warn('room', e); return null; });
-    const parts = await Promise.all([map ? null : ROOMS[this.room]?.[2], ...gearFiles(this.gear)].map((f) => f && L.loadAsync(`/models/${f}.glb`).then((g) => g.scene).catch((e) => { console.warn(`models/${f}.glb`, e); return null; })));
+    const parts = await Promise.all([map ? null : ROOMS[this.room]?.[2], ...gearFiles(this.gear)].map((f) => f && (f.startsWith('bb/') ? loadBB(`/models/${f}.bbmodel`) : L.loadAsync(`/models/${f}.glb`).then((g) => g.scene)).catch((e) => { console.warn(`models/${f}`, e); return null; })));
+    const props = await Promise.all(roomProps(this.room).map(([m, x, y, z, yaw = 0]) => loadBB(`/models/bb/${m}.bbmodel`).then((o) => { o.position.set(x, y - 6, z); o.rotation.y = yaw * Math.PI / 180; return o; }).catch((e) => { console.warn(m, e); return null; })));
     if (token !== this.mapToken) return;   // another scene was picked meanwhile
     if (blocks) {
       blocks.group.position.y = -6;   // the desk and chair models stand on y = -6
       blocks.group.traverse((n) => { n.castShadow = false; });   // walls and ceiling would keep the sun off the character
       this.group.add(blocks.group); this.mapMats = blocks.mats;
       for (const m of blocks.mats) if (m.emissiveMap) { m.emissiveIntensity = 0.5; m.userData.base.multiplyScalar(0.4); }   // lanterns, fire: bright, not blown out
+    }
+    for (const o of props) if (o) {
+      o.traverse((n) => { if (n.isMesh) { n.castShadow = false; n.material.userData.base = n.material.color.clone(); this.mapMats.push(n.material); } });   // Room brightness slider
+      this.group.add(o);
     }
     parts.forEach((o, i) => {
       if (!o) return;
@@ -603,7 +609,7 @@ export class World {
       this.group.add(o);
     });
     this.mouse = this.group.getObjectByName('mouse') || null;
-    const screens = gearFiles(this.gear).findIndex((f) => f.startsWith('gear/monitors_'));
+    const screens = gearFiles(this.gear).findIndex((f) => f.startsWith('bb/monitors_'));
     this.monitors = screens >= 0 ? parts[screens + 1] : null;
     if (this.mouse) this.mouseHome = this.mouse.position.clone();
     this.onChange?.();   // light it now that it is there

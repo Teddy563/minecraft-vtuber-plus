@@ -18,7 +18,7 @@ export const DEFAULT_CAMERAS = () => [
 ];
 
 
-export const SETTINGS_VERSION = 20;
+export const SETTINGS_VERSION = 21;
 
 export const DEFAULTS = () => ({
   version: SETTINGS_VERSION,
@@ -163,7 +163,7 @@ export const DEFAULTS = () => ({
     saveClip: false,         // save the tracked motion as a clip (JSON) at the video's end, for replay (app.motion)
   },
   desk: {
-    gear: { monitors: 'front1', chair: 'racing_blue', desk: 'wood', keyboard: 'rgb', mouse: 'rgb', pad: 'glow', item: 'none' },   // src/gear.js
+    gear: { monitors: 'front1', chair: 'racing_blue', desk: 'wood', keyboard: 'black', mouse: 'rgb', pad: 'glow', item: 'none' },   // src/gear.js
     mouseAmount: 1,          // how far the hand moves with your mouse
     room: 'cabin',           // cabin | bedroom | mine | library | beach | garden | nether | scifi (src/rooms.js)
     // Streamer desk: sitting in the gaming chair, hands on keyboard and mouse
@@ -342,6 +342,12 @@ const STEPS = {
   13: (o) => drop(o.body, 'maxTilt'),   // full body tilt: 5 -> 30 degrees
   14: (o) => { if (o.tracking && !(o.tracking.returnAfter > 0)) delete o.tracking.returnAfter; },   // face lost -> idle head after 1.5 s
   15: (o) => drop(o.arms, 'handTwist'),   // palm rotation back on (steadier now, limited to a real wrist's range)
+  21: (o) => {                           // the painted 3D rooms and some gear gave way to block ones
+    const D = o.desk, g = D?.gear || {};
+    if (D) D.room = { cabin3d: 'cabin', bedroom3d: 'bedroom', wizard3d: 'library', tree3d: 'treehouse' }[D.room] || D.room;
+    if (g.keyboard) g.keyboard = { rgb: 'black', honey: 'oak', retro: 'white' }[g.keyboard] || g.keyboard;
+    if (g.item) g.item = { lamp: 'lantern', honey: 'none', can: 'none' }[g.item] || g.item;
+  },
   20: (o) => {                           // vanilla arms and legs (no joints), a light outline on the edges
     drop(o.model, 'elbows', 'knees');
     for (const L of [o.lighting, o.desk?.other?.lighting]) if (L && !(L.edgeGlimmer >= 0.5)) L.edgeGlimmer = 0.5;
