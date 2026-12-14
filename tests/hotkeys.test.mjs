@@ -1,7 +1,8 @@
 // Face key combos: node tests/hotkeys.test.mjs
 import { readFileSync } from 'node:fs';
+import { loadSrc } from './load-src.mjs';
 const load = (f) => import('data:text/javascript,' + encodeURIComponent(readFileSync(new URL('../src/' + f, import.meta.url), 'utf8')));
-const { activeFaces, FACES, keyCode, comboText } = await load('hotkeys.js'), { DEFAULTS } = await load('settings.js');
+const { activeFaces, FACES, keyCode, comboText } = await load('hotkeys.js'), { DEFAULTS } = await loadSrc('settings.js');
 const K = DEFAULTS().emotes.keys, ok = (c, m) => { if (!c) throw new Error(m); };
 ok(Object.keys(FACES).every((f) => K[f]?.length > 1), 'every face has a combo');
 ok(new Set(Object.values(K).map((c) => [...c].sort().join())).size === Object.keys(FACES).length, 'no combo used twice');

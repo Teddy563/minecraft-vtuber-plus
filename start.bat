@@ -9,7 +9,7 @@ if errorlevel 1 (
   exit /b 1
 )
 
-rem Open the control page in its own browser window that keeps running at full speed
+rem Open the control page in its own browser window (normal tabs) that keeps running at full speed
 rem when it's covered, e.g. by a fullscreen game. Normally Windows tells the browser the
 rem window is hidden and the browser throttles or pauses it. These flags only take effect
 rem in a separate browser profile (data\browser), so it gets its own window and process.

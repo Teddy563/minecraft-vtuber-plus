@@ -41,7 +41,7 @@ export class Offline {
    */
   async mocap(file, { fps = 30, name = (file.name || 'clip').replace(/\.\w+$/, ''), save = true, smooth = true, onProgress } = {}) {
     const app = this.app, tr = app.tracker, S = app.settings;
-    await app.trackerReady;
+    await app.loadTracker();
     app.motion.stop();
     await app.startVideo(file);                      // same path as live video tracking (filters reset, mirror setting)
     const v = tr.video;

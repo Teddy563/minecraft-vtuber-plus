@@ -2,11 +2,12 @@
 // Units: 1 world unit = 1 Minecraft pixel. The model faces +Z, Y is up,
 // feet at y = 0. The character's right side is at -X.
 import * as THREE from 'three';
-import { composeState, eyeLayout } from './faces.js';
+import { composeState, eyeLayout, skinTone } from './faces.js';
 import { EyeLayer } from './eyes.js';
 import { Nametag } from './nametag.js';
 import { flatArm } from './arms.js';
 import { Dangles, detectEars, detectNose, detectRopes, editPixels } from './dangle.js';
+import { FaceRig, rigInput, mouthRow } from './facerig.js';
 
 /**
  * The six faces of a Minecraft "box UV" part of size W×H×D texels.
@@ -161,6 +162,7 @@ function buildPart(def, skin, opts) {
   }
 
   // ---- Outer layer (hat / jacket / sleeves / trousers).
+  const outerStart = buf.pos.length / 3;
   if (opts.showOuter) {
     const [ou, ov] = def.outer.map((v) => v * s);
     const t = opts.outerThickness;
@@ -260,6 +262,7 @@ function buildPart(def, skin, opts) {
   }
   geo.setAttribute('bcov', new THREE.BufferAttribute(bcov, 1));
   geo.setAttribute('bhalf', new THREE.Float32BufferAttribute(Array.from({ length: nv * 3 }, (_, i) => dims[i % 3] / 2), 3));
+  geo.userData.outerStart = outerStart;   // vertices from here on are the outer layer (see addHairSkin)
   return geo;
 }
 
@@ -327,6 +330,38 @@ const DOWN = new THREE.Vector3(0, -1, 0), _foldDir = new THREE.Vector3(), _bv = 
 function mitreCut(sh) {
   sh.vertexShader = 'attribute float mitre; varying float vMitre;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vMitre = mitre;');
   sh.fragmentShader = 'varying float vMitre;\n' + sh.fragmentShader.replace('void main() {', 'void main() {\n if (vMitre < -0.01) discard;');
+}
+
+/**
+ * Hair: the head's base layer follows a fixed bone (0). The outer layer hangs from a chain of
+ * bones that starts at the top of the head (bone 1) and goes down one pixel row per bone, each
+ * vertex blended between the two nearest. Every chain bone bends a little, so the lower a
+ * pixel is, the further it trails.
+ */
+const HAIR_ROWS = 8;
+function addHairSkin(geo) {
+  const pos = geo.attributes.position, start = geo.userData.outerStart;
+  const idx = new Uint16Array(pos.count * 4), w = new Float32Array(pos.count * 4);
+  for (let i = 0; i < pos.count; i++) {
+    if (i < start) { w[i * 4] = 1; continue; }
+    const r = THREE.MathUtils.clamp(HAIR_ROWS - pos.getY(i), 0, HAIR_ROWS);   // rows below the top of the head
+    const k = Math.min(Math.floor(r), HAIR_ROWS - 1), f = r - k;
+    idx[i * 4] = 1 + k; idx[i * 4 + 1] = 2 + k;
+    w[i * 4] = 1 - f; w[i * 4 + 1] = f;
+  }
+  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(idx, 4));
+  geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(w, 4));
+}
+// How the hair trails the head: spring stiffness (rad/s) and damping ratio (< 1 overshoots a little).
+const HAIR_SPRING = 12, HAIR_DAMPING = 0.4;
+
+/** Skins mesh to bones (children of mesh) in their current pose, which becomes the rest pose. */
+function bindSkin(mesh, group, bones) {
+  mesh.frustumCulled = false;
+  group.add(mesh);
+  group.updateMatrixWorld(true);
+  mesh.bind(new THREE.Skeleton(bones));
+  group.remove(mesh);
 }
 
 const X_AXIS = new THREE.Vector3(1, 0, 0);
@@ -428,6 +463,8 @@ export class Avatar {
     // Sits in world space (added to the scene by the host), positioned each frame from the head pivot.
     this.nametag = new Nametag();
     this.dangles = new Dangles();   // springy ears, hanging hoodie strings, nose
+    this.faceRig = new FaceRig();
+    g.head.add(this.faceRig.mesh);
   }
 
   build(skin, settings) {
@@ -460,6 +497,7 @@ export class Avatar {
     this.movedPixels = [...(ears?.pixels || []), ...(nose?.pixels || [])];
     const edits = ropes.flatMap((r) => r.edits);
     const bodySkin = edits.length ? { ...skin, data: editPixels(skin.data, edits) } : skin;
+    this.tone = skinTone(skin, m.showOuter);   // the designed face's "cover" colour
     this.invalidateFaces();
     // Elbow joint: the row (counted from the shoulder, 0 = top) that stretches.
     // Arm groups pivot at the shoulder; the arm's top is at y = 2.
@@ -471,6 +509,7 @@ export class Avatar {
     this.joints = [];
     this.elbows = {};
     this.knees = {};
+    this.hairBones = null;
     for (const [name, def] of Object.entries(defs)) {
       const old = this.meshes[name];
       if (old) { if (name !== 'head') old.geometry.dispose(); old.parent.remove(old); }
@@ -488,13 +527,22 @@ export class Avatar {
         mesh = new THREE.SkinnedMesh(joint.geo, this.material);
         mesh.customDepthMaterial = this.limbDepth;
         mesh.add(upper);
-        mesh.frustumCulled = false;
-        this.groups[name].add(mesh);
-        this.groups[name].updateMatrixWorld(true);
-        mesh.bind(new THREE.Skeleton([upper, elbow, square]));
-        this.groups[name].remove(mesh);
+        bindSkin(mesh, this.groups[name], [upper, elbow, square]);
         (isArm ? this.elbows : this.knees)[name.startsWith('left') ? 'left' : 'right'] = elbow;
         this.joints.push(joint);
+      } else if (name === 'head' && m.hair) {
+        // The head's geometry comes later (setFace), with addHairSkin's weights for these bones.
+        mesh = new THREE.SkinnedMesh(geo, this.material);
+        const bones = [new THREE.Bone()];
+        mesh.add(bones[0]);
+        for (let j = 0; j <= HAIR_ROWS; j++) {
+          const b = new THREE.Bone();
+          b.position.y = j ? -1 : HAIR_ROWS;    // the chain starts at the top of the head
+          (j ? bones[j] : mesh).add(b);
+          bones.push(b);
+        }
+        bindSkin(mesh, this.groups.head, bones);
+        this.hairBones = bones.slice(2);        // every chain bone below the top one bends
       } else {
         mesh = new THREE.Mesh(geo, this.material);
       }
@@ -561,13 +609,16 @@ export class Avatar {
   currentMaterial() { return this.settings.model.shading === 'unlit' ? this.unlitMaterial : this.material; }
 
   setFace(state) {
-    const key = `${+!!state.eyeR}${+!!state.eyeL}${state.mouth | 0}${state.lookX | 0}${state.lookY | 0}${state.brow | 0}`;
+    const mixed = !!state.designedEyes !== !!state.designedMouth;   // the face is split at the mouth's first row
+    const key = `${+!!state.eyeR}${+!!state.eyeL}${state.mouth | 0}${state.lookX | 0}${state.lookY | 0}${state.brow | 0}` +
+      `${+!!state.designedEyes}${+!!state.designedMouth}${mixed ? mouthRow(this.settings.face.rig) : ''}`;
     if (key === this.faceKey || !this.meshes.head) return;
     let geo = this.faceCache.get(key);
     if (!geo) {
       let data = composeState(this.skin, this.settings, state);
       if (this.movedPixels?.length) data = editPixels(data, this.movedPixels.map(([x, y]) => ({ x, y, c: [0, 0, 0, 0] })));
       geo = buildPart(this.headDef, { ...this.skin, data }, this.headOpts);
+      if (this.hairBones) addHairSkin(geo);
       this.faceCache.set(key, geo);
     }
     this.meshes.head.geometry = geo;
@@ -935,8 +986,14 @@ export class Avatar {
       if (inward > allow) grp.quaternion.premultiply(_emoQ.setFromAxisAngle(_Z_AXIS, -side * (Math.asin(Math.min(1, inward)) - Math.asin(Math.min(1, allow)))));
     }
     if (a.armCollide !== false) this.handContacts(g);
+    if (this.hairBones) this.updateHair(pose, settings.model.hairAmount);
+    // The designed face (Face designer) takes over the eyes and / or mouth, over the skin with its Default face (not the Normal one).
+    const rig = settings.face.rig;
+    const noMouth = !!settings.audio?.mouthOff;   // Disable mouth: the skin's own mouth, nothing drawn over it
+    this.faceRig.update(rig, rigInput(pose), this.tone, settings.model, noMouth);
+    const dEyes = !!rig?.useEyes, dMouth = !!rig?.useMouth && !noMouth;
     // Eyes handled by the 3D eye layer don't need texture patches; the rest fall back to the texture.
-    const E = pose.noEyeLayer ? null : this.eyes;
+    const E = pose.noEyeLayer || dEyes ? null : this.eyes;
     if (this.eyes) this.eyes.group.visible = !!E;
     // Shoulders: an arm raised above the horizontal lifts its shoulder (up to ~1.3 px) and pushes it out a little,
     // so a raised arm reads as a shoulder move instead of a block rotating in place.
@@ -971,21 +1028,43 @@ export class Avatar {
     E?.update(pose, settings, dt, this.mv);
     const both = E && E.count === 2;
     this.setFace({
-      eyeR: pose.blinkR && !E?.has.right, eyeL: pose.blinkL && !E?.has.left,
-      mouth: settings.face.mouthFaces || pose.forceMouth ? pose.mouthLevel : 0,
-      lookX: both ? 0 : Math.round(pose.lookX || 0), lookY: both ? 0 : Math.round(pose.lookY || 0), brow: both ? 0 : Math.round(pose.brow || 0),
-      skipCols: E?.cols,
+      eyeR: !dEyes && pose.blinkR && !E?.has.right, eyeL: !dEyes && pose.blinkL && !E?.has.left,
+      mouth: !dMouth && !noMouth && (settings.face.mouthFaces || pose.forceMouth) ? pose.mouthLevel : 0,
+      lookX: both || dEyes ? 0 : Math.round(pose.lookX || 0), lookY: both || dEyes ? 0 : Math.round(pose.lookY || 0), brow: both || dEyes ? 0 : Math.round(pose.brow || 0),
+      skipCols: E?.cols, designedEyes: dEyes, designedMouth: dMouth,
     });
     for (const j of this.joints) j.update();
     this.dangles.update(dt, this.root, this.root.scale.x, settings.model, { t, talk, level: pose.mouthLevel || 0, wiggle: pose.noseWiggle || 0 });
   }
 
+  /**
+   * Hair hangs from the top of the head: a springy copy of the head's rotation trails the real
+   * one, and the difference bends the hair, so it leans away from each turn or nod and settles.
+   */
+  updateHair(pose, amount) {
+    const target = [pose.headPitch, pose.headYaw, pose.headRoll + pose.lean];
+    const h = (this.hair ||= { t: 0, x: [0, 0, 0], v: [0, 0, 0] });
+    const dt = pose.t - h.t;
+    h.t = pose.t;
+    if (!(dt > 0 && dt < 0.25)) { h.x = [...target]; h.v = [0, 0, 0]; }   // first frame, or back after a pause: at rest
+    else for (let left = dt; left > 1e-6; left -= 1 / 120) {             // small steps keep the spring stable at low FPS
+      const s = Math.min(left, 1 / 120);
+      for (let a = 0; a < 3; a++) {
+        h.v[a] += (HAIR_SPRING ** 2 * (target[a] - h.x[a]) - 2 * HAIR_DAMPING * HAIR_SPRING * h.v[a]) * s;
+        h.x[a] += h.v[a] * s;
+      }
+    }
+    // At amount 1 the bottom row leans at most ~17°; the bend is shared out along the chain.
+    const bend = (a) => THREE.MathUtils.clamp(h.x[a] - target[a], -0.6, 0.6) * 0.5 * amount / this.hairBones.length;
+    for (const b of this.hairBones) b.rotation.set(bend(0), bend(1), bend(2), 'YXZ');
+  }
+
   /** Place the nametag in world space. Must run after update() and before render(). */
   updateNametag(camera, settings) {
     const n = settings.nametag;
-    // Override text if set, otherwise the Minecraft username from the Skin section, otherwise "Player".
-    const text = n?.text?.trim() || settings.skin.username?.trim() || 'Player';
     if (!n?.enabled) { this.nametag.group.visible = false; return; }
+    // The typed name; else a username from settings imported from the website version; else "Player".
+    const text = n.text?.trim() || settings.skin.username?.trim() || 'Player';
     this.nametag.group.visible = true;
     this.nametag.setText(text, {
       fontSize: n.fontSize, color: n.color, bgColor: n.bgColor,

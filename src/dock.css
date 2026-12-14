@@ -1,5 +1,5 @@
 /* The editor: Axiom-style docks round the picture, with a Minecraft look (bevels, pixel font, block icons). */
-@font-face { font-family: Monocraft; src: url(/assets/fonts/Monocraft.ttf); font-display: swap; }
+@font-face { font-family: Monocraft; src: url(/src/fonts/Monocraft.ttf); font-display: swap; }
 :root { --mc: Monocraft, ui-monospace, Consolas, monospace; --panel: #1f1f24; --panel2: #2b2b31; --line: #0a0a0c; --blue: #3f6fd8; --gold: #ffc83d; --green: #46902f; --red: #b5352e;
   --bevel: inset 2px 2px 0 #ffffff24, inset -2px -2px 0 #0000006b; --sunk: inset 2px 2px 0 #0000008c, inset -2px -2px 0 #ffffff14; }
 body.docked { background: #121214 url(/api/mc/block/deepslate_tiles.png) 0 0/48px; image-rendering: pixelated; }

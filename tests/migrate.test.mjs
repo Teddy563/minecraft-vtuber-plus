@@ -1,7 +1,6 @@
 // Settings migration check: node tests/migrate.test.mjs
-import { readFileSync } from 'node:fs';
-const src = readFileSync(new URL('../src/settings.js', import.meta.url), 'utf8');   // package is CommonJS: load the ES module from source
-const { mergeImported, DEFAULTS } = await import('data:text/javascript,' + encodeURIComponent(src));
+import { loadSrc } from './load-src.mjs';
+const { mergeImported, DEFAULTS } = await loadSrc('settings.js');
 const assert = (c, m) => { if (!c) throw new Error(m); };
 const v5 = { version: 5, model: { outerStyle: 'flat' }, face: { eyeHeight: 1.4, trackOpenness: true, pupilSize: 0.5 }, perf: { shadowSize: 1024 } };
 const a = mergeImported(v5);
@@ -31,4 +30,6 @@ assert(v10.legs.track === true && v10.legs.minVisibility === 0.6 && v10.space.en
 assert(v10.animation.stride === 2 && v10.tracking.mirror === false && v10.tracking.neutral.yaw === 0.2 && v10.tracking.neutral.hipW === 0, 'v10 save keeps its own values, neutral gains hip origin');
 { const v = mergeImported({ version: 10, face: { blinkSource: 'tracked', trackOpenness: true, pupilSize: 0.7 } }); assert(v.face.blinkSource === 'random' && v.face.trackOpenness === false && v.face.pupilSize === 0.7, 'v11 resets blinks/openness only'); }
 { const v = mergeImported({ version: 11, emotes: { angryTh: 0.7, smileTh: 0.5 } }); assert(v.emotes.angryTh === 0.3 && v.emotes.smileTh === 0.5, 'v12 lowers brow thresholds only'); }
+{ const v = mergeImported({ version: 21, audio: { faceQuiet: 0.15, faceLoud: 0.45, gain: 3 } }); assert(v.audio.faceQuiet === 0.27 && v.audio.faceLoud === 0.56 && v.audio.gain === 3, 'v22 takes the new jaw thresholds only'); }
+{ const v = mergeImported({ version: 21, face: { rig: { enabled: true, mirror: false } } }); assert(v.face.rig.useEyes === true && !('enabled' in v.face.rig), 'old designed-face switch still upgrades'); }
 console.log('migrations ok');

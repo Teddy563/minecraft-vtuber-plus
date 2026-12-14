@@ -14,8 +14,14 @@ const { encode, encodeToFit } = require('./video');
 const { setHook } = require('./keyhook');
 
 const PORT = Number(process.env.PORT) || 8417;
+// The app is offline: no Supabase settings, so src/cloud.js never connects.
+const CONFIG_JS = `export default ${JSON.stringify({ version: require('./package.json').version })};\n`;
+// Libraries the page loads from /vendor/... (served from node_modules).
+const VENDOR = ['three/', 'lil-gui/', '@mediapipe/tasks-vision/'];
+
 const ROOT = __dirname;
-const DATA = path.join(ROOT, 'data');
+// The desktop app passes a folder in the user's profile (the app's own folder is read-only).
+const DATA = process.env.VTUBER_DATA || path.join(ROOT, 'data');
 const STATE_FILE = path.join(DATA, 'state.json');
 const BG_FILE = path.join(DATA, 'background.bin');
 const BG_META = path.join(DATA, 'background.json');
@@ -30,6 +36,7 @@ const TYPES = {
   '.svg': 'image/svg+xml',
   '.wasm': 'application/wasm',
   '.task': 'application/octet-stream',
+  '.txt': 'text/plain; charset=utf-8',
   '.map': 'application/json',
 };
 const MAX_BACKGROUND = 200e6;
@@ -293,10 +300,21 @@ const server = http.createServer((req, res) => {
   if (urlPath === '/api/background') return handleBackground(req, res);
   if (urlPath === '/api/maps' || urlPath.startsWith('/api/map/')) return handleMaps(req, res, urlPath);
   if (urlPath.startsWith('/api/mc/')) return handleMcTexture(urlPath.slice(8), res);
+  if (urlPath === '/config.js') return send(res, 200, CONFIG_JS, TYPES['.js']);
   if (urlPath === '/' || urlPath === '/overlay' || urlPath === '/overlay/') urlPath = '/index.html';
   if (urlPath === '/pngtuber') { res.writeHead(301, { Location: '/pngtuber/' + (req.url.split('?')[1] ? '?' + req.url.split('?')[1] : '') }); return res.end(); }
   if (urlPath.endsWith('/')) urlPath += 'index.html';   // folder pages, e.g. /pngtuber/
-  if (urlPath.startsWith('/data/')) return send(res, 404, 'Not found');
+  // Never serve stored data or dotfiles (.env holds your keys).
+  if (urlPath.startsWith('/data/') || /\/\./.test(urlPath)) return send(res, 404, 'Not found');
+  if (urlPath.startsWith('/vendor/')) {
+    const rel = urlPath.slice('/vendor/'.length);
+    if (!VENDOR.some((v) => rel.startsWith(v))) return send(res, 404, 'Not found');
+    urlPath = `/node_modules/${rel}`;
+    // electron-builder drops every node_modules/*/examples folder, so the packaged app ships the three.js
+    // add-ons it uses in three-addons/ instead (see "files" in package.json).
+    const addon = rel.match(/^three\/examples\/jsm\/(.+)$/);
+    if (addon && !fs.existsSync(path.join(ROOT, urlPath))) urlPath = `/three-addons/${addon[1]}`;
+  }
   const file = path.normalize(path.join(ROOT, urlPath));
   if (!file.startsWith(ROOT + path.sep)) return send(res, 403, 'Forbidden');
   serveFile(res, file, TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream');
@@ -317,6 +335,8 @@ const wss = new WebSocketServer({
   maxPayload: 32e6,
   verifyClient: ({ origin }) => allowedOrigin(origin),
 });
+// ws re-emits the HTTP server's errors (e.g. EADDRINUSE); `ready` below reports them, so don't crash here.
+wss.on('error', () => {});
 
 function broadcast(msg, except, role) {
   const data = typeof msg === 'string' ? msg : JSON.stringify(msg);
@@ -376,22 +396,29 @@ wss.on('connection', (ws) => {
 });
 
 server.requestTimeout = 0;   // big recordings upload and convert for longer than Node's 5 minute default
-server.listen(PORT, '127.0.0.1', () => {
-  console.log(`\n  Minecraft VTuber running`);
-  console.log(`    Control page (open in Chrome/Edge/Opera):  http://localhost:${PORT}`);
-  console.log(`    OBS Browser Source URL:              http://localhost:${PORT}/overlay`);
-  console.log(`  (Ctrl+C to stop)\n`);
-  // Set by start.bat: open the app window only now that we are listening.
-  const browser = process.env.MCVT_BROWSER;
-  if (browser !== undefined) {
-    const { spawn } = require('child_process');
-    const url = `http://localhost:${PORT}`;
-    const [cmd, args] = browser !== 'default'
-      ? [browser, [`--app=${url}`, `--user-data-dir=${path.join(DATA, 'browser')}`, '--no-first-run', '--no-default-browser-check',
-          '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows',
-          '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
-          '--autoplay-policy=no-user-gesture-required']]
-      : ['cmd', ['/c', 'start', '', url]];
-    spawn(cmd, args, { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
-  }
+// Resolves once listening; rejects if the port is taken (e.g. another copy is running).
+const ready = new Promise((resolve, reject) => {
+  server.once('error', reject);
+  server.listen(PORT, '127.0.0.1', () => {
+    console.log(`\n  Minecraft VTuber running`);
+    console.log(`    Control page (open in Chrome/Edge/Opera):  http://localhost:${PORT}`);
+    console.log(`    OBS Browser Source URL:              http://localhost:${PORT}/overlay`);
+    console.log(`  (Ctrl+C to stop)\n`);
+    resolve(PORT);
+    // Set by start.bat: open the control page (normal tabs) only now that we are listening.
+    const browser = process.env.MCVT_BROWSER;
+    if (browser !== undefined) {
+      const { spawn } = require('child_process');
+      const url = `http://localhost:${PORT}`;
+      const [cmd, args] = browser !== 'default'
+        ? [browser, [url, `--user-data-dir=${path.join(DATA, 'browser')}`, '--no-first-run', '--no-default-browser-check',
+            '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows',
+            '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
+            '--autoplay-policy=no-user-gesture-required']]
+        : ['cmd', ['/c', 'start', '', url]];
+      spawn(cmd, args, { detached: true, stdio: 'ignore' }).on('error', () => {}).unref();
+    }
+  });
 });
+
+module.exports = { ready, PORT };

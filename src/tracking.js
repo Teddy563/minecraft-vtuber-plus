@@ -2,12 +2,30 @@
 import { FaceLandmarker, PoseLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
 import * as THREE from 'three';
 
-const WASM = '/node_modules/@mediapipe/tasks-vision/wasm';
-const LOCAL_MODEL = '/models/face_landmarker.task';
-const REMOTE_MODEL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
-const POSE_LOCAL = (q) => `/models/pose_landmarker_${q}.task`;
-const POSE_REMOTE = (q) => `https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_${q}/float16/1/pose_landmarker_${q}.task`;
-const exists = (url) => fetch(url, { method: 'HEAD' }).then((r) => r.ok).catch(() => false);
+// Offline app: the models (models/*.task, bundled by `npm run models`) and the engine come
+// from the app itself, never from the internet.
+const FACE_MODEL = '/models/face_landmarker.task';
+const POSE_MODEL = (q) => `/models/pose_landmarker_${q}.task`;
+const WASM = '/vendor/@mediapipe/tasks-vision/wasm';
+
+/**
+ * The tracking engine (~10 MB of WebAssembly), downloaded once per page and shared. Without this
+ * every tracker (face, body, a CPU fallback, each change of body-tracker quality) fetches it
+ * again, and private windows and phones often don't cache a file this big, so each fetch
+ * is a full download.
+ */
+async function shareWasm(fileset) {
+  if (typeof fileset?.wasmBinaryPath !== 'string' || fileset.wasmBinaryPath.startsWith('blob:')) return fileset;
+  try {
+    const res = await fetch(fileset.wasmBinaryPath);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const blob = new Blob([await res.arrayBuffer()], { type: 'application/wasm' });
+    return { ...fileset, wasmBinaryPath: URL.createObjectURL(blob) };
+  } catch (e) {
+    console.warn('Could not preload the tracking engine; each tracker will load it', e);
+    return fileset;
+  }
+}
 
 export class FaceTracker {
   constructor(video) {
@@ -37,7 +55,7 @@ export class FaceTracker {
   }
 
   async init() {
-    const fileset = (this.fileset = await FilesetResolver.forVisionTasks(WASM));
+    const fileset = (this.fileset = await shareWasm(await FilesetResolver.forVisionTasks(WASM)));
     const opts = (path, delegate) => ({
       baseOptions: { modelAssetPath: path, delegate },
       runningMode: 'VIDEO',
@@ -48,8 +66,7 @@ export class FaceTracker {
       outputFaceBlendshapes: true,
       outputFacialTransformationMatrixes: true,
     });
-    const ok = await fetch(LOCAL_MODEL, { method: 'HEAD' }).then((r) => r.ok).catch(() => false);
-    const model = ok ? LOCAL_MODEL : REMOTE_MODEL;
+    const model = FACE_MODEL;
     try {
       this.landmarker = await FaceLandmarker.createFromOptions(fileset, opts(model, 'GPU'));
     } catch (e) {
@@ -66,7 +83,7 @@ export class FaceTracker {
     this.poseQuality = quality;
     this.poseImage = this.poseWorld = null;
     if (!quality) return;
-    const model = (await exists(POSE_LOCAL(quality))) ? POSE_LOCAL(quality) : POSE_REMOTE(quality);
+    const model = POSE_MODEL(quality);
     const opts = (delegate) => ({
       baseOptions: { modelAssetPath: model, delegate },
       runningMode: 'VIDEO',
@@ -86,7 +103,8 @@ export class FaceTracker {
     this.stop();
     const [w, h] = opts.res === '720p' ? [1280, 720] : [640, 480];
     this.stream = await navigator.mediaDevices.getUserMedia({
-      video: { deviceId: deviceId ? { exact: deviceId } : undefined, width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: opts.fps || 30 } },
+      // No camera chosen: ask for the front one (some phones default to the back). A preference, so webcams without one still work.
+      video: { deviceId: deviceId ? { exact: deviceId } : undefined, facingMode: deviceId ? undefined : 'user', width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: opts.fps || 30 } },
       audio: false,
     });
     this.video.srcObject = this.stream;
@@ -150,19 +168,30 @@ export class FaceTracker {
     return devices.filter((d) => d.kind === 'videoinput');
   }
 
-  /** Call every animation frame. Returns true when a new measurement arrived. */
-  trackPose(v) {
+  /** The current webcam frame, drawn at its real size into this.frame (a canvas). */
+  copyFrame(v) {
+    const w = v.videoWidth, h = v.videoHeight;
+    const c = (this.frame ||= document.createElement('canvas'));
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; this.frameCtx = null; }
+    (this.frameCtx ||= c.getContext('2d', { alpha: false })).drawImage(v, 0, 0, w, h);
+    return c;
+  }
+
+  /** Body tracking on a frame (the canvas copy the face was tracked on). */
+  trackPose(frame) {
     if (!this.pose) return;
-    const t = performance.now(), pr = this.pose.detectForVideo(v, t);
+    const t = performance.now(), pr = this.pose.detectForVideo(frame, t);
     this.poseImage = pr.landmarks?.[0] ?? null;
     this.poseWorld = pr.worldLandmarks?.[0] ?? null;
     this.poseMs += (performance.now() - t - this.poseMs) * 0.1;
   }
-  poll() {
+
+  /** Call every frame. Returns true when a new measurement arrived. hidden: video frame callbacks are paused (window hidden or minimised). */
+  poll(hidden = document.hidden) {
     const v = this.video;
     if (!this.landmarker || !this.running || v.readyState < 2) return false;
-    if (this._poseDue) { this._poseDue = false; this.trackPose(v); return true; }   // second half of the last webcam frame
-    if ('requestVideoFrameCallback' in v && !document.hidden) {   // frame callbacks pause while hidden
+    if (this._poseDue) { this._poseDue = false; this.trackPose(this.frame); return true; }   // second half of the last webcam frame
+    if ('requestVideoFrameCallback' in v && !hidden) {
       if (!this.newFrame) return false;              // no new webcam frame since last time
       this.newFrame = false;
     } else {
@@ -170,13 +199,17 @@ export class FaceTracker {
       this.lastVideoTime = v.currentTime;
     }
     const ts = performance.now();
-    const res = this.landmarker.detectForVideo(v, ts);
+    // Track a copy of the frame on a canvas, and show that same canvas as the preview, so the
+    // outline always lines up with what was tracked (phones can lay out or rotate the <video>
+    // element differently from the frames it delivers).
+    const frame = this.copyFrame(v);
+    const res = this.landmarker.detectForVideo(frame, ts);
     const tFace = performance.now();
     this._poseTick = (this._poseTick || 0) + 1;
     if (this.pose && this._poseTick >= this.bodyEvery) {
       this._poseTick = 0;
       // Face now, body on the next drawn frame: each step is short enough not to miss a screen refresh.
-      if (this.stagger) this._poseDue = true; else this.trackPose(v);
+      if (this.stagger) this._poseDue = true; else this.trackPose(frame);
     }
     this.faceMs += (tFace - ts - this.faceMs) * 0.1;
     this._frames++;
@@ -193,6 +226,7 @@ export class FaceTracker {
     const iris = this.landmarks?.length >= 478 ? irisGaze(this.landmarks) : null;
     const bs = {};
     for (const c of res.faceBlendshapes?.[0]?.categories ?? []) bs[c.categoryName] = c.score;
+    const b = (name) => bs[name] ?? 0;
     this.raw = {
       yaw: this._e.y, pitch: this._e.x, roll: this._e.z,
       x: this._p.x, y: this._p.y, z: this._p.z,            // centimetres-ish, camera space
@@ -201,10 +235,16 @@ export class FaceTracker {
       // Eye direction, subject's own frame: gazeX > 0 = looking to their left, gazeY > 0 = up.
       gazeX: ((bs.eyeLookOutLeft ?? 0) + (bs.eyeLookInRight ?? 0) - (bs.eyeLookInLeft ?? 0) - (bs.eyeLookOutRight ?? 0)) / 2,
       gazeY: ((bs.eyeLookUpLeft ?? 0) + (bs.eyeLookUpRight ?? 0) - (bs.eyeLookDownLeft ?? 0) - (bs.eyeLookDownRight ?? 0)) / 2,
+      // The same for each eye alone (accessibility: one-eye tracking).
+      gazeLX: b('eyeLookOutLeft') - b('eyeLookInLeft'), gazeLY: b('eyeLookUpLeft') - b('eyeLookDownLeft'),
+      gazeRX: b('eyeLookInRight') - b('eyeLookOutRight'), gazeRY: b('eyeLookUpRight') - b('eyeLookDownRight'),
       // Iris landmarks vs eye corners / lids, averaged over both eyes, scaled to about -1..1 (same sign as gazeX/gazeY).
       irisX: iris ? iris.x : null, irisY: iris ? iris.y : null,
       browUp: Math.max(bs.browInnerUp ?? 0, ((bs.browOuterUpLeft ?? 0) + (bs.browOuterUpRight ?? 0)) / 2),
       browDown: ((bs.browDownLeft ?? 0) + (bs.browDownRight ?? 0)) / 2,
+      // For the designed face (facerig.js). + = towards the subject's own left / up / raised / smiling.
+      browL: (b('browInnerUp') + b('browOuterUpLeft')) / 2 - b('browDownLeft'),
+      browR: (b('browInnerUp') + b('browOuterUpRight')) / 2 - b('browDownRight'),
       smile: ((bs.mouthSmileLeft ?? 0) + (bs.mouthSmileRight ?? 0)) / 2,
       frown: ((bs.mouthFrownLeft ?? 0) + (bs.mouthFrownRight ?? 0)) / 2,
       squint: ((bs.eyeSquintLeft ?? 0) + (bs.eyeSquintRight ?? 0)) / 2,
@@ -250,10 +290,25 @@ export class OneEuro {
 /** Motion smoothing slider (0 = raw .. 0.95 = very smooth) -> minimum cutoff in Hz. */
 export const minCutoff = (s) => 0.3 + 5 * (1 - s) * (1 - s);
 
+// Designed-face values (pose.expr), in avatar space: gx + = towards the viewer's right, gy + = up,
+// brows + = raised, smile + = smiling (- = frowning), lids 0 = open .. 1 = shut. L / R = the avatar's own eyes.
+const NO_EXPR = { gx: 0, gy: 0, browL: 0, browR: 0, smile: 0, lidL: 0, lidR: 0 };
+
+/**
+ * For someone with one eye: v (a measurement or the calibrated neutral) with both eyes read from
+ * that one. eye: 'left' | 'right' (your own) | '' for both. The other eye is ignored.
+ */
+function eyeValues(v, eye) {
+  if (eye !== 'left' && eye !== 'right') return v;
+  const e = eye === 'left' ? 'L' : 'R';
+  // ?? : a calibration saved before one-eye tracking only has the two-eye gaze.
+  return { ...v, blinkL: v[`blink${e}`], blinkR: v[`blink${e}`], gazeX: v[`gaze${e}X`] ?? v.gazeX, gazeY: v[`gaze${e}Y`] ?? v.gazeY };
+}
+
 /** Turns raw tracker output into a smoothed avatar pose. */
 export class PoseFilter {
   constructor() {
-    this.pose = { headYaw: 0, headPitch: 0, headRoll: 0, lean: 0, blinkL: false, blinkR: false, mouthLevel: 0, talk: 0, t: 0, lost: false, lookX: 0, lookY: 0, brow: 0, lidL: 0, lidR: 0, squint: 0, mood: '' };
+    this.pose = { headYaw: 0, headPitch: 0, headRoll: 0, lean: 0, blinkL: false, blinkR: false, mouthLevel: 0, talk: 0, t: 0, lost: false, lookX: 0, lookY: 0, brow: 0, lidL: 0, lidR: 0, squint: 0, mood: '', expr: { ...NO_EXPR } };
     this.reset();
   }
 
@@ -321,11 +376,12 @@ export class PoseFilter {
       if (jump && this.suspect < (cov ? 15 : 3)) { this.suspect++; this.rejected = true; }
       else { this.suspect = 0; this.rejected = false; this.lastRaw = raw; this.lastRawT = now; }
     }
-    const good = raw && !this.rejected ? raw : null;
+    const eye = settings.accessibility?.oneEye;
+    const good = raw && !this.rejected ? eyeValues(raw, eye) : null;
 
-    let target, returning = false;
+    let target, returning = false, exprTarget = NO_EXPR;
     if (good) {
-      const n = tr.neutral, k = tr.headSensitivity, m = tr.mirror ? -1 : 1;
+      const n = eyeValues(tr.neutral, eye), k = tr.headSensitivity, m = tr.mirror ? -1 : 1;
       target = {
         headYaw: clamp((good.yaw - n.yaw) * k * m, 1.3),
         headPitch: clamp((good.pitch - n.pitch) * k * (tr.pitchInvert ? -1 : 1), 0.9),
@@ -355,7 +411,7 @@ export class PoseFilter {
       if (tr.mirror) { [L, R] = [R, L]; [lL, lR] = [lR, lL]; }
       const bsrc = settings.face.blinkSource;   // random blinks come from IdleGaze
       if (bsrc === 'random') { p.blinkL = p.blinkR = false; p.lidL = p.lidR = 0; }
-      else { p.blinkL = L; p.blinkR = R; p.lidL = L ? 1 : settings.face.trackOpenness ? lL : 0; p.lidR = R ? 1 : settings.face.trackOpenness ? lR : 0; }
+      else { p.blinkL = L && tr.detectBlinks; p.blinkR = R && tr.detectBlinks; p.lidL = L ? 1 : settings.face.trackOpenness ? lL : 0; p.lidR = R ? 1 : settings.face.trackOpenness ? lR : 0; }
       // Eyes and brows move continuously: a dead zone, then a linear ramp up to full deflection.
       const fe = settings.face, ease = (cur, v) => cur + (v - cur) * (1 - Math.exp(-dt * 20));
       if (fe.eyeLook && !L && !R) {   // while blinking the gaze is held (lids make it unreliable)
@@ -386,6 +442,21 @@ export class PoseFilter {
       const sq = clamp(Math.max(half, good.squint * 1.5) - good.wide * 1.5, 0, 1);
       p.squint += (sq - p.squint) * (1 - Math.exp(-dt * 5));   // slow: real blinks barely register
       p.mood = this.detectMood(good, settings.emotes, now);
+      // Designed face (facerig.js): relative to the calibrated face, scaled so a clear expression reaches about 1.
+      const c = (v) => clamp(v, 1);
+      // Eyelids: open at rest (calibrated, else just under the threshold), shut at the blink threshold.
+      const rigLid = (v, rest) => {
+        const open = Math.min(th - 0.05, Math.max(th - 0.25, rest == null ? th - 0.15 : rest + 0.05));
+        return tr.detectBlinks ? Math.max(0, Math.min(1, (v - open) / (th - open))) : 0;
+      };
+      let lidL = rigLid(good.blinkL, n.blinkL), lidR = rigLid(good.blinkR, n.blinkR);
+      if (!tr.winks) lidL = lidR = (lidL + lidR) / 2;
+      let browL = c((good.browL - (n.browL || 0)) * 2.5), browR = c((good.browR - (n.browR || 0)) * 2.5);
+      if (tr.mirror) { [lidL, lidR] = [lidR, lidL]; [browL, browR] = [browR, browL]; }
+      exprTarget = {
+        gx: c((good.gazeX - (n.gazeX || 0)) * 2 * m), gy: c((good.gazeY - (n.gazeY || 0)) * 2),
+        smile: c((good.smile - (good.frown || 0) - ((n.smile || 0) - (n.frown || 0))) * 2), browL, browR, lidL, lidR,   // smiling (+) or frowning (-)
+      };
     } else {
       // Face lost: stay where we were (optionally drift back to centre after a while).
       if (!this.lostSince) this.lostSince = now;
@@ -413,6 +484,8 @@ export class PoseFilter {
       const lim = key === 'lean' ? maxStep * 0.5 : maxStep;
       p[key] += Math.max(-lim, Math.min(lim, step));
     }
+    const ke = 1 - Math.exp(-dt / 0.04);   // light smoothing: expressions should feel instant
+    for (const key in NO_EXPR) p.expr[key] += (exprTarget[key] - p.expr[key]) * ke;
     return p;
   }
 }

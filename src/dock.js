@@ -5,13 +5,13 @@ import { ROOMS } from './rooms.js';
 import { GEAR } from './gear.js';
 
 const TABS = {   // id: [side, label, block icon, heading, button groups, settings folders] (both matched by the start of their title)
-  cam: ['l', 'Webcam', 'observer_front', 'Webcam & tracking', ['Tracking quality'], ['Face tracking', 'Mouth', 'Arm & hand', 'Body tracking', 'Full body']],
+  cam: ['l', 'Webcam', 'observer_front', 'Webcam & tracking', ['Tracking quality'], ['Inputs', 'Face tracking', 'Mouth', 'Arm & hand', 'Body tracking', 'Full body']],
   rooms: ['l', 'Rooms', 'grass_block_side', 'Rooms & cameras', ['Background', 'Camera angles'], ['Scene', '🎥 Cameras']],
   desk: ['l', 'Desk', 'crafting_table_front', 'Streamer desk', ['🎮', 'Desk cameras', ...Object.values(GEAR).map(([t]) => t), 'Pose'], ['Body lock']],
   presets: ['l', 'Presets', 'bookshelf', 'My presets', [], []],
   face: ['r', 'Faces', 'carved_pumpkin', 'Faces & eyes', ['Eyes', '⌨', 'Faces'], ['Expressions', 'Moods']],
   body: ['r', 'Look', 'blue_wool', 'Character', ['Physics'], ['Skin', 'Model', 'Nametag']],
-  move: ['r', 'Motion', 'piston_side', 'Animation', ['Idle animations', 'Talking', 'Animation style', 'Custom idle', 'Example'], ['Idle animation']],
+  move: ['r', 'Motion', 'piston_side', 'Animation', ['Idle animations', 'Talking', 'Animation style', 'Custom idle', 'Example'], ['Idle animation', 'Preset poses']],
   light: ['r', 'Lights', 'glowstone', 'Lights & colours', ['Lighting', ''], ['Lighting', '🖥 Screen']],
   rec: ['r', 'Record', 'redstone_block', 'Record & system', ['Recording'], ['Record', 'OBS', 'Performance', 'Save']],
 };

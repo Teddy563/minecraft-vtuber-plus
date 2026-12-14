@@ -8,7 +8,7 @@ const repo = fileURLToPath(new URL('../', import.meta.url));
 const tmp = mkdtempSync(join(repo, 'tests', '.tmp-'));
 writeFileSync(join(tmp, 'package.json'), '{"type":"module"}');
 writeFileSync(join(tmp, 'mp.js'), 'export const FaceLandmarker = {}, PoseLandmarker = {}, FilesetResolver = {};');
-for (const f of ['arms.js', 'legs.js', 'settings.js', 'joints.js', 'desk.js']) copyFileSync(join(repo, 'src', f), join(tmp, f));
+for (const f of ['arms.js', 'legs.js', 'settings.js', 'joints.js', 'desk.js', 'poses.js', 'facerig.js']) copyFileSync(join(repo, 'src', f), join(tmp, f));
 writeFileSync(join(tmp, 'tracking.js'), readFileSync(join(repo, 'src', 'tracking.js'), 'utf8').replace('@mediapipe/tasks-vision', './mp.js'));
 process.on('exit', () => rmSync(tmp, { recursive: true, force: true }));
 const { ArmFilter, BodyFilter, flatTurn } = await import(pathToFileURL(join(tmp, 'arms.js')).href);
