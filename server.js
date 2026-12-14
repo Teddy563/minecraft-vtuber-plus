@@ -410,8 +410,19 @@ wss.on('connection', (ws) => {
         break;
     }
   });
-  ws.on('close', () => { if (ws.role === 'overlay') announceOverlays(); if (ws.keyhook) updateHook(); });
+  ws.on('close', () => { if (ws.role === 'overlay') announceOverlays(); if (ws.keyhook) updateHook(); if (ws.role === 'control') maybeQuit(); });
 });
+// Opened as an app (start.bat): closing the app window also stops the server, unless OBS still shows the overlay.
+// A reload reconnects within a moment, so wait a few seconds before deciding.
+let quitTimer = null;
+function maybeQuit() {
+  if (process.env.MCVT_BROWSER === undefined || quitTimer) return;
+  quitTimer = setTimeout(() => {
+    quitTimer = null;
+    const open = [...wss.clients].some((c) => c.readyState === 1 && (c.role === 'control' || c.role === 'overlay'));
+    if (!open) { console.log('  App window closed: stopping.'); process.exit(0); }
+  }, 8000);
+}
 
 server.requestTimeout = 0;   // big recordings upload and convert for longer than Node's 5 minute default
 // Resolves once listening; rejects if the port is taken (e.g. another copy is running).
@@ -423,13 +434,13 @@ const ready = new Promise((resolve, reject) => {
     console.log(`    OBS Browser Source URL:              http://localhost:${PORT}/overlay`);
     console.log(`  (Ctrl+C to stop)\n`);
     resolve(PORT);
-    // Set by start.bat: open the control page (normal tabs) only now that we are listening.
+    // Set by start.bat: open the control page in its own app window (no tabs or address bar) only now that we are listening.
     const browser = process.env.MCVT_BROWSER;
     if (browser !== undefined) {
       const { spawn } = require('child_process');
       const url = `http://localhost:${PORT}`;
       const [cmd, args] = browser !== 'default'
-        ? [browser, [url, `--user-data-dir=${path.join(DATA, 'browser')}`, '--no-first-run', '--no-default-browser-check',
+        ? [browser, [`--app=${url}`, '--window-size=1600,900', `--user-data-dir=${path.join(DATA, 'browser')}`, '--no-first-run', '--no-default-browser-check',
             '--disable-features=CalculateNativeWinOcclusion', '--disable-backgrounding-occluded-windows',
             '--disable-renderer-backgrounding', '--disable-background-timer-throttling',
             '--autoplay-policy=no-user-gesture-required']]

@@ -17,9 +17,10 @@ angles, motion-capture projects and a new editor layout.
 1. Install [Node.js](https://nodejs.org/) (the LTS version).
 2. On this page click **Code → Download ZIP** and extract it, or run
    `git clone https://github.com/Teddy563/minecraft-vtuber-plus.git`.
-3. Double-click **`start.bat`**. The first start downloads the libraries and tracking models, then the app opens in its
-   own window.
-4. Press **Start webcam** in the Webcam tab, look at your screen, press **C** to calibrate.
+3. Double-click **`make-shortcuts.bat`** once. It puts **Minecraft VTuber Plus** on your desktop and in the Start menu.
+4. Open it from there. The first start downloads the libraries and tracking models, then the app opens in its own
+   window, without tabs or an address bar. Closing the window stops it, unless OBS is still showing the overlay.
+5. Press **Start webcam** in the Webcam tab, look at your screen, press **C** to calibrate.
 
 On macOS or Linux, run `npm install` then `npm start` and open http://localhost:8417. There are no release downloads:
 running it from the code is the simplest way, and `start.bat` keeps it up to date with `npm install` each time.
