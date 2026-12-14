@@ -102,11 +102,17 @@ export class FaceTracker {
   async start(deviceId, opts = {}) {
     this.stop();
     const [w, h] = opts.res === '720p' ? [1280, 720] : [640, 480];
-    this.stream = await navigator.mediaDevices.getUserMedia({
+    const ask = (id) => navigator.mediaDevices.getUserMedia({
       // No camera chosen: ask for the front one (some phones default to the back). A preference, so webcams without one still work.
-      video: { deviceId: deviceId ? { exact: deviceId } : undefined, facingMode: deviceId ? undefined : 'user', width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: opts.fps || 30 } },
+      video: { deviceId: id ? { exact: id } : undefined, facingMode: id ? undefined : 'user', width: { ideal: w }, height: { ideal: h }, frameRate: { ideal: opts.fps || 30 } },
       audio: false,
     });
+    try { this.stream = await ask(deviceId); }
+    catch (e) {   // the saved camera is unplugged or got a new id: use the default one
+      if (!deviceId || !/Overconstrained|NotFound/.test(e.name)) throw e;
+      console.warn('Saved camera not found, using the default camera', e);
+      this.stream = await ask(null); this.fellBack = true;
+    }
     this.video.srcObject = this.stream;
     await this.video.play();
     // Windows (or another app) can switch the camera off under us, e.g. when a fullscreen

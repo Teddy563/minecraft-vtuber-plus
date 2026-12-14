@@ -960,6 +960,7 @@ class App {
       this.endVideo();
       const p = this.settings.perf;
       await this.tracker.start(this.settings.tracking.deviceId, { fps: p.cameraFps, res: p.cameraRes });
+      if (this.tracker.fellBack) { this.tracker.fellBack = false; this.settings.tracking.deviceId = ''; this.toast('Your saved webcam was not found, so the default camera is used. Pick another under Webcam'); }
       const cam = this.tracker.cameraInfo;
       if (cam && p.cameraFps > 30 && cam.fps && cam.fps < p.cameraFps - 1) {
         this.toast(`Your webcam is running at ${Math.round(cam.fps)} fps. It doesn't offer ${p.cameraFps} fps at this resolution`);
@@ -975,7 +976,9 @@ class App {
       return true;
     } catch (e) {
       console.error(e);
-      const msg = e.name === 'NotAllowedError' ? 'Webcam permission was denied. Allow camera access in the address bar.' : `Webcam error: ${e.message}`;
+      const msg = e.name === 'NotAllowedError' ? 'Webcam permission was denied. Allow camera access in the address bar.'
+        : e.name === 'NotReadableError' ? 'The webcam is busy: close other apps using it (OBS virtual camera, Discord, Zoom, Teams, camera app) and try again.'
+        : e.name === 'NotFoundError' ? 'No webcam found. Is it plugged in and switched on?' : `Webcam error: ${e.name} ${e.message}`;
       this.status(msg, 'err');
       this.busyWait = null;
       this.hideBusy();
