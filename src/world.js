@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { Particles } from './particles.js';
+import { Particles, texBox } from './particles.js';
 import { gearFiles } from './gear.js';
 import { roomMap, roomProps, ROOMS } from './rooms.js';
 import { loadBB } from './bbmodel.js';
@@ -439,13 +439,8 @@ function vanillaChest() {
   const t = new THREE.TextureLoader().load('/api/mc/entity/chest/normal.png');
   t.magFilter = t.minFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace;
   const mat = new THREE.MeshStandardMaterial({ map: t, roughness: 1 }), g = new THREE.Group();
-  const box = (w, h, d, u, v, x, y, z) => {   // w x h x d px, texture origin u, v; centre x, y, z
-    const geo = new THREE.BoxGeometry(w, h, d), uv = geo.attributes.uv;
-    const R = [[u + d + w, v + d, d, h], [u, v + d, d, h], [u + d, v, w, d], [u + d + w, v, w, d], [u + d, v + d, w, h], [u + 2 * d + w, v + d, w, h]];   // +x -x +y -y +z -z
-    R.forEach(([a, b, sw, sh], f) => { const c = [[a, b], [a + sw, b], [a, b + sh], [a + sw, b + sh]]; c.forEach(([p, q], k) => uv.setXY(f * 4 + k, p / 64, 1 - q / 64)); });
-    const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.receiveShadow = true; g.add(m);
-  };
-  box(14, 10, 14, 0, 19, 0, 5, 0); box(14, 5, 14, 0, 0, 0, 11.5, 0); box(2, 4, 1, 0, 0, 0, 9, 7.5);
+  g.add(texBox(mat, 14, 10, 14, 0, 19, 64, 64, 0, 5, 0), texBox(mat, 14, 5, 14, 0, 0, 64, 64, 0, 11.5, 0), texBox(mat, 2, 4, 1, 0, 0, 64, 64, 0, 9, 7.5));
+  g.traverse((m) => { m.castShadow = false; });
   return g;
 }
 
@@ -636,7 +631,7 @@ export class World {
   hideMonitors(cam) { if (this.monitors) this.monitors.visible = cam.position.z < 14; }
   /** Desk mouse, moved by the character's hand. */
   /** Particles move on (dt s); the Particles switch turns them off. */
-  fx(dt, on) { this.particles.update(dt, on); }
+  fx(dt, on, cam) { this.particles.update(dt, on, cam); }
   moveMouse(m) { if (this.mouse?.parent && m) this.mouse.position.set(this.mouseHome.x + m[0], this.mouseHome.y, this.mouseHome.z + m[1]); }
 
   build(scene) {

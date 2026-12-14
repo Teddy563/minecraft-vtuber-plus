@@ -138,7 +138,7 @@ class App {
     if (!OVERLAY) this.fitDefaultFace();   // the overlay can't tell the default skin: it shows what it's sent
     if (!OVERLAY) { this.editor = new FaceEditor(this); this.studio = new FaceStudio(this); }
     this.rebuildModel();
-    this.stage.beforeRender = () => { this.avatar.updateRim(this.stage.camera, this.settings); this.world?.hideMonitors(this.stage.camera); const n = performance.now(); this.world?.fx(Math.min(0.1, (n - (this.fxT ?? n)) / 1000), this.settings.scene.particles !== false); this.fxT = n; };
+    this.stage.beforeRender = () => { this.avatar.updateRim(this.stage.camera, this.settings); this.world?.hideMonitors(this.stage.camera); const n = performance.now(); this.world?.fx(Math.min(0.1, (n - (this.fxT ?? n)) / 1000), this.settings.scene.particles !== false, this.stage.camera); this.fxT = n; };
     this.built = true;
     this.applyLighting();
     this.applyScene();

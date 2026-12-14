@@ -212,27 +212,30 @@ def book(p, x0, y0, z0, w, h, d, c, rot=0):    # lying book, spine towards +Z
     p.box(c, x0, y0, z0, x0 + w, y0 + h * .2, z0 + d, **k); p.box(c, x0, y0 + h * .8, z0, x0 + w, y0 + h, z0 + d, **k)
     p.box(c, x0, y0 + h * .2, z0 + d - .5, x0 + w, y0 + h * .8, z0 + d, **k); p.box('birch_planks', x0 + .4, y0 + h * .2, z0 + .4, x0 + w - .4, y0 + h * .8, z0 + d - .5, **k)
 
+BACK, BACK4 = (3.5, 0), (4, 0, 4.5)   # desk items stand back from the left hand and the number pad
 @prop()
-def item_plant(p): pot(p, 14, 15, 8, 'pink_tulip', k=.55)
+def item_plant(p): pot(p, 14, 15, 8, 'pink_tulip', k=.55); p.move(*BACK, 4.5)
 @prop()
-def item_lantern(p): lantern(p, 13.5, 15, 8, k=.65)
+def item_lantern(p): lantern(p, 13.5, 15, 8, k=.65); p.move(*BACK4)
 @prop()
-def item_bear(p): bear(p, 14, 15, 7.6, .5)
+def item_bear(p): bear(p, 14, 15, 7.6, .5); p.move(*BACK4)
 @prop()
 def item_cake(p):                       # the game's cake, smaller, with a candle
     t = 'cake_side'; p.box(t, 9.6, 15, 6, 14.8, 18, 11.2, **{f: (t, [1, 8, 15, 16]) for f in ('north', 'south', 'east', 'west')}, up=('cake_top', [1, 1, 15, 15]), down=None)
-    p.box(C('white'), 11.9, 18, 8.3, 12.5, 19.8, 8.9); p.box('shroomlight', 12, 19.8, 8.4, 12.4, 20.6, 8.8)
+    p.box(C('white'), 11.9, 18, 8.3, 12.5, 19.8, 8.9); p.box('shroomlight', 12, 19.8, 8.4, 12.4, 20.6, 8.8); p.move(*BACK4)
 @prop()
 def item_headset(p):                    # on its stand
     x, z = 13.6, 8; p.box(C('gray'), x - 2.5, 15, z - 2.5, x + 2.5, 15.6, z + 2.5); p.box(C('gray'), x - .7, 15.6, z - .7, x + .7, 22.4, z + .7); p.box(C('black'), x - 3.6, 22.4, z - 1, x + 3.6, 23.6, z + 1)
     for s in (-1, 1): p.box(C('black'), x + s * 3.6, 19.5, z - .8, x + s * 4.6, 23.2, z + .8); p.box(C('black'), x + s * 3, 16.5, z - 2, x + s * 5, 21, z + 2); p.box('my_rgb_glow', x + s * 5, 17.5, z - 1, x + s * 5.2, 20, z + 1); p.box(W('gray'), x + s * 2.2, 17, z - 1.6, x + s * 3, 20.5, z + 1.6)
-    p.box(C('gray'), x + 3.6, 17, z + 2, x + 4.2, 17.6, z + 4.5); p.box(C('red'), x + 3.4, 16.8, z + 4.5, x + 4.4, 17.8, z + 5.4); p.scale(.6, x - 1, 15, z)
+    p.box(C('gray'), x + 3.6, 17, z + 2, x + 4.2, 17.6, z + 4.5); p.box(C('red'), x + 3.4, 16.8, z + 4.5, x + 4.4, 17.8, z + 5.4); p.scale(.6, x - 1, 15, z); p.move(*BACK4)
 @prop()
 def item_mug(p):
     x, z, w = 11.4, 8, C('white'); p.box(w, x - 2, 15, z - 2, x + 2, 15.5, z + 2); p.box(C('brown'), x - 1.5, 15.5, z - 1.5, x + 1.5, 19, z + 1.5)
     for a in ((-2, -2, 2, -1.5), (-2, 1.5, 2, 2), (-2, -1.5, -1.5, 1.5), (1.5, -1.5, 2, 1.5)): p.box(w, x + a[0], 15.5, z + a[1], x + a[2], 19.6, z + a[3])
     p.box(C('light_blue'), x - 2.05, 16.6, z - 2.05, x + 2.05, 17.8, z + 2.05, skip='up down')
     for a in ((2, 16, 3.6, 16.7), (2, 18.2, 3.6, 18.9), (2.9, 16.7, 3.6, 18.2)): p.box(w, x + a[0], a[1], z - .4, x + a[2], a[3], z + .4)
+    p.move(*BACK4)
 @prop()
 def item_books(p):
     for i, (c, r) in enumerate((('red', 4), ('blue', -8), ('green', 10), ('purple', -3))): book(p, 10.4, 15 + i * 1, 6, 4.4, 1, 3.3, C(c), r)
+    p.move(*BACK4)

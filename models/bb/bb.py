@@ -111,6 +111,12 @@ class P:
         for a in (45, -45): s.plane(tex, x - w / 2, y, x + w / 2, y + h, z, rect, rot=(0, a, 0), org=(x, y, z))
         return s
 
+    def move(s, dx, dy, dz):
+        for c in s.cubes:
+            for q in ('from', 'to', 'origin'):
+                if q in c['el']: c['el'][q] = r3(v + d for v, d in zip(c['el'][q], (dx, dy, dz)))
+        return s
+
     def scale(s, k, x, y, z):
         for c in s.cubes:
             for q in ('from', 'to', 'origin'):

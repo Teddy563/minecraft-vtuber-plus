@@ -61,6 +61,7 @@ function blockInfo(name, props) {
     const t = 3 / 16;
     I.boxes = [props.open === 'true' ? ({ north: [0, 0, 1 - t, 1, 1, 1], south: [0, 0, 0, 1, 1, t], west: [1 - t, 0, 0, 1, 1, 1], east: [0, 0, 0, t, 1, 1] }[props.facing] || [0, 0, 0, 1, 1, t])
       : half ? [0, 1 - t, 0, 1, 1, 1] : [0, 0, 0, 1, t, 1]];
+  } else if (name === 'enchanting_table') { I.boxes = [[0, 0, 0, 1, 12 / 16, 1]]; I.mat = 'cutout';
   } else if (SMALL.test(name)) { I.boxes = [[1 / 16, 0, 1 / 16, 15 / 16, 14 / 16, 15 / 16]]; if (/^potted_/.test(name)) base = 'flower_pot'; I.mat = 'cutout'; }
   else if (/leaves$/.test(name)) I.mat = 'cutout';
   else if (/(^|_)glass$/.test(name)) { I.mat = /stained|tinted/.test(name) ? 'blend' : 'cutout'; I.cullSame = true; }
