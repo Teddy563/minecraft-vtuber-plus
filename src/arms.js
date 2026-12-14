@@ -26,6 +26,7 @@ const IDX = {
 const DOWN = new THREE.Vector3(0, -1, 0);
 const FORWARD = new THREE.Vector3(0, 0, 1);   // front of the arm block / knuckle line of a resting hand
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
+const Z_AXIS = new THREE.Vector3(0, 0, 1);
 
 const S = new THREE.Vector3(), E = new THREE.Vector3(), W = new THREE.Vector3();
 const _u = new THREE.Vector3(), _f = new THREE.Vector3(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3();
@@ -70,6 +71,11 @@ const _fq = new THREE.Quaternion(), _fm = new THREE.Matrix4(), _fx = new THREE.V
  * Vanilla arm: one straight block pointing along f (unit). Forward it turns then tilts, like the game, so the hand stays
  * level; hanging or out to the side it just swings there the short way. Never rolls round its own length.
  */
+/** Trailer-style raise: an arm pointing up (a hand by the face) leans out from the head by up to deg; hanging arms are untouched. */
+export function leanOut(f, sg, deg) {
+  const a = THREE.MathUtils.degToRad(deg) * smoothstep(-0.15, 0.45, f.y);
+  return a > 0 ? f.applyAxisAngle(Z_AXIS, -sg * a) : f;
+}
 export function flatArm(f, out) {
   out.setFromUnitVectors(DOWN, f);
   const w = smoothstep(0.15, 0.5, f.z);
@@ -381,8 +387,11 @@ export class ArmFilter {
           }
         } else {
           _f.subVectors(needKey === 'E' ? _Ed : _Wd, _Sd);
+          if (s.aim === 'palm' && needKey === 'W') _f.addScaledVector(_c.subVectors(_Wd, _Ed), 0.3);   // the middle of the hand, a little past the wrist
           if (_f.lengthSq() < 1e-6) continue;
-          limitUpper(_f.normalize(), sg);
+          _f.normalize();
+          // Trailer-style raise: a hand up by the face swings the whole block out from the head (the wave keeps its motion).
+          limitUpper(leanOut(_f, sg, s.waveOut ?? 32), sg);
           // Gesture assist for the whole rigid arm: same direction assist once extended.
           const aimE = needKey === 'E', rLen = aimE ? arm.upperLen : arm.upperLen + arm.foreLen, ext = _a.subVectors(aimE ? A.E.p : A.W.p, A.S.p).length() / rLen;
           arm.stOn = gA > 0 && (arm.stOn ? ext > 0.75 : ext > 0.85);

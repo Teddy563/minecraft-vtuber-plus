@@ -199,6 +199,9 @@ export const ROOMS = {
 export function roomMap(id) {
   if (!BUILD[id]) return null;
   const g = grid(); BUILD[id](g);
+  // A lantern with air under it hangs: every one gets a chain up to whatever is above it (ceiling, beam, leaves).
+  for (let y = Y0 + 1; y <= Y1; y++) for (let z = Z0; z <= Z1; z++) for (let x = -X; x <= X; x++)
+    if (/lantern$/.test(g.at(x, y, z)) && !/sea_|jack_/.test(g.at(x, y, z)) && g.at(x, y - 1, z) === 'air') { g.put(g.at(x, y, z), x, y, z, { hanging: 'true' }); (g.hangs ||= []).push([x, y, z]); }
   for (const [x, y, z] of g.hangs || []) for (let k = y + 1; k <= Y1 && g.at(x, k, z) === 'air'; k++) g.put('chain', x, k, z);
   return g.map();
 }

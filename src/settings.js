@@ -20,7 +20,7 @@ export const DEFAULT_CAMERAS = () => [
 ];
 
 
-export const SETTINGS_VERSION = 22;
+export const SETTINGS_VERSION = 23;
 
 export const DEFAULTS = () => ({
   version: SETTINGS_VERSION,
@@ -118,7 +118,9 @@ export const DEFAULTS = () => ({
   arms: {
     enabled: true,
     quality: 'lite',         // lite | full (more accurate, slower) | heavy (most accurate: offline mocap / strong GPU)
-    aim: 'wrist',            // without elbows: wrist | elbow, what the whole block arm points at
+    aim: 'palm',             // without elbows: palm | wrist | elbow, what the whole block arm points at
+    style: 'trailer',        // last Arm style preset picked (Webcam tab)
+    waveOut: 32,             // degrees a raised block arm leans out from the head (trailer-style waves; 0 = exact)
     depth: 0.6,              // how much forward/back reach to use (depth is the noisiest axis)
     handTwist: true,         // rotate the arm block with your hand
     touch: true,             // hands really reach the chest, the other arm and each other
@@ -378,6 +380,7 @@ const STEPS = {
   17: (o) => drop(o.body, 'roll', 'maxTilt', 'lean', 'forward'),   // calmer tilting
   16: (o) => drop(o.model, 'ropeLength'),   // hoodie strings closer to their painted length
   22: (o) => drop(o.audio, 'faceQuiet', 'faceLoud'),   // upstream v1.0.5: webcam mouth opens at a wider jaw (0.15 / 0.45 -> 0.27 / 0.56)
+  23: (o) => { if (o.arms?.aim === 'wrist') o.arms.aim = 'palm'; },   // block arms aim at the palm and lean out when raised
 };
 function migrate(saved) {
   if (!saved || typeof saved !== 'object' || (saved.version || 0) >= SETTINGS_VERSION) return saved;

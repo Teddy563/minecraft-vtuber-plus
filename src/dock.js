@@ -70,7 +70,25 @@ export function buildDock(app) {
     const mon = (id, t) => btn(t, 'Where your main monitor stands: look at it, then click', () => app.setMonitor(id), () => s().desk.monitor === id);
     page.append($('preview'), $('mic'), row(start), row(btn('Calibrate', 'Look straight ahead, then click (C)', () => app.calibrate()), btn('Gaze', 'Look at the lens or your screen, then click (G)', () => app.calibrateGaze()),
       btn('Mirror', 'Move like a mirror', () => { s().tracking.mirror = !s().tracking.mirror; rescene(); }, () => s().tracking.mirror)),
-      row(btn('🎤 Microphone', 'Start / stop the microphone', () => app.toggleMic(), () => app.mic?.running)), el('h3', '', 'My monitor is'), row(mon('left', 'Left'), mon('center', 'Centre'), mon('right', 'Right')));
+      row(btn('🎤 Microphone', 'Start / stop the microphone', () => app.toggleMic(), () => app.mic?.running)), el('h3', '', 'My monitor is'), row(mon('left', 'Left'), mon('center', 'Centre'), mon('right', 'Right')),
+      el('h3', '', 'Arm style'), row(...Object.entries(ARM_STYLES).map(([id, [label, tip]]) => btn(label, tip, () => armStyle(id), () => s().arms.style === id))),
+      slider('Wave out', 'How far a raised arm leans out from your head, like the trailers (0 = exactly where your hand is)', () => s().arms, 'waveOut', 0, 60, () => {}),
+      row(btn('Arm collision', 'Arms never go through the body or head', () => { const a = s().animation; a.armCollide = a.armCollide === false; app.save(); }, () => s().animation.armCollide !== false),
+        btn('Gesture help', 'Straightens almost-straight arms and snaps pointing to clean directions', () => { s().arms.gestureAssist = s().arms.gestureAssist === false; app.save(); }, () => s().arms.gestureAssist !== false),
+        btn('Hand twist', 'The arm block turns with your hand', () => { s().arms.handTwist = !s().arms.handTwist; app.save(); }, () => !!s().arms.handTwist)));
+  }
+  /** One click arm looks: [label, tooltip, model joints, arm settings]. */
+  const ARM_STYLES = {
+    trailer: ['🎬 Trailer', 'Block arms that follow your palm; raised hands swing out from the head for clean waves', false, { aim: 'palm', waveOut: 32, gestureAssist: true, assistStrength: 0.7, smoothing: 0.7 }],
+    vanilla: ['🧱 Vanilla', 'Block arms like the game, a little lean-out when raised', false, { aim: 'palm', waveOut: 18, gestureAssist: true, assistStrength: 0.6, smoothing: 0.55 }],
+    exact: ['🎯 Exact', 'Block arms point exactly at your wrist, no help', false, { aim: 'wrist', waveOut: 0, gestureAssist: false, smoothing: 0.45 }],
+    bendy: ['💪 Bendy', 'Arms and legs with elbows and knees', true, { gestureAssist: true, assistStrength: 0.6, smoothing: 0.55 }],
+  };
+  function armStyle(id) {
+    const [, , joints, o] = ARM_STYLES[id], m = s().model, rebuild = !!m.elbows !== joints || !!m.knees !== joints;
+    Object.assign(s().arms, o, { style: id }); m.elbows = m.knees = joints;
+    if (rebuild) app.rebuildModel();
+    app.refreshGui(); app.save();
   }
   function fillRooms(page) {
     const cards = (list) => { const d = el('div', 'cards'); for (const [id, label, fn, on] of list) {

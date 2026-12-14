@@ -196,3 +196,15 @@ console.log('body ok');
   }
   console.log('flat arms ok');
 }
+
+// Trailer-style raise: a hand up by the face leans the block arm out from the head; a hanging arm is untouched.
+{
+  const { leanOut } = await import(pathToFileURL(join(tmp, 'arms.js')).href), THREE = await import('three');
+  const up = leanOut(new THREE.Vector3(-0.1, 1, 0.1).normalize(), 1, 32);   // avatar left arm (+x), hand slightly inward by the face
+  if (!(up.x > 0.35)) throw new Error(`raised left arm should lean out (+x), got x ${up.x.toFixed(2)}`);
+  const upR = leanOut(new THREE.Vector3(0.1, 1, 0.1).normalize(), -1, 32);
+  if (!(upR.x < -0.35)) throw new Error(`raised right arm should lean out (-x), got x ${upR.x.toFixed(2)}`);
+  const hang = new THREE.Vector3(0.1, -1, 0).normalize(), h0 = hang.clone();
+  if (leanOut(hang, 1, 32).distanceTo(h0) > 1e-9) throw new Error('hanging arm must not move');
+  console.log('lean out ok');
+}

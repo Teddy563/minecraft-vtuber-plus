@@ -69,7 +69,9 @@ export class EyeLayer {
   /** Upper lid: from the top of the (grown) white down to a straight edge, deeper at the inner corner for + tilt
    *  (angry), at the outer corner for - tilt (worried); lower lid: from the bottom up. Both stay inside the eye. */
   shapeLid(E, top, H, tilt) {
-    const xl = E.cxe - E.w / 2 - 0.02, xr = E.cxe + E.w / 2 + 0.02, full = H + 0.04;
+    // The lid overhangs the white a little on each side: seen at an angle its layer sits in front, and a bare edge let a
+    // sliver of white show beside a closed eye.
+    const xl = E.cxe - E.w / 2 - 0.07, xr = E.cxe + E.w / 2 + 0.07, full = H + 0.04;
     const d = E.close * full, T = tilt * H * 0.6, clampD = (v) => Math.max(0, Math.min(full, v));
     const dIn = clampD(d + T), dOut = clampD(d - T), dl = E.innerRight ? dOut : dIn, dr = E.innerRight ? dIn : dOut;
     const lowD = clampD(E.low * H), bottom = top - H;
@@ -81,6 +83,7 @@ export class EyeLayer {
     const t2 = top + 0.02;
     E.lid.visible = Math.max(dl, dr) > 0.01;
     if (E.lid.visible) setQuad(E.lid, t2, t2, t2 - dl, t2 - dr);
+    E.white.visible = E.pupil.visible = Math.min(dl, dr) < full - 0.01;   // shut: nothing left behind the lid to peek out
     E.lidLow.visible = lowD > 0.01 && Math.min(dl, dr) < full - 0.01;
     if (E.lidLow.visible) setQuad(E.lidLow, bottom + lowD, bottom + lowD, bottom - 0.02, bottom - 0.02);
   }

@@ -240,6 +240,12 @@ export async function buildMap(map, opts = {}) {
     if (baked) for (let k = 0; k < 4; k++) col(own[0], own[1], 1, flat);
     if (I.cross) {
       const g = G(`${I.faces.side}|cutout${/fire/.test(I.name) ? '|glow' : ''}`), a = 0.15, b2 = 0.85;
+      if (/chain$/.test(I.name)) {   // the game's chain: two 3 px strips crossed at 45 degrees, links from the left 6 px of the texture
+        const h = 1.5 / 16 / Math.SQRT2, lo = 0.5 - h, hi = 0.5 + h;
+        quad(g, [[x + lo, y, z + lo], [x + hi, y, z + hi], [x + hi, y + 1, z + hi], [x + lo, y + 1, z + lo]], [0.7, 0, -0.7], [0, 3 / 16, 0, 1], baked ? flat : ONE);
+        quad(g, [[x + lo, y, z + hi], [x + hi, y, z + lo], [x + hi, y + 1, z + lo], [x + lo, y + 1, z + hi]], [0.7, 0, 0.7], [3 / 16, 6 / 16, 0, 1], baked ? flat : ONE);
+        faces += 2; continue;
+      }
       quad(g, [[x + a, y, z + a], [x + b2, y, z + b2], [x + b2, y + 1, z + b2], [x + a, y + 1, z + a]], [0.7, 0, -0.7], [0, 1, 0, 1], baked ? flat : ONE);
       quad(g, [[x + a, y, z + b2], [x + b2, y, z + a], [x + b2, y + 1, z + a], [x + a, y + 1, z + b2]], [0.7, 0, 0.7], [0, 1, 0, 1], baked ? flat : ONE);
       faces += 2; continue;
