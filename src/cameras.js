@@ -246,6 +246,13 @@ export const DESK_CAMS = {
   behind: ['⬆ Behind', { pos: [0, 46, -40], target: [0, 20, 14], fov: 55 }],
   side: ['➡ Side', { pos: [46, 28, 9], target: [0, 19, 7], fov: 50 }],
   corner: ['↗ Corner', { pos: [-34, 40, 34], target: [0, 18, 4], fov: 50 }],
+  close: ['🙂 Close-up', { pos: [0, 31, 26], target: [0, 27, 0], fov: 40 }],
+  low: ['⬇ Low hero', { pos: [18, 18, 32], target: [0, 27, 0], fov: 55 }],
+  keys: ['⌨ Hands', { pos: [-15, 31, 22], target: [0, 16, 8], fov: 42 }],
+  top: ['⏬ Top down', { pos: [0, 74, 22], target: [0, 15, 6], fov: 52 }],
+  left: ['⬅ Left side', { pos: [-46, 28, 9], target: [0, 19, 7], fov: 50 }],
+  wide: ['🖼 Wide', { pos: [0, 40, 54], target: [0, 20, -10], fov: 72 }],
+  room: ['🏠 Room view', { pos: [70, 50, 44], target: [-20, 14, -60], fov: 70 }],
 };
 export const CAM_PRESETS = [['full', 'Full body'], ['medium', 'Medium (waist up)'], ['mcu', 'Upper body'], ['close', 'Close-up'], ['three4', 'Three-quarter'],
   ['side', 'Side'], ['hero', 'Hero (low angle)'], ['high', 'High angle'], ['wide', 'Wide']];

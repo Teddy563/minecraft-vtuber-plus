@@ -28,8 +28,9 @@ function blockInfo(name, props) {
   const I = { name, boxes: null, cross: false, opaque: false, mat: 'solid', cullSame: false, emit: emits(name, props), tex: null, special: null };
   if (name === 'air' || SKIP.test(name)) return null;
   const half = props.half === 'top' || props.type === 'top';
-  if (name === 'lantern' || name === 'soul_lantern') { I.special = name; I.boxes = [[5 / 16, 1 / 16, 5 / 16, 11 / 16, 8 / 16, 11 / 16], [6 / 16, 8 / 16, 6 / 16, 10 / 16, 10 / 16, 10 / 16]]; return I; }
+  if (name === 'lantern' || name === 'soul_lantern') { const h = props.hanging === 'true' ? 6 / 16 : 0; I.special = name; I.boxes = [[5 / 16, 1 / 16 + h, 5 / 16, 11 / 16, 8 / 16 + h, 11 / 16], [6 / 16, 8 / 16 + h, 6 / 16, 10 / 16, 10 / 16 + h, 10 / 16]]; return I; }
   if (CROSS.test(name)) { I.cross = true; I.mat = 'cutout'; I.tex = texCandidates(name, name, props); return I; }
+  if (name === 'chain' || name === 'iron_chain') { I.cross = true; I.mat = 'cutout'; I.tex = { all: ['chain', 'iron_chain'] }; return I; }
   if (name === 'fire' || name === 'soul_fire') { I.cross = true; I.mat = 'cutout'; I.tex = { all: [`${name}_0`] }; return I; }
   let base = name;
   if (/_slab$/.test(name)) {
@@ -270,7 +271,7 @@ export async function buildMap(map, opts = {}) {
           }
           flip = ao[0] + ao[2] < ao[1] + ao[3];
         } else if (baked) { const L = lightAt(n); cols = []; for (let k = 0; k < 4; k++) col(L[0], L[1], 1, cols); }
-        quad(G(key), corners, f.d, I.special ? LANTERN_UV[b[1] > 0.4 ? 1 : 0][f.slot === 'side' ? 0 : 1] : f.uv(b), cols, flip);
+        quad(G(key), corners, f.d, I.special ? LANTERN_UV[b[3] - b[0] < 0.3 ? 1 : 0][f.slot === 'side' ? 0 : 1] : f.uv(b), cols, flip);
         faces++;
       }
     }

@@ -682,9 +682,15 @@ class App {
     this.applyScene(); this.refreshGui(); this.save();
     this.toast('Video setup: 1080p, 60 fps, 16:9, trailer light, steadier hands. R records, H hides the editor');
   }
-  /** A camera angle round the streamer desk. */
+  /** Your own saved camera angles (drag the view to set one up, then save it). */
+  saveAngle() {
+    const D = this.settings.desk, list = (D.angles ||= []);
+    list.push({ name: `My angle ${list.length + 1}`, fov: this.settings.scene.fov, ...this.stage.getCamera() });
+    this.save(); this.toast(`Saved as "My angle ${list.length}"`);
+  }
+  /** A camera angle round the streamer desk: a DESK_CAMS id, or one of your saved angles. */
   deskCam(id) {
-    const s = this.settings, c = JSON.parse(JSON.stringify(DESK_CAMS[id][1]));
+    const s = this.settings, c = JSON.parse(JSON.stringify(typeof id === 'object' ? id : DESK_CAMS[id][1]));
     if (!s.desk.on) this.streamDesk(true);
     this.director.release();
     Object.assign(s.scene, { fov: c.fov, camera: { pos: c.pos, target: c.target } });
@@ -697,7 +703,7 @@ class App {
     this.director.release();
     if (on) {
       D.prev = JSON.parse(JSON.stringify({ world: s.scene.world, sky: s.scene.sky, background: s.scene.background, fov: s.scene.fov, camera: st.getCamera(), lock: s.rig.lock, dof: s.scene.dof, anim: [s.animation.talkBob, s.animation.talkTilt, s.animation.talkScale] }));
-      Object.assign(s.scene, { world: 'gamer', sky: (ROOMS[D.room] || ROOMS.cabin)[1], background: 'color', fov: 64, dof: 0.1, camera: { pos: [0, 29.5, 22.5], target: [0, 22, 0] } });
+      Object.assign(s.scene, { world: 'gamer', sky: (ROOMS[D.room] || ROOMS.cabin)[1], background: D.room === 'none' ? 'transparent' : 'color', fov: 64, dof: 0.1, camera: { pos: [0, 29.5, 22.5], target: [0, 22, 0] } });
       Object.assign(s.animation, { talkBob: Math.max(1.6, s.animation.talkBob), talkTilt: Math.max(1.8, s.animation.talkTilt), talkScale: Math.max(0.07, s.animation.talkScale) });
       s.rig.lock = false;
     } else if (D.prev) {
@@ -719,6 +725,8 @@ class App {
   setRoom(id) {
     const s = this.settings;
     s.desk.room = id; s.scene.sky = ROOMS[id][1];
+    // Just the desk: see-through background for OBS; plain studio: your background colour; block rooms: their sky
+    s.scene.background = id === 'none' ? 'transparent' : 'color';
     if (!s.desk.on) return this.streamDesk(true);
     if (s.scene.world !== 'gamer') s.scene.world = 'gamer';
     this.applyScene(); this.refreshGui(); this.save();

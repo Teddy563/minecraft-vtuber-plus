@@ -9,6 +9,7 @@ function grid() {
   let seed = 7;
   const g = {
     rnd: () => (seed = (seed * 16807) % 2147483647) / 2147483647,
+    at(x, y, z) { return x < -X || x > X || y < Y0 || y > Y1 || z < Z0 || z > Z1 ? 'stone' : palette[data[x + X + (z - Z0) * SX + (y - Y0) * SX * SZ]].name; },
     put(name, x, y, z, props = {}) {
       if (x < -X || x > X || y < Y0 || y > Y1 || z < Z0 || z > Z1) return;
       const key = name + JSON.stringify(props);
@@ -48,7 +49,8 @@ const window_ = (g, x0, y0, x1, y1, z) => g.fill('glass_pane', x0, y0, z, x1, y1
 /** The wall behind the desk camera (seen over the character's shoulder): a window in the middle (the door is a prop). */
 const front = (g, wood) => { window_(g, -1, 1, 1, 3, Z1); window_(g, 4, 1, 5, 3, Z1); };
 const pick = (g, odds) => { let r = g.rnd(); for (const [n, p] of odds) if ((r -= p) < 0) return n; return null; };
-const hang = (g, x, y, z) => { g.put('spruce_fence', x, y + 1, z); g.put('lantern', x, y, z); };
+/** A lantern hanging on a chain that reaches the ceiling (the chain is filled in once the room is built). */
+const hang = (g, x, y, z) => { g.put('lantern', x, y, z, { hanging: 'true' }); (g.hangs ||= []).push([x, y, z]); };
 
 const BUILD = {
   cabin(g) {
@@ -177,12 +179,12 @@ const PROPS = {
   bedroom: [['door_dark_oak', 56, 0, 56, 180], ['bed_light_blue', 66, 0, -84], ['bed_light_blue', 82, 0, -72], ['shelf', 80, 34, -104], ['tv', -62, 0, -95], ['pc', 47, 16, -92, 15], ['arcade', -91, 0, -72, 55], ['rug_blue', -58, 0, -50], ['plush', 80, 9, -88, -15], ['poster_bear', 103.9, 46, -44, -90], ['guitar', 92, 0, -34, -60], ['curtains_blue', 0, 14, 56, 180], ['wardrobe_spruce', -70, 0, 46, 180], ['fern', 92, 0, 10], ['poster_sunset', -103.9, 40, -38, 90], ['floorlamp', 94, 0, 44]],
   modern: [['door_dark_oak', -86, 0, 56, 180], ['sofa_gray', -60, 0, -84, 15], ['coffeetable', -66, 0, -52, 15], ['tv', 72, 0, -94], ['fern', 36, 0, -94], ['tub_azalea', -94, 0, -92], ['rug_gray', -56, 0, -44, 25], ['floorlamp', -96, 0, -36], ['poster_sunset', 103.9, 40, -20, -90], ['kitchen', 78, 0, 46, 180], ['poster_bear', -62, 40, 56, 180]],
   village: [['door_oak', -62, 0, 56, 180], ['bed_red', 72, 0, -86], ['bed_red', 88, 0, -86], ['chest', 50, 0, -96], ['curtains_white', 70, 14, -104], ['rug_red', -56, 0, -44], ['plant_pot', -48, 16, -96], ['bookpile', -96, 64, -68], ['poster_sunset', 103.9, 42, -22, -90], ['tub_oak', -94, 0, 44], ['wardrobe_birch', 94, 0, 30, -90], ['chest', -94, 0, 8, 90], ['curtains_red', 0, 14, 56, 180], ['floorlamp', 96, 0, -62]],
-  treehouse: [['door_spruce', -62, 0, 56, 180], ['ladder', -64, 0, -56], ['tub_azalea', 76, 0, -52], ['bookpile', -60, 0, -44, 20], ['chest', -32, 0, -76, 10], ['bookcase_spruce', -80, 0, 12, 90], ['tub_azalea', 80, 0, 30], ['lanternchain', -44, 64, -44], ['poster_bear', 40, 36, 56, 180], ['guitar', 82, 0, 4, -80], ['plant_pot', 80, 32, -80]],
-  library: [['door_dark_oak', -48, 0, 56, 180], ['bookpile', -58, 0, -56, 30], ['bookcase_spruce', 94, 0, -48, -90], ['jukebox', -90, 0, -28, 60], ['floorlamp', 56, 0, -92], ['bookpile', 46, 0, -56, -20], ['lanternchain', -60, 80, -70], ['lanternchain', 60, 80, -70], ['poster_sword', 60, 40, 56, 180], ['tub_oak', -94, 0, 40]],
-  mine: [['minecart', -62, 0, -58, 55], ['chest', 66, 0, -62, -25], ['pickaxe', 50, 0, -78, 10], ['lanternchain', -44, 64, -70], ['bookpile', 88, 0, -36], ['bed_red', 70, 0, 32, 90]],
+  treehouse: [['door_spruce', -62, 0, 56, 180], ['ladder', -64, 0, -56], ['tub_azalea', 76, 0, -52], ['bookpile', -60, 0, -44, 20], ['chest', -32, 0, -76, 10], ['bookcase_spruce', -80, 0, 12, 90], ['tub_azalea', 80, 0, 30], ['lanternchain', -44, 80, -44], ['poster_bear', 40, 36, 56, 180], ['guitar', 82, 0, 4, -80], ['plant_pot', 80, 32, -80]],
+  library: [['door_dark_oak', -48, 0, 56, 180], ['bookpile', -58, 0, -56, 30], ['bookcase_spruce', 94, 0, -48, -90], ['jukebox', -90, 0, -28, 60], ['floorlamp', 56, 0, -92], ['bookpile', 46, 0, -56, -20], ['lanternchain', -60, 112, -70], ['lanternchain', 60, 112, -70], ['poster_sword', 60, 40, 56, 180], ['tub_oak', -94, 0, 40]],
+  mine: [['minecart', -62, 0, -58, 55], ['chest', 66, 0, -62, -25], ['pickaxe', 50, 0, -78, 10], ['lanternchain', -44, 80, -70], ['bookpile', 88, 0, -36], ['bed_red', 70, 0, 32, 90]],
   garden: [['jukebox', -60, 0, -50, 25], ['chest', -98, 0, -56, 40], ['tub_azalea', 80, 0, -64], ['plant_pot', 70, 0, -30], ['plant_pot', -50, 0, -30], ['tub_azalea', -46, 0, -84]],
   beach: [['parasol', -96, 0, -50], ['beachchair', -58, 0, -48, 30], ['surfboard', 60, 0, -48, -15], ['chest', 52, 0, -60, -20], ['hammock', 110, 0, -20, -90], ['tub_oak', -64, 0, 24], ['plant_pot', 60, 16, -80]],
-  nether: [['brazier', -62, 0, -104], ['brazier', 62, 0, -104], ['swords', -112, 44, -40, 90], ['chest', 84, 0, -70, -40], ['lanternchain', -72, 92, -60], ['lanternchain', 72, 92, -60], ['brazier', -60, 0, 40], ['brazier', 60, 0, 40], ['bookpile', -82, 0, -88]],
+  nether: [['brazier', -62, 0, -104], ['brazier', 62, 0, -104], ['swords', -112, 44, -40, 90], ['chest', 84, 0, -70, -40], ['lanternchain', -72, 112, -60], ['lanternchain', 72, 112, -60], ['brazier', -60, 0, 40], ['brazier', 60, 0, 40], ['bookpile', -82, 0, -88]],
   scifi: [],
 };
 export const roomProps = (id) => PROPS[id] || [];
@@ -191,9 +193,12 @@ export const roomProps = (id) => PROPS[id] || [];
 export const ROOMS = {
   cabin: ['🪵 Cozy cabin', 'sunset'], bedroom: ['🎮 Gamer bedroom', 'night'], modern: ['🏡 Modern house', 'day'], village: ['🏘 Village house', 'day'], treehouse: ['🌳 Treehouse', 'sunset'], library: ['📚 Magic library', 'night'], mine: ['⛏ Mine', 'night'],
   garden: ['🌸 Cherry garden', 'day'], beach: ['🏝 Beach hut', 'sunset'], nether: ['🔥 Nether', 'night'], scifi: ['🧪 Sci-fi lab', 'day', 'room'],
+  studio: ['🎬 Plain studio', 'day'], none: ['◻ Just the desk', 'day'],
 };
 /** The room as a block map for buildMap(), or null for a model room. */
 export function roomMap(id) {
   if (!BUILD[id]) return null;
-  const g = grid(); BUILD[id](g); return g.map();
+  const g = grid(); BUILD[id](g);
+  for (const [x, y, z] of g.hangs || []) for (let k = y + 1; k <= Y1 && g.at(x, k, z) === 'air'; k++) g.put('chain', x, k, z);
+  return g.map();
 }

@@ -26,6 +26,15 @@ export function buildDock(app) {
   const btn = (text, title, fn, on, cls = '') => { const b = el('button', 'mcb ' + cls, text, { title }); b.onclick = () => { fn(); b.blur(); sync(); }; return on ? track(b, on) : b; };
   const row = (...c) => { const d = el('div', 'mcrow'); d.append(...c); return d; };
   const s = () => app.settings, rescene = () => { app.applyScene(); app.refreshGui(); app.save(); };
+  /** Saved camera angles: drag the view, then 📌 save; click one to go back to it, ✕ forgets it. */
+  const myAngles = () => {
+    const box = el('div'), draw = () => {
+      const list = s().desk.angles || [];
+      box.replaceChildren(el('h3', '', 'My angles'), row(btn('📌 Save this angle', 'Drag the view with the mouse (right button moves, wheel zooms), then save it', () => { app.saveAngle(); draw(); }, null, 'go')),
+        ...list.map((a, i) => row(btn(a.name, 'Go to this angle', () => app.deskCam(a)), btn('✕', 'Forget this angle', () => { list.splice(i, 1); app.save(); draw(); }))));
+    };
+    draw(); return box;
+  };
 
   // ---- Tabs
   let state = { l: 'rooms', r: 'face' };
@@ -41,7 +50,7 @@ export function buildDock(app) {
     const img = el('img', '', '', { src: `/api/mc/block/${icon}.png`, alt: '' }); img.onerror = () => img.remove();   // no game installed: text only
     b.append(img, label); b.onclick = () => { open(side, state[side] === id ? '' : id); b.blur(); };
     strips[side].append(track(b, () => state[side] === id)); panes[side].append(page);
-    if (id === 'cam') fillCam(page); else if (id === 'rooms') fillRooms(page); else if (id === 'presets') page.append($('quick').querySelector('.presets')); else if (id === 'face') fillFace(page); else if (id === 'light') fillLight(page); else if (id === 'rec') page.prepend(row(btn('🎬 Video setup', 'Ready to record a video: 1080p, 60 fps, 16:9, trailer light, steadier hands', () => app.videoSetup(), null, 'go'))); else if (id === 'desk') page.append(slider('Webcam angle', 'How far your webcam stands to the side of the screen you look at (double-click: 1)', () => s().desk, 'monitorAngle', 0, 1.2, () => {}), slider('Mouse hand', 'How far the hand moves with your mouse (double-click: 1)', () => s().desk, 'mouseAmount', 0.1, 3, () => {}));
+    if (id === 'cam') fillCam(page); else if (id === 'rooms') fillRooms(page); else if (id === 'presets') page.append($('quick').querySelector('.presets')); else if (id === 'face') fillFace(page); else if (id === 'light') fillLight(page); else if (id === 'rec') page.prepend(row(btn('🎬 Video setup', 'Ready to record a video: 1080p, 60 fps, 16:9, trailer light, steadier hands', () => app.videoSetup(), null, 'go'))); else if (id === 'desk') page.append(myAngles(), slider('Webcam angle', 'How far your webcam stands to the side of the screen you look at (double-click: 1)', () => s().desk, 'monitorAngle', 0, 1.2, () => {}), slider('Mouse hand', 'How far the hand moves with your mouse (double-click: 1)', () => s().desk, 'mouseAmount', 0.1, 3, () => {}));
     for (const g of groups) { const sec = take(secs, g, (x) => x.firstChild.textContent); if (sec) page.append(sec); }
     names.forEach((n, i) => { const f = take(folders, n, (x) => x._title); if (f) { page.append(f.domElement); f[i || id === 'cam' || id === 'rooms' || id === 'face' ? 'close' : 'open'](); } });
   }

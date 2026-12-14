@@ -595,7 +595,8 @@ export class World {
   async loadGamer(scene) {
     const token = this.mapToken, L = new GLTFLoader(), map = roomMap(this.room);
     const blocks = map && await buildMap(map, { skyLight: { day: 1, sunset: 0.75, night: 0.2 }[scene.sky] ?? 1 }).catch((e) => { console.warn('room', e); return null; });
-    const parts = await Promise.all([map ? null : ROOMS[this.room]?.[2], ...gearFiles(this.gear)].map((f) => f && (f.startsWith('bb/') ? loadBB(`/models/${f}.bbmodel`) : L.loadAsync(`/models/${f}.glb`).then((g) => g.scene)).catch((e) => { console.warn(`models/${f}`, e); return null; })));
+    const gear = gearFiles(this.gear).filter((f) => this.room !== 'none' || !f.startsWith('bb/chair_'));   // just the desk: no chair
+    const parts = await Promise.all([map ? null : ROOMS[this.room]?.[2], ...gear].map((f) => f && (f.startsWith('bb/') ? loadBB(`/models/${f}.bbmodel`) : L.loadAsync(`/models/${f}.glb`).then((g) => g.scene)).catch((e) => { console.warn(`models/${f}`, e); return null; })));
     const props = await Promise.all((scene.props === false ? [] : roomProps(this.room)).map(([m, x, y, z, yaw = 0]) => (m === 'chest' ? Promise.resolve(vanillaChest()) : loadBB(`/models/bb/${m}.bbmodel`)).then((o) => { o.position.set(x, y - 6, z); o.rotation.y = yaw * Math.PI / 180; return o; }).catch((e) => { console.warn(m, e); return null; })));
     if (token !== this.mapToken) return;   // another scene was picked meanwhile
     if (blocks) {
@@ -622,7 +623,7 @@ export class World {
       this.group.add(o);
     });
     this.mouse = this.group.getObjectByName('mouse') || null;
-    const screens = gearFiles(this.gear).findIndex((f) => f.startsWith('bb/monitors_'));
+    const screens = gear.findIndex((f) => f.startsWith('bb/monitors_'));
     this.monitors = screens >= 0 ? parts[screens + 1] : null;
     if (this.mouse) this.mouseHome = this.mouse.position.clone();
     this.onChange?.();   // light it now that it is there
@@ -658,7 +659,7 @@ export class World {
     const hole = set !== 'none' && setRect(scene);
     if (hole) { const S = buildSet(set, mats, T, hole); this.group.add(S.group); this.setBox = S.box; }
     if (world === 'none') return;
-    if (world === 'gamer') { this.addSky(scene); this.loadGamer(scene); return; }
+    if (world === 'gamer') { if (this.room !== 'none' && this.room !== 'studio') this.addSky(scene); this.loadGamer(scene); return; }
     if (world === 'studio') { this.group.add(studioRoom()); return; }   // no sky / clouds: a closed backdrop
     this.group.add(grassField(mats, world === 'house' ? { x0: -6, x1: 5, z0: -4, z1: 3, floor: 'planks' } : world === 'room' ? MC_ROOM : false, hole));
     if (world === 'house') this.group.add(darkOakRoom(mats));
