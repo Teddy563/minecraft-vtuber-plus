@@ -622,6 +622,8 @@ export class World {
       });
       this.group.add(o);
     });
+    this.gearParts = Object.fromEntries(gear.map((f, k) => [f.slice(3).split('_')[0], parts[k + 1]]).filter(([, o]) => o));   // keyboard, mouse, pad, chair, ...
+    this.tintGear(this.colors);
     this.mouse = this.group.getObjectByName('mouse') || null;
     const screens = gear.findIndex((f) => f.startsWith('bb/monitors_'));
     this.monitors = screens >= 0 ? parts[screens + 1] : null;
@@ -631,6 +633,22 @@ export class World {
   /** The monitors stand between the desk and a camera in front: only seen from the side and behind. */
   hideMonitors(cam) { if (this.monitors) this.monitors.visible = cam.position.z < 14; }
   /** Desk mouse, moved by the character's hand. */
+  /** Desk gear colours: { keyboard: { tint: '#rrggbb', lights: bool }, mouse, pad, chair, desk, monitors, item }. White = as made. */
+  tintGear(colors = {}) {
+    this.colors = colors;
+    for (const [kind, o] of Object.entries(this.gearParts || {})) {
+      const c = colors[kind] || {}, tint = new THREE.Color(c.tint || '#ffffff'), lit = c.lights !== false;
+      o.traverse((n) => {
+        if (!n.isMesh) return;
+        for (const m of [].concat(n.material)) {
+          const u = m.userData;
+          u.tint0 ||= m.color.clone(); u.emis0 ??= m.emissiveIntensity ?? 0;
+          m.color.copy(u.tint0).multiply(tint);
+          if (m.emissiveMap) { m.emissiveIntensity = lit ? u.emis0 : 0; if (!lit) m.color.multiplyScalar(2.5); }   // lights off: the glow strip shows its plain colour
+        }
+      });
+    }
+  }
   /** Particles move on (dt s); the Particles switch turns them off. */
   fx(dt, on, cam) { this.particles.update(dt, on, cam); }
   moveMouse(m) { if (this.mouse?.parent && m) this.mouse.position.set(this.mouseHome.x + m[0], this.mouseHome.y, this.mouseHome.z + m[1]); }

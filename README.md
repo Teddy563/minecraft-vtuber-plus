@@ -1,50 +1,68 @@
-# Minecraft VTuber Engine
+# Minecraft VTuber Plus
 
-Webcam face and arm tracking that drives a 3D voxel model built from any Minecraft skin. It runs in your browser from a
-small local server, and works **fully offline** after the first install: the tracking models and engine are stored in the
-project folder, and your webcam and mic are processed on your computer.
+A Minecraft-style VTuber studio: your webcam drives a 3D block character made from any Minecraft skin, sitting at a desk
+in a Minecraft room. It runs in your browser from a small local server and works **fully offline** after the first
+install. Your webcam and mic never leave your computer.
 
-Prefer an installed app? The same features ship as **MC Skin VTuber Studio** for Windows, macOS and Linux on itch.io.
+Minecraft VTuber Plus is a fork of [niam-n/minecraft-vtuber](https://github.com/niam-n/minecraft-vtuber). It adds a
+streamer desk, block rooms, camera angles, motion-capture projects and a new editor layout.
 
 *NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.*
 
-## Images
-<img width="92" height="80" alt="image" src="https://github.com/user-attachments/assets/fd60c484-dc3f-41b7-8514-1bd04814c425" />
-<img width="120" height="80" alt="image" src="https://github.com/user-attachments/assets/eafa9cbd-6fe8-44a0-8ac4-7f2d9d412561" />
-<img width="60" height="80" alt="image" src="https://github.com/user-attachments/assets/b40a3961-f3f7-4953-ab58-ebafadf1cfad" />
-<img width="120" height="80" alt="image" src="https://github.com/user-attachments/assets/14dfa413-58ae-456d-98e7-da8efba5872e" />
-<img width="120" height="80" alt="image" src="https://github.com/user-attachments/assets/0592ae00-1aea-41c3-95f1-8f397b822f93" />
+![The editor: rooms on the left, faces on the right, the stream view in the middle](docs/ui.jpg)
 
+## Quick start (Windows)
 
+1. Install [Node.js](https://nodejs.org/) (the LTS version).
+2. On this page click **Code → Download ZIP** and extract it, or run
+   `git clone https://github.com/Teddy563/minecraft-vtuber-plus.git`.
+3. Double-click **`start.bat`**. The first start downloads the libraries and tracking models, then the app opens in its
+   own window.
+4. Press **Start webcam** in the Webcam tab, look at your screen, press **C** to calibrate.
 
-<img width="2529" height="1350" alt="image" src="https://github.com/user-attachments/assets/a177f481-4ecb-45d1-bc90-542a954ee5c8" />
+On macOS or Linux, run `npm install` then `npm start` and open http://localhost:8417. There are no release downloads:
+running it from the code is the simplest way, and `start.bat` keeps it up to date with `npm install` each time.
 
+## Rooms
 
+![Nine of the rooms: cabin, gamer bedroom, magic library, cherry garden, nether, sci-fi lab, beach hut, mine, treehouse](docs/rooms.jpg)
 
+Over a dozen block rooms, drawn with the textures of your own installed Minecraft, so no game files are in this repository. Two
+more choices have no room at all:
+- **Just the desk:** only the table, keyboard and monitor, on a transparent background, no chair. Use it as an OBS layer.
+- **Plain studio:** the desk and chair on your background colour.
 
-## Streamer studio
+Rooms have game particles (enchanting glyphs flying into the book, smoke, torch flames), the game's chest, lanterns
+hanging on chains, and switches to turn off the 3D props or the particles.
 
-On top of the tracking, this version adds a studio for streams and recorded videos. Everything is in the editor's
-side tabs.
+## Faces and emotions
 
-- **Streamer desk:** the character sits at a desk with a keyboard, mouse, monitors and chair. With *Follow my keyboard
-  and mouse* on, the hands copy your real typing and mouse. Pick the keyboard, mouse, pad, chair, table and a desk item.
-- **Rooms:** 10 block rooms (cabin, bedroom, modern house, village, treehouse, magic library, mine, garden, beach,
-  nether). They are drawn with the textures of your own installed Minecraft, so no game files are in this repository.
-  Two more choices have no room at all:
-  - **Just the desk:** only the table, keyboard and monitor, with a transparent background and no chair. Use it as a layer in OBS.
-  - **Plain studio:** the desk and chair on your background colour.
-- **Vanilla look:** game particles (enchanting glyphs flying into the book, smoke, torch flames), the game's chest, and
-  switches to turn off the 3D props or the particles. *Vanilla* lighting turns off shadows, rim lights and the outline.
+![Happy, sad, angry, surprised, confused, suspicious, shocked and excited](docs/faces.jpg)
+
+Faces follow your own face, or hold **F + 1…0** for a mood (happy, sad, angry, surprised, confused, suspicious,
+shocked, excited, curious, sleepy, smug). Paint your own faces in the face editor, or build one from parts in the face
+designer. Pupils follow where you look; blinks and winks are tracked.
+
+## What's new in Plus
+
+- **New editor layout:** tabs on both sides (Webcam, Rooms, Desk, Presets on the left; Faces, Look, Motion, Lights,
+  Record on the right), mood buttons along the bottom, and **H** hides it all for streaming.
+- **Streamer desk:** the character sits at a desk. With *Follow my keyboard and mouse* on, the hands copy your real
+  typing and mouse. When you're idle it types and moves the mouse by itself, so it never freezes.
+- **Your own desk:** pick the keyboard, mouse, pad, chair, table and desk item, and recolour each one (Desk tab →
+  *Colours*), with RGB lights on or off.
 - **Cameras:** 12 desk angles (webcam, over the shoulder, close-up, low hero, hands, top down, wide, room view and more).
   Drag the view to set up your own, then click *📌 Save this angle*.
-- **Arms:** block arms follow your palm. A raised hand swings out from the head like in the trailers, so waves read cleanly.
-  The *Arm style* presets are *Trailer*, *Vanilla*, *Exact* and *Bendy* (elbows and knees). There are also switches for
-  arm collision, gesture help and hand twist.
-- **Recording:** *🎬 Video setup* in the Record tab sets 1080p, 60 fps, 16:9, trailer lighting and steadier hands in one
-  click. **R** records and **H** hides the editor.
-- **Side webcam:** if your webcam stands beside your screen, set *Webcam angle* in the Desk tab and press **C** while looking at
-  your screen.
+- **Arms:** block arms follow your palm, and a raised hand swings out from the head like in the trailers, so waves read
+  cleanly. *Arm style* presets: *Trailer*, *Vanilla*, *Exact* and *Bendy* (elbows and knees).
+- **Motion-capture projects:** in the Record tab press **⏺ Take**, act it out, press again and name it. A project keeps
+  your motion (head, eyes, mouth, arms, body, moods) and the scene. Play it back in any room, with other props and
+  cameras, keep the new scene, or **Render video** to an MP4 frame by frame (perfectly smooth, at the Record settings).
+  Projects are saved in `data/projects/`.
+- **Recording:** *🎬 Video setup* sets 1080p, 60 fps, 16:9, trailer lighting and steadier hands in one click. **R**
+  records.
+- **Side webcam:** if your webcam stands beside your screen, set *Webcam angle* in the Desk tab and press **C** while
+  looking at your screen. If the saved webcam is unplugged, it falls back to another one.
 
 ## Installation
 
@@ -55,10 +73,10 @@ side tabs.
 - **An internet connection for the first install**, to download the libraries and the tracking models. After that it runs offline.
 
 ### Steps
-1. **Get the code.** Clone the repository, or download it as a ZIP and extract it somewhere, for example `Documents\Minecraft VTuber`.
+1. **Get the code.** Clone the repository, or download it as a ZIP and extract it somewhere, for example `Documents\Minecraft VTuber Plus`.
    ```
-   git clone https://github.com/niam-n/minecraft-vtuber.git "Minecraft VTuber"
-   cd "Minecraft VTuber"
+   git clone https://github.com/Teddy563/minecraft-vtuber-plus.git "Minecraft VTuber Plus"
+   cd "Minecraft VTuber Plus"
    ```
 2. **Install** the libraries (three.js, MediaPipe and lil-gui go into `node_modules/`) and the tracking models (into `models/`):
    ```

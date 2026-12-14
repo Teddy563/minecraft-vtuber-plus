@@ -79,3 +79,11 @@ body.overlay-mode #stage, body.hide-ui #stage, body.simple #stage { outline: non
 body.simple #mc-hot { left: 0; right: 0; bottom: 66px; } body.simple #mc-top, body.simple #mc-foot, body.simple .mc-strip, body.simple .mc-pane { display: none !important; }
 #simple-bar { border-radius: 0 !important; background: var(--panel) !important; border: 2px solid var(--line); } #simple-bar button, #simple-bar select { border-radius: 0 !important; border: 2px solid var(--line) !important; box-shadow: var(--bevel); background: #4a4a52 !important; } #simple-bar button.on { background: var(--blue) !important; }
 #toast { font-family: var(--mc); border-radius: 0 !important; border: 2px solid var(--line); box-shadow: var(--bevel); bottom: 104px !important; z-index: 9; }
+
+.mcproj { margin: 6px 0; }
+.mcproj b { display: block; font-size: 12px; margin-bottom: 2px; }
+.mcproj .mcrow { flex-wrap: wrap; }
+.mcproj .mcrow .mcb { min-width: 0; padding: 4px 6px; flex: 0 0 auto; }
+.mccolor { display: flex; align-items: center; gap: 6px; margin: 3px 0; }
+.mccolor span { flex: 1; }
+.mccolor input[type=color] { width: 34px; height: 22px; border: 0; padding: 0; background: none; }

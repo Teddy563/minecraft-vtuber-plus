@@ -12,7 +12,7 @@ import { POSES } from './poses.js';
 export function buildGui(app) {
   const s = app.settings;
   const touch = matchMedia('(hover: none) and (pointer: coarse)').matches;
-  const gui = new GUI({ title: touch ? 'MC Skin VTuber Studio' : 'MC Skin VTuber Studio  ·  H to hide', width: 320 });
+  const gui = new GUI({ title: touch ? 'Minecraft VTuber Plus' : 'Minecraft VTuber Plus  ·  H to hide', width: 320 });
   // Small screens: start with the panel collapsed (tap its title to open). Rebuilds keep its state.
   if (!app.gui && matchMedia('(max-width: 600px)').matches) gui.close();
   const rebuild = () => { app.rebuildModel(); app.save(); };

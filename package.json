@@ -1,7 +1,7 @@
 {
   "name": "minecraft-vtuber",
   "version": "1.0.5",
-  "description": "Webcam face tracking for a 3D Minecraft skin VTuber model. Runs fully offline after the first install.",
+  "description": "Minecraft VTuber Plus: webcam-driven Minecraft skin VTuber with a streamer desk, block rooms, camera angles and motion-capture projects. Runs offline.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

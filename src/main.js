@@ -682,6 +682,48 @@ class App {
     this.applyScene(); this.refreshGui(); this.save();
     this.toast('Video setup: 1080p, 60 fps, 16:9, trailer light, steadier hands. R records, H hides the editor');
   }
+  // ---- Projects: a recorded take (your motion, face and voice-driven mouth) plus the scene it was made in.
+  // Play it back in any room / props / camera, keep the new scene, or render it to a video file.
+  projectScene() { const s = this.settings, desk = { ...s.desk }; delete desk.prev; return JSON.parse(JSON.stringify({ desk, scene: s.scene, lighting: s.lighting, look: s.record.look })); }
+  /** ⏺ once: start a take; again: stop and save it as a project. Returns true while recording. */
+  async takeToggle() {
+    const M = this.motion;
+    if (!M.rec) { M.stop(); M.recStart(); this.toast('Recording a take: act it out, then press ⏺ Take again'); return true; }
+    const clip = M.recStop('take', false);
+    if (!clip) { this.toast('Nothing recorded', true); return false; }
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
+    const name = (prompt('Name this project', `take-${stamp}`) || '').trim().replace(/[^\w.-]+/g, '-').slice(0, 60);
+    if (name) await this.saveProject(name, { name, created: Date.now(), clip, scene: this.projectScene() });
+    return false;
+  }
+  async saveProject(name, p) {
+    const r = await fetch('/api/project/' + encodeURIComponent(name), { method: 'PUT', body: JSON.stringify(p) });
+    this.toast(r.ok ? `Saved project "${name}"` : `Could not save "${name}"`, !r.ok);
+    this.onProjects?.();
+  }
+  loadProject(name) { return fetch('/api/project/' + encodeURIComponent(name)).then((r) => r.json()); }
+  listProjects() { return fetch('/api/projects').then((r) => r.json()).catch(() => []); }
+  async playProject(name, loop = false) { const p = await this.loadProject(name); this.motion.stop(); await this.motion.playClip(p.clip, { loop }); }
+  /** Back to the room, props, camera and light the take was saved with. */
+  async loadProjectScene(name) {
+    const p = await this.loadProject(name), s = this.settings, prev = s.desk.prev;
+    Object.assign(s.desk, p.scene.desk, { prev }); Object.assign(s.scene, p.scene.scene); Object.assign(s.lighting, p.scene.lighting); Object.assign(s.record.look, p.scene.look);
+    this.applyLighting(); this.applyScene(); this.applyLook(); if (s.scene.camera) this.stage.setCamera(s.scene.camera); this.refreshGui(); this.save();
+    this.toast(`Scene of "${name}" loaded`);
+  }
+  /** Keep the scene you have now (other room, props, camera) for this take. */
+  async projectKeepScene(name) { const p = await this.loadProject(name); p.scene = this.projectScene(); await this.saveProject(name, p); }
+  deleteProject(name) { return fetch('/api/project/' + encodeURIComponent(name), { method: 'DELETE' }).then(() => this.onProjects?.()); }
+  /** Frame by frame at the Record settings (size, fps, 16:9 or 9:16), into renders/<name>.mp4. */
+  async renderProject(name) {
+    const p = await this.loadProject(name), R = this.settings.record;
+    let size = { '720p': [1280, 720], '1440p': [2560, 1440] }[R.res] || [1920, 1080];
+    if (this.settings.scene.frame === '9:16') size = [size[1], size[0]];
+    this.toast(`Rendering "${name}"…`);
+    const r = await this.offline.render({ clip: p.clip, fps: R.fps || 30, size, name, alpha: !!R.transparent });
+    this.toast(r.ok ? `Video saved: ${r.file}` : `Render failed: ${r.error}`, !r.ok);
+    return r;
+  }
   /** Your own saved camera angles (drag the view to set one up, then save it). */
   saveAngle() {
     const D = this.settings.desk, list = (D.angles ||= []);
@@ -832,7 +874,7 @@ class App {
       setTimeout(() => { c.style.transition = 'opacity 0.45s ease-out'; c.style.opacity = '1'; }, 30);
     }
     this._sceneKey = sceneKey;
-    this.world.room = s.desk.room; this.world.gear = s.desk.gear;
+    this.world.room = s.desk.room; this.world.gear = s.desk.gear; this.world.colors = s.desk.colors || {};
     const hasWorld = this.world.apply(s.scene, s.model.scale, skyOn);
     this.bake(); this.hideHelpers();
     if (this.stage.shadowBox !== this.world.setBox) { this.stage.shadowBox = this.world.setBox; this.stage.followShadow(); }   // shadows cover the set too

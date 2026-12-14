@@ -39,6 +39,37 @@ export function buildDock(app) {
     if (rebuild) app.rebuildModel();
     app.refreshGui(); app.save();
   }
+  /** Projects: record a take of your motion, then replay it in any room, with other props or cameras, or render it. */
+  const projects = () => {
+    const box = el('div'), list = el('div');
+    let recording = false;
+    const take = btn('⏺ Take', 'Record your motion (face, arms, body, mouth). Press again to stop and name it', async () => { recording = await app.takeToggle(); take.classList.toggle('red', recording); take.textContent = recording ? '⏹ Stop take' : '⏺ Take'; });
+    const draw = async () => {
+      const all = await app.listProjects();
+      list.replaceChildren(...(all.length ? all.map(({ name }) => {
+        const d = el('div', 'mcproj'); d.append(el('b', '', name),
+          row(btn('▶ Play', 'Play the take in the scene you have now', () => app.playProject(name)), btn('Loop', 'Play it on a loop', () => app.playProject(name, true)), btn('Stop', 'Stop: back to live tracking', () => app.motion.stop()),
+            btn('Its scene', 'Load the room, props, camera and light it was saved with', () => app.loadProjectScene(name)), btn('Use this scene', 'Keep the scene you have now for this take', () => app.projectKeepScene(name)),
+            btn('Render video', 'Render it to a video file (Record settings: size, fps, 16:9 / 9:16)', () => app.renderProject(name)), btn('Delete', 'Delete this project', () => { if (confirm(`Delete "${name}"?`)) app.deleteProject(name); })));
+        return d;
+      }) : [el('p', 'hint', 'No projects yet: press ⏺ Take, act it out, press again.')]));
+    };
+    app.onProjects = draw;
+    box.append(el('h3', '', 'Projects'), row(take), list); draw();
+    return box;
+  };
+  /** Colour and lights of each desk piece (white = as it was made). */
+  const gearColors = () => {
+    const box = el('div'); box.append(el('h3', '', 'Colours'));
+    for (const [kind, label] of [['keyboard', 'Keyboard'], ['mouse', 'Mouse'], ['pad', 'Mouse pad'], ['chair', 'Chair'], ['desk', 'Table'], ['monitors', 'Monitors']]) {
+      const C = () => ((s().desk.colors ||= {})[kind] ||= {}), d = el('label', 'mccolor'), pick = el('input', '', '', { type: 'color', value: s().desk.colors?.[kind]?.tint || '#ffffff', title: 'Colour (white = as made)' });
+      pick.oninput = () => { C().tint = pick.value; app.world.tintGear(s().desk.colors); app.save(); };
+      d.append(el('span', '', label), pick, btn('↺', 'Back to its own colours', () => { C().tint = '#ffffff'; pick.value = '#ffffff'; app.world.tintGear(s().desk.colors); app.save(); }),
+        btn('💡', 'RGB lights on / off', () => { C().lights = C().lights === false; app.world.tintGear(s().desk.colors); app.save(); }, () => s().desk.colors?.[kind]?.lights !== false));
+      box.append(d);
+    }
+    return box;
+  };
   /** Saved camera angles: drag the view, then 📌 save; click one to go back to it, ✕ forgets it. */
   const myAngles = () => {
     const box = el('div'), draw = () => {
@@ -63,7 +94,7 @@ export function buildDock(app) {
     const img = el('img', '', '', { src: `/api/mc/block/${icon}.png`, alt: '' }); img.onerror = () => img.remove();   // no game installed: text only
     b.append(img, label); b.onclick = () => { open(side, state[side] === id ? '' : id); b.blur(); };
     strips[side].append(track(b, () => state[side] === id)); panes[side].append(page);
-    if (id === 'cam') fillCam(page); else if (id === 'rooms') fillRooms(page); else if (id === 'presets') page.append($('quick').querySelector('.presets')); else if (id === 'face') fillFace(page); else if (id === 'light') fillLight(page); else if (id === 'rec') page.prepend(row(btn('🎬 Video setup', 'Ready to record a video: 1080p, 60 fps, 16:9, trailer light, steadier hands', () => app.videoSetup(), null, 'go'))); else if (id === 'desk') page.append(myAngles(), slider('Webcam angle', 'How far your webcam stands to the side of the screen you look at (double-click: 1)', () => s().desk, 'monitorAngle', 0, 1.2, () => {}), slider('Mouse hand', 'How far the hand moves with your mouse (double-click: 1)', () => s().desk, 'mouseAmount', 0.1, 3, () => {}));
+    if (id === 'cam') fillCam(page); else if (id === 'rooms') fillRooms(page); else if (id === 'presets') page.append($('quick').querySelector('.presets')); else if (id === 'face') fillFace(page); else if (id === 'light') fillLight(page); else if (id === 'rec') page.prepend(row(btn('🎬 Video setup', 'Ready to record a video: 1080p, 60 fps, 16:9, trailer light, steadier hands', () => app.videoSetup(), null, 'go')), projects()); else if (id === 'desk') page.append(myAngles(), gearColors(), slider('Webcam angle', 'How far your webcam stands to the side of the screen you look at (double-click: 1)', () => s().desk, 'monitorAngle', 0, 1.2, () => {}), slider('Mouse hand', 'How far the hand moves with your mouse (double-click: 1)', () => s().desk, 'mouseAmount', 0.1, 3, () => {}));
     for (const g of groups) { const sec = take(secs, g, (x) => x.firstChild.textContent); if (sec) page.append(sec); }
     names.forEach((n, i) => { const f = take(folders, n, (x) => x._title); if (f) { page.append(f.domElement); f[i || id === 'cam' || id === 'rooms' || id === 'face' ? 'close' : 'open'](); } });
   }
@@ -128,7 +159,7 @@ export function buildDock(app) {
   app.drawLogo();
   for (const [f, t] of [['window', 'Full'], ['16:9', '16:9'], ['9:16', '9:16'], ['1:1', '1:1']]) seg.append(btn(t, 'Shape of the picture and the recording', () => { s().scene.frame = f; rescene(); }, () => s().scene.frame === f));
   const rec = btn('● Record', 'Record (R)', () => app.toggleRecording(), () => { const a = app.recorder.active; rec.textContent = a ? '■ Stop' : '● Record'; return false; }, 'red');
-  top.append(logo, el('span', 'name', 'VTuber Studio'), el('span', 'gap'), seg, btn('Discord', 'Shrink recordings so they fit on Discord', () => { s().record.discord = !s().record.discord; app.refreshGui(); app.save(); }, () => s().record.discord), rec,
+  top.append(logo, el('span', 'name', 'Minecraft VTuber Plus'), el('span', 'gap'), seg, btn('Discord', 'Shrink recordings so they fit on Discord', () => { s().record.discord = !s().record.discord; app.refreshGui(); app.save(); }, () => s().record.discord), rec,
     btn('Live', 'Hide the editor: only the faces and a small bar. ⚙ Settings brings it back', () => { s().scene.simple = true; rescene(); }, null, 'go'), btn('Hide', 'Hide everything (H)', () => body.classList.add('hide-ui')));
   const hints = el('span'); hints.innerHTML = '<b>H</b> Hide &nbsp; <b>R</b> Record &nbsp; <b>C</b> Calibrate &nbsp; <b>Alt+1-9</b> Cameras';
   foot.append($('status'), el('span', 'gap'), hints, $('fps'));

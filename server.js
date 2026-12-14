@@ -169,6 +169,23 @@ function readBody(req, max = 64e6) {
     req.on('end', () => ok(Buffer.concat(chunks))); req.on('error', no);
   });
 }
+// ---- Projects: a recorded take (motion clip) plus the scene it was made in, in data/projects/<name>.json
+async function handleProjects(req, res, urlPath) {
+  try {
+    const dir = path.join(DATA, 'projects');
+    if (urlPath === '/api/projects') {
+      const list = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.json')).map((f) => ({ name: f.slice(0, -5), t: fs.statSync(path.join(dir, f)).mtimeMs })).sort((a, b) => b.t - a.t) : [];
+      return send(res, 200, JSON.stringify(list), 'application/json');
+    }
+    const name = safeName(decodeURIComponent(urlPath.slice('/api/project/'.length)));
+    if (!name) return send(res, 400, 'Bad name');
+    const file = path.join(dir, name + '.json');
+    if (req.method === 'GET') return fs.existsSync(file) ? serveFile(res, file, 'application/json') : send(res, 404, 'Not found');
+    if (req.method === 'PUT') { const body = await readBody(req); JSON.parse(body); fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file, body); return send(res, 200, 'ok'); }
+    if (req.method === 'DELETE') { fs.rmSync(file, { force: true }); return send(res, 200, 'ok'); }
+    return send(res, 405);
+  } catch (e) { return send(res, 400, String(e.message || e)); }
+}
 async function handleOffline(req, res, urlPath) {
   try {
     const parts = urlPath.split('/').slice(3).map(decodeURIComponent), name = safeName(parts[0] || '');
@@ -281,6 +298,7 @@ const server = http.createServer((req, res) => {
   // Writes only from our own pages (blocks other websites from changing your setup).
   if (req.method !== 'GET' && req.method !== 'HEAD' && !allowedOrigin(req.headers.origin, true)) return send(res, 403, 'Forbidden');
   if (urlPath.startsWith('/api/clip/') || urlPath.startsWith('/api/render/')) return handleOffline(req, res, urlPath);
+  if (urlPath === '/api/projects' || urlPath.startsWith('/api/project/')) return handleProjects(req, res, urlPath);
   if (urlPath.startsWith('/api/record/')) return handleRecord(req, res, urlPath);
   if (urlPath === '/api/presets') {   // saved presets (the list of names and settings)
     const file = path.join(DATA, 'presets.json');

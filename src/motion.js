@@ -123,10 +123,11 @@ export class Motion {
   }
 
   recStart() { this.rec = []; this.recT = 0; }
-  recStop(name = 'clip') {
+  recStop(name = 'clip', download = true) {
     const frames = this.rec; this.rec = null;
     if (!frames?.length) return null;
     const clip = { name, fps: Math.round(frames.length / frames.at(-1)[0]) || 30, frames };
+    if (!download) return clip;
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(clip)], { type: 'application/json' }));
     a.download = `${name}.json`; a.click();
@@ -202,7 +203,7 @@ export class Motion {
     if (C.t > end) { if (C.loop) { C.t %= end; C.i = 0; } else { this.clip = null; this.cur.x = C.x; this.cur.z = C.z; return; } }
     while (C.i < F.length - 1 && F[C.i + 1][0] <= C.t) C.i++;
     const p = F[C.i][1], q = (a) => a && { q: new THREE.Quaternion().fromArray(a.q), qe: new THREE.Quaternion().fromArray(a.qe), w: a.w, seen: a.seen };
-    for (const k of ['headYaw', 'headPitch', 'headRoll', 'lean', 'lookX', 'lookY', 'brow', 'lidL', 'lidR', 'squint', 'blinkL', 'blinkR']) if (k in p) pose[k] = p[k];
+    for (const k of ['headYaw', 'headPitch', 'headRoll', 'lean', 'lookX', 'lookY', 'brow', 'lidL', 'lidR', 'squint', 'blinkL', 'blinkR', 'mouthLevel', 'talk', 'mood', 'emote', 'emoteT', 'expr', 'noseWiggle']) if (k in p) pose[k] = p[k];   // face, voice and moods too
     pose.arms = p.arms ? { left: q(p.arms.left), right: q(p.arms.right) } : pose.arms;
     pose.touch = unpackTouch(p.touch);
     if (p.legs) pose.legs = { sit: p.legs.sit, left: leg(p.legs.left), right: leg(p.legs.right) };
