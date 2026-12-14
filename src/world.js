@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { Particles } from './particles.js';
 import { gearFiles } from './gear.js';
 import { roomMap, roomProps, ROOMS } from './rooms.js';
 import { loadBB } from './bbmodel.js';
@@ -433,6 +434,21 @@ function buildSet(kind, mats, T, r) {
   return { group: g, box };
 }
 
+/** The game's own chest (entity/chest/normal.png, 64 x 64 box layout), front towards +Z, centred, standing on y 0. */
+function vanillaChest() {
+  const t = new THREE.TextureLoader().load('/api/mc/entity/chest/normal.png');
+  t.magFilter = t.minFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace;
+  const mat = new THREE.MeshStandardMaterial({ map: t, roughness: 1 }), g = new THREE.Group();
+  const box = (w, h, d, u, v, x, y, z) => {   // w x h x d px, texture origin u, v; centre x, y, z
+    const geo = new THREE.BoxGeometry(w, h, d), uv = geo.attributes.uv;
+    const R = [[u + d + w, v + d, d, h], [u, v + d, d, h], [u + d, v, w, d], [u + d + w, v, w, d], [u + d, v + d, w, h], [u + 2 * d + w, v + d, w, h]];   // +x -x +y -y +z -z
+    R.forEach(([a, b, sw, sh], f) => { const c = [[a, b], [a + sw, b], [a, b + sh], [a + sw, b + sh]]; c.forEach(([p, q], k) => uv.setXY(f * 4 + k, p / 64, 1 - q / 64)); });
+    const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.receiveShadow = true; g.add(m);
+  };
+  box(14, 10, 14, 0, 19, 0, 5, 0); box(14, 5, 14, 0, 0, 0, 11.5, 0); box(2, 4, 1, 0, 0, 0, 9, 7.5);
+  return g;
+}
+
 export class World {
   /** Bounce light (a cheap stand-in for ray-traced global illumination): render the scene around the character
    *  into a small cube map once, blur it (PMREM) and use it as the environment, so walls, floor and sky
@@ -556,6 +572,7 @@ export class World {
   constructor(stage) {
     this.stage = stage;
     this.group = new THREE.Group();
+    this.particles = new Particles();
     stage.scene.add(this.group);
     this.key = null;
     this.onChange = null;   // called once the game's textures arrive, to rebuild with them
@@ -568,7 +585,7 @@ export class World {
       this.loading = loadMcTextures().then((r) => { this.mc = r; this.T = r.T; this.key = null; this.onChange?.(); })
         .catch(() => console.info('Minecraft textures not found: using the built-in drawn textures'));
     }
-    const key = `${scene.world}|${scene.set}|${scene.setX}|${scene.sky}|${!!this.mc}` + (scene.world === 'import' ? `|${scene.map}|${scene.mapLight}` : scene.world === 'gamer' ? `|${this.room}|${gearFiles(this.gear)}` : '');
+    const key = `${scene.world}|${scene.set}|${scene.setX}|${scene.sky}|${!!this.mc}` + (scene.world === 'import' ? `|${scene.map}|${scene.mapLight}` : scene.world === 'gamer' ? `|${this.room}|${gearFiles(this.gear)}|${scene.props}` : '');
     if (key !== this.key) this.build(scene);
     this.key = key;
     if (this.sky) this.sky.visible = has && showSky;
@@ -584,12 +601,13 @@ export class World {
     const token = this.mapToken, L = new GLTFLoader(), map = roomMap(this.room);
     const blocks = map && await buildMap(map, { skyLight: { day: 1, sunset: 0.75, night: 0.2 }[scene.sky] ?? 1 }).catch((e) => { console.warn('room', e); return null; });
     const parts = await Promise.all([map ? null : ROOMS[this.room]?.[2], ...gearFiles(this.gear)].map((f) => f && (f.startsWith('bb/') ? loadBB(`/models/${f}.bbmodel`) : L.loadAsync(`/models/${f}.glb`).then((g) => g.scene)).catch((e) => { console.warn(`models/${f}`, e); return null; })));
-    const props = await Promise.all(roomProps(this.room).map(([m, x, y, z, yaw = 0]) => loadBB(`/models/bb/${m}.bbmodel`).then((o) => { o.position.set(x, y - 6, z); o.rotation.y = yaw * Math.PI / 180; return o; }).catch((e) => { console.warn(m, e); return null; })));
+    const props = await Promise.all((scene.props === false ? [] : roomProps(this.room)).map(([m, x, y, z, yaw = 0]) => (m === 'chest' ? Promise.resolve(vanillaChest()) : loadBB(`/models/bb/${m}.bbmodel`)).then((o) => { o.position.set(x, y - 6, z); o.rotation.y = yaw * Math.PI / 180; return o; }).catch((e) => { console.warn(m, e); return null; })));
     if (token !== this.mapToken) return;   // another scene was picked meanwhile
     if (blocks) {
       blocks.group.position.y = -6;   // the desk and chair models stand on y = -6
       blocks.group.traverse((n) => { n.castShadow = false; });   // walls and ceiling would keep the sun off the character
       this.group.add(blocks.group); this.mapMats = blocks.mats;
+      this.particles.set(blocks.fx.map((f) => ({ ...f, y: f.y - 6 }))); this.group.add(this.particles.group);
       for (const m of blocks.mats) if (m.emissiveMap) { m.emissiveIntensity = 0.5; m.userData.base.multiplyScalar(0.4); }   // lanterns, fire: bright, not blown out
     }
     for (const o of props) if (o) {
@@ -617,6 +635,8 @@ export class World {
   /** The monitors stand between the desk and a camera in front: only seen from the side and behind. */
   hideMonitors(cam) { if (this.monitors) this.monitors.visible = cam.position.z < 14; }
   /** Desk mouse, moved by the character's hand. */
+  /** Particles move on (dt s); the Particles switch turns them off. */
+  fx(dt, on) { this.particles.update(dt, on); }
   moveMouse(m) { if (this.mouse?.parent && m) this.mouse.position.set(this.mouseHome.x + m[0], this.mouseHome.y, this.mouseHome.z + m[1]); }
 
   build(scene) {
@@ -674,6 +694,7 @@ export class World {
       if (token !== this.mapToken) { r.group.traverse((n) => n.geometry?.dispose()); return; }
       this.group.add(r.group);
       this.mapMats = r.mats; this.mapCams = r.cams;
+      this.particles.set(r.fx); this.group.add(this.particles.group);
       console.info(`Map ${name}: ${map.size.join('x')}, ${r.faces} faces, ${r.lights} lights, ${r.cams.length} cameras`);
       this.onChange?.(); this.onMap?.();
     } catch (e) {

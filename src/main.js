@@ -90,7 +90,7 @@ class App {
     if (!this.settings.face.patches) this.regenerateFaces(true);
     if (!OVERLAY) this.editor = new FaceEditor(this);
     this.rebuildModel();
-    this.stage.beforeRender = () => { this.avatar.updateRim(this.stage.camera, this.settings); this.world?.hideMonitors(this.stage.camera); };
+    this.stage.beforeRender = () => { this.avatar.updateRim(this.stage.camera, this.settings); this.world?.hideMonitors(this.stage.camera); const n = performance.now(); this.world?.fx(Math.min(0.1, (n - (this.fxT ?? n)) / 1000), this.settings.scene.particles !== false); this.fxT = n; };
     this.applyLighting();
     this.applyScene();
     this.stage.setCamera(this.settings.scene.camera || CAMERA_PRESETS.upper);
@@ -500,6 +500,16 @@ class App {
     this.director.shot({ cam: name, dur: cut ? 0 : 0.7, ease: 'smooth' });   // glide into the shot (Alt+Shift: hard cut)
     this.toast(`📷 Alt+${n}: ${CAM_PRESETS[n - 1][1]}`);
   }
+  /** One click before recording a video: 1080p 60 fps 16:9, trailer light, steadier hands, fades between scenes. */
+  videoSetup() {
+    const s = this.settings;
+    this.renderLookPreset('trailer');
+    Object.assign(s.record, { res: '1080p', fps: 60, quality: 'high', mbps: Math.max(s.record.mbps || 0, 24), transparent: false });
+    Object.assign(s.scene, { frame: '16:9', fade: true, dof: Math.max(s.scene.dof || 0, 0.15) });
+    s.arms.smoothing = Math.max(s.arms.smoothing ?? 0.55, 0.75);
+    this.applyScene(); this.refreshGui(); this.save();
+    this.toast('Video setup: 1080p, 60 fps, 16:9, trailer light, steadier hands. R records, H hides the editor');
+  }
   /** A camera angle round the streamer desk. */
   deskCam(id) {
     const s = this.settings, c = JSON.parse(JSON.stringify(DESK_CAMS[id][1]));
@@ -588,6 +598,12 @@ class App {
         shadows: true, shadowRadius: 8, shadowIntensity: 0.6, fitShadow: true, edgeGlimmer: 0.2 });
       L.lights = [light('Front key (softbox)', '#fffaf3', 1.5, 28, 42, 62, true), light('Front fill', '#e6eefc', 0.4, -42, 18, 48),
         light('Back rim (white)', '#ffffff', 1.4, -44, 38, -50), light('Back rim (warm)', '#ffe3c2', 1.0, 46, 34, -48)];
+    } else if (kind === 'vanilla') {
+      // Plain game look: the even light Minecraft gives mobs, no shadows, rims, outline or blur.
+      Object.assign(L, { ambientColor: '#ffffff', ambientIntensity: 0.55, skyColor: '#ffffff', groundColor: '#ffffff', hemiIntensity: 0.2,
+        shadows: false, edgeGlimmer: 0 });
+      L.lights = [light('Game light 1', '#ffffff', 1.1, 20, 100, 70), light('Game light 2', '#ffffff', 0.6, -20, 100, -70)];
+      Object.assign(s.scene, { ao: 0, dof: 0, bloom: 0, mapBrightness: 1 });
     } else if (kind === 'trailer') {
       // Minecraft trailer look: matte colours, one soft warm key from the side, cool open shadows, a faint rim, a darker room.
       Object.assign(L, { ambientColor: '#dfe6f4', ambientIntensity: 0.3, skyColor: '#c3d1ea', groundColor: '#86796c', hemiIntensity: 0.55,

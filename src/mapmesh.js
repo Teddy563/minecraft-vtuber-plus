@@ -225,12 +225,14 @@ export async function buildMap(map, opts = {}) {
     g.col.push(...cols);
     if (flip) g.idx.push(v0 + 1, v0 + 2, v0 + 3, v0 + 1, v0 + 3, v0); else g.idx.push(v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3);
   };
-  const emitters = [];
+  const emitters = [], fx = [];
   let faces = 0;
   const ONE = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], baked = opts.baked !== false;
   for (let y = 0; y < Y; y++) for (let z = 0; z < Z; z++) for (let x = 0; x < X; x++) {
     const i = x + z * X + y * XZ, I = infos[data[i]];
     if (!I) continue;
+    const fk = /enchanting_table/.test(I.name) ? 'enchant' : /campfire|^(soul_)?fire$/.test(I.name) ? 'smoke' : /torch$/.test(I.name) ? 'flame' : null;
+    if (fk) fx.push({ kind: fk, x: (x - ox + 0.5) * B, y: (y - oy) * B, z: (z - oz + 0.5) * B });
     if (I.emit >= 10) emitters.push({ x, y, z, emit: I.emit, soul: I.name.startsWith('soul') });
     const own = lightAt(i), flat = [];
     if (baked) for (let k = 0; k < 4; k++) col(own[0], own[1], 1, flat);
@@ -316,5 +318,5 @@ export async function buildMap(map, opts = {}) {
     target: [0, 26, 0],
   }));
   if (faces > 1.5e6) opts.onWarn?.(`Big map: ${faces} faces, it may run slowly`);
-  return { group, mats, cams, faces, lights: lights.length };
+  return { group, mats, cams, faces, fx, lights: lights.length };
 }

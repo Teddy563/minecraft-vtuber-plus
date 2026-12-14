@@ -140,7 +140,7 @@ function mcIndex(res) {
 function handleMcTexture(name, res) {
   if (name === 'index.json') return mcIndex(res);
   name = name.replace(/\.png$/, '');
-  if (!/^(block|environment)\/[a-z0-9_]+$/.test(name)) return send(res, 404, 'Not found');
+  if (!/^(block|environment|particle|entity\/chest)\/[a-z0-9_]+$/.test(name)) return send(res, 404, 'Not found');
   const cached = path.join(MC_CACHE, name + '.png');
   if (fs.existsSync(cached)) return serveFile(res, cached, 'image/png');
   const z = openMcZip(), ent = z?.entries.get(`assets/minecraft/textures/${name}.png`);

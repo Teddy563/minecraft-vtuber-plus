@@ -307,6 +307,8 @@ export const DEFAULTS = () => ({
     dof: 0.6,                // background blur in block scenes (0 = off), Mine-imator thumbnail style
     ao: 0.8,                  // ambient occlusion (soft contact shadows) in block scenes
     bloom: 0.2,              // soft glow on bright sky / highlights in block scenes
+    props: true,             // 3D props in the desk rooms (off: only the game's blocks)
+    particles: true,         // enchanting glyphs, smoke, torch flames
     frame: 'window',         // window | 16:9 | 9:16  (letterboxed output frame)
     simple: false,           // simple view: no settings panel, just a small bar
   },

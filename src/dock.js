@@ -41,7 +41,7 @@ export function buildDock(app) {
     const img = el('img', '', '', { src: `/api/mc/block/${icon}.png`, alt: '' }); img.onerror = () => img.remove();   // no game installed: text only
     b.append(img, label); b.onclick = () => { open(side, state[side] === id ? '' : id); b.blur(); };
     strips[side].append(track(b, () => state[side] === id)); panes[side].append(page);
-    if (id === 'cam') fillCam(page); else if (id === 'rooms') fillRooms(page); else if (id === 'presets') page.append($('quick').querySelector('.presets')); else if (id === 'face') fillFace(page); else if (id === 'light') fillLight(page); else if (id === 'desk') page.append(slider('Mouse hand', 'How far the hand moves with your mouse (double-click: 1)', () => s().desk, 'mouseAmount', 0.1, 3, () => {}));
+    if (id === 'cam') fillCam(page); else if (id === 'rooms') fillRooms(page); else if (id === 'presets') page.append($('quick').querySelector('.presets')); else if (id === 'face') fillFace(page); else if (id === 'light') fillLight(page); else if (id === 'rec') page.prepend(row(btn('🎬 Video setup', 'Ready to record a video: 1080p, 60 fps, 16:9, trailer light, steadier hands', () => app.videoSetup(), null, 'go'))); else if (id === 'desk') page.append(slider('Webcam angle', 'How far your webcam stands to the side of the screen you look at (double-click: 1)', () => s().desk, 'monitorAngle', 0, 1.2, () => {}), slider('Mouse hand', 'How far the hand moves with your mouse (double-click: 1)', () => s().desk, 'mouseAmount', 0.1, 3, () => {}));
     for (const g of groups) { const sec = take(secs, g, (x) => x.firstChild.textContent); if (sec) page.append(sec); }
     names.forEach((n, i) => { const f = take(folders, n, (x) => x._title); if (f) { page.append(f.domElement); f[i || id === 'cam' || id === 'rooms' || id === 'face' ? 'close' : 'open'](); } });
   }
@@ -71,7 +71,9 @@ export function buildDock(app) {
     const sky = (id, t) => btn(t, 'Sky', () => { s().scene.sky = id; rescene(); }, () => s().scene.sky === id);
     page.append(el('h3', '', 'Streamer desk'), cards(Object.entries(ROOMS).map(([id, [label]]) => [id, label, () => app.setRoom(id), () => s().desk.on && s().desk.room === id])),
       el('h3', '', 'Standing'), cards(Object.entries(WORLDS).map(([id, label]) => [id, label, () => { app.streamDesk(false); Object.assign(s().scene, { world: id, background: 'color' }); rescene(); }, () => !s().desk.on && s().scene.world === id])),
-      row(sky('day', 'Day'), sky('sunset', 'Sunset'), sky('night', 'Night')), row(btn('🗺 Import a Minecraft map', 'A .schem (WorldEdit) or .nbt (structure block) file. You can also drop it on the window', () => app.pickMap(), null, 'go')));
+      row(sky('day', 'Day'), sky('sunset', 'Sunset'), sky('night', 'Night')),
+      row(btn('3D props', 'Furniture and things made in Blockbench. Off: only the game\'s own blocks', () => { s().scene.props = s().scene.props === false; rescene(); }, () => s().scene.props !== false),
+        btn('Particles', 'Enchanting glyphs, smoke over fires, torch flames', () => { s().scene.particles = s().scene.particles === false; app.save(); }, () => s().scene.particles !== false)), row(btn('🗺 Import a Minecraft map', 'A .schem (WorldEdit) or .nbt (structure block) file. You can also drop it on the window', () => app.pickMap(), null, 'go')));
   }
   function fillFace(page) {
     page.append(row(btn('✎ Paint faces', 'Open the pixel face editor', () => app.editor.toggle(), () => app.editor.open, 'go')), app.editor.el);
@@ -88,7 +90,7 @@ export function buildDock(app) {
     const K = () => s().record.look, look = () => { Object.assign(K(), { preview: true, obs: true }); app.applyLook(); }, lights = () => app.applyLighting();
     const set = (kind, o) => () => { if (kind) app.renderLookPreset(kind); Object.assign(K(), o); look(); app.refreshGui(); app.save(); };
     page.append(el('h3', '', 'Look'), row(btn('Trailer', 'Soft, calm colours like a Minecraft trailer', set('trailer'), null, 'go'),
-      btn('Softest', 'The least vibrant', set('trailer', { contrast: 0.94, saturation: 0.76, gamma: 1.05 })), btn('Natural', 'Studio lights: colours as drawn in your skin', set('studio')), btn('Punchy', 'Bright thumbnail colours', set('thumb'))),
+      btn('Softest', 'The least vibrant', set('trailer', { contrast: 0.94, saturation: 0.76, gamma: 1.05 })), btn('Natural', 'Studio lights: colours as drawn in your skin', set('studio')), btn('Punchy', 'Bright thumbnail colours', set('thumb')), btn('Vanilla', 'Plain game light: no shadows, rim lights, outline or blur', set('vanilla'))),
       el('h3', '', 'Picture (screen, recording and OBS)'), slider('Contrast', 'Double-click: back to 1', K, 'contrast', 0.5, 1.5, look), slider('Colour', 'How vibrant', K, 'saturation', 0, 2, look), slider('Brightness', '', K, 'brightness', 0.5, 1.5, look), slider('Lift shadows', '', K, 'gamma', 0.5, 2, look),
       el('h3', '', 'Light'), slider('Light strength', '', () => s().lighting, 'exposure', 0.2, 2.5, lights), slider('Light outline', 'Bright line along the edges of the character, like Mine-imator', () => s().lighting, 'edgeGlimmer', 0, 2, lights), slider('Shadows', 'How dark the shadows are', () => s().lighting, 'shadowIntensity', 0, 1, lights), slider('Room brightness', 'Desk rooms and imported maps', () => s().scene, 'mapBrightness', 0.2, 2, () => app.applyScene()));
   }
