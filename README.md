@@ -41,7 +41,7 @@ hanging on chains, and switches to turn off the 3D props or the particles.
 ![Twelve poses with their moods: cheer, laugh, sad, angry, surprised, shocked, shrug, suspicious, smug, thinking, facepalm, flex](docs/faces.jpg)
 
 The face copies yours through the webcam. Hold **F + 1…0** for a mood (happy, sad, angry, surprised, confused,
-suspicious, shocked, excited, curious, sleepy, smug), or pick one of 34 poses in the Motion tab. Paint your own faces in
+suspicious, shocked, excited, curious, sleepy, smug), or pick one of 34 poses under *Body lock & pose setup*. Paint your own faces in
 the face editor, or build one from parts in the face designer. The pupils follow where you look, and blinks and winks
 are tracked.
 
