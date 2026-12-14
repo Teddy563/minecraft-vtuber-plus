@@ -50,12 +50,22 @@ export class Desk {
 
   /** Nobody typing: the hands type and move the mouse a little by themselves. */
   fakeTyping() {
-    if (this.t < this.nextTap) return;
-    const burst = Math.sin(this.t * 0.7) + Math.sin(this.t * 0.31 + 2) > 0.1;   // types in bursts, with pauses
-    this.nextTap = this.t + (burst ? 0.12 + Math.random() * 0.2 : 0.5 + Math.random() * 0.8);
+    const t = this.t;
+    if (t < (this.mouseUntil || 0)) {   // a mouse moment: the hand glides to a few spots, now and then a click
+      if (t >= this.nextGlide) {
+        this.mouseGoal = [(Math.random() - 0.5) * 3.2, (Math.random() - 0.5) * 2.2];
+        this.nextGlide = t + 0.35 + Math.random() * 0.7;
+        this.clicking = Math.random() < 0.3; this.clickUntil = t + 0.12;
+      }
+      if (this.clicking && t > this.clickUntil) this.clicking = false;
+      return;
+    }
+    if (t < this.nextTap) return;
+    const burst = Math.sin(t * 0.7) + Math.sin(t * 0.31 + 2) > 0.1;   // types in bursts, with pauses
+    this.nextTap = t + (burst ? 0.12 + Math.random() * 0.2 : 0.5 + Math.random() * 0.8);
     this.clearKeys();
     if (burst) this.key(0.06 + Math.random() * 0.4, 1 + Math.floor(Math.random() * 3), true, true);
-    else if (Math.random() < 0.6) this.mouse = [(Math.random() - 0.5) * 2, (Math.random() - 0.5) * 1.4];
+    else if (Math.random() < 0.5) { this.mouseUntil = t + 1.5 + Math.random() * 2.5; this.nextGlide = t; }
   }
 
   /** Change the pose in place (a per-frame copy). D: settings.desk; lost: the webcam does not see your face. */
@@ -86,7 +96,8 @@ export class Desk {
     const leg = (s) => ({ rx: -1.53, rz: s * 0.05, knee: 0, w: 1, ry: s * 0.07 });
     pose.legs = { sit: 0, left: leg(1), right: leg(-1) };
     // ---- Hands.
-    this.mouse = this.mouse.map((v) => v * Math.exp(-dt * 0.6));   // drifts back to the middle of the pad, like lifting the mouse
+    if (this.faking && t < (this.mouseUntil || 0) && this.mouseGoal) this.mouse = this.mouse.map((v, i) => v + (this.mouseGoal[i] - v) * ease(7));   // idle mouse: smooth glide
+    else this.mouse = this.mouse.map((v) => v * Math.exp(-dt * 0.6));   // drifts back to the middle of the pad, like lifting the mouse
     if (D.typing && t - this.lastKey > 5 && t - this.lastMouse > 3 && iw < 0.5) { this.faking = true; this.fakeTyping(); }
     else if (this.faking) { this.faking = false; this.clearKeys(); }   // never leaves a made-up key held down
     const arms = {}, touch = {};

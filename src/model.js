@@ -476,6 +476,7 @@ export class Avatar {
     const aw = this.slim ? 3 : 4;
     this.armW = aw;
     this.groups.rightArm.position.set(-4 - aw / 2, 10, 0);
+    this.armW = aw;
     this.groups.leftArm.position.set(4 + aw / 2, 10, 0);
     this.groups.rightArm.userData.rest = this.groups.rightArm.position.clone();   // shoulder lift moves from here
     this.groups.leftArm.userData.rest = this.groups.leftArm.position.clone();
@@ -662,6 +663,13 @@ export class Avatar {
       const v = _hV.set(c.x, c.y, c.z).sub(grp.position), off = Math.max(-2.5, Math.min(2.5, v.length() - 8.5 - 1.5 * c.tip));
       v.normalize(); grp.position.addScaledVector(v, off * w);
       grp.quaternion.slerp(flatArm(v, _emoQ), w);
+      if (c.world) {   // on the desk: the tilted hand's lowest corner rests on the key tops instead of sinking into them
+        const hw = (this.armW || 4) / 2, floor = c.y - 2;
+        let low = Infinity;
+        for (const x of [-hw, hw]) for (const z of [-2, 2]) low = Math.min(low, _hV.set(x, -10, z).applyQuaternion(grp.quaternion).y);
+        const lift = floor - (grp.position.y + low);
+        if (lift > 0) grp.position.y += Math.min(3, lift) * w;
+      }
       return;
     }
     const a = -(this.armSplit ?? -3.5), b = 8.5 + 1.5 * c.tip - a, max = (a + b) * 0.99, min = Math.sqrt(a * a + b * b - 2 * a * b * Math.cos(THREE.MathUtils.degToRad(55)));
