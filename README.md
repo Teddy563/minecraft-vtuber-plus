@@ -4,12 +4,13 @@ A Minecraft-style VTuber studio: your webcam drives a 3D block character made fr
 in a Minecraft room. It runs in your browser from a small local server and works **fully offline** after the first
 install. Your webcam and mic never leave your computer.
 
-Minecraft VTuber Plus is a fork of [niam-n/minecraft-vtuber](https://github.com/niam-n/minecraft-vtuber). It adds a
-streamer desk, block rooms, camera angles, motion-capture projects and a new editor layout.
+Minecraft VTuber Plus is a fork of [niam-n/minecraft-vtuber](https://github.com/niam-n/minecraft-vtuber) by
+[Teddy563](https://github.com/Teddy563), built with help from Claude. It adds a streamer desk, block rooms, camera
+angles, motion-capture projects and a new editor layout.
 
 *NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.*
 
-![The editor: rooms on the left, faces on the right, the stream view in the middle](docs/ui.jpg)
+![The editor: webcam and arm settings on the left, faces and moods on the right, the bear at the desk in the magic library in the middle](docs/ui.jpg)
 
 ## Quick start (Windows)
 
@@ -25,7 +26,7 @@ running it from the code is the simplest way, and `start.bat` keeps it up to dat
 
 ## Rooms
 
-![Nine of the rooms: cabin, gamer bedroom, magic library, cherry garden, nether, sci-fi lab, beach hut, mine, treehouse](docs/rooms.jpg)
+![Nine of the rooms, each with a different mood: cabin, gamer bedroom, magic library, cherry garden, nether, sci-fi lab, beach hut, mine, treehouse](docs/rooms.jpg)
 
 Over a dozen block rooms, drawn with the textures of your own installed Minecraft, so no game files are in this repository. Two
 more choices have no room at all:
@@ -37,18 +38,19 @@ hanging on chains, and switches to turn off the 3D props or the particles.
 
 ## Faces and emotions
 
-![Happy, sad, angry, surprised, confused, suspicious, shocked and excited](docs/faces.jpg)
+![Twelve poses with their moods: cheer, laugh, sad, angry, surprised, shocked, shrug, suspicious, smug, thinking, facepalm, flex](docs/faces.jpg)
 
-Faces follow your own face, or hold **F + 1…0** for a mood (happy, sad, angry, surprised, confused, suspicious,
-shocked, excited, curious, sleepy, smug). Paint your own faces in the face editor, or build one from parts in the face
-designer. Pupils follow where you look; blinks and winks are tracked.
+The face copies yours through the webcam. Hold **F + 1…0** for a mood (happy, sad, angry, surprised, confused,
+suspicious, shocked, excited, curious, sleepy, smug), or pick one of 34 poses in the Motion tab. Paint your own faces in
+the face editor, or build one from parts in the face designer. The pupils follow where you look, and blinks and winks
+are tracked.
 
 ## What's new in Plus
 
 - **New editor layout:** tabs on both sides (Webcam, Rooms, Desk, Presets on the left; Faces, Look, Motion, Lights,
   Record on the right), mood buttons along the bottom, and **H** hides it all for streaming.
 - **Streamer desk:** the character sits at a desk. With *Follow my keyboard and mouse* on, the hands copy your real
-  typing and mouse. When you're idle it types and moves the mouse by itself, so it never freezes.
+  typing and mouse. When you stop, it keeps typing and moving the mouse on its own instead of freezing.
 - **Your own desk:** pick the keyboard, mouse, pad, chair, table and desk item, and recolour each one (Desk tab →
   *Colours*), with RGB lights on or off.
 - **Cameras:** 12 desk angles (webcam, over the shoulder, close-up, low hero, hands, top down, wide, room view and more).
@@ -57,7 +59,8 @@ designer. Pupils follow where you look; blinks and winks are tracked.
   cleanly. *Arm style* presets: *Trailer*, *Vanilla*, *Exact* and *Bendy* (elbows and knees).
 - **Motion-capture projects:** in the Record tab press **⏺ Take**, act it out, press again and name it. A project keeps
   your motion (head, eyes, mouth, arms, body, moods) and the scene. Play it back in any room, with other props and
-  cameras, keep the new scene, or **Render video** to an MP4 frame by frame (perfectly smooth, at the Record settings).
+  cameras, keep the new scene, or **Render video** to an MP4. Renders go frame by frame at the Record settings, so no
+  frames drop.
   Projects are saved in `data/projects/`.
 - **Recording:** *🎬 Video setup* sets 1080p, 60 fps, 16:9, trailer lighting and steadier hands in one click. **R**
   records.
