@@ -22,9 +22,11 @@ const KIND = {   // seconds between particles, and how one is made
 };
 
 /** A box w x h x d px textured with the game's box-UV layout at (u, v) on a tw x th texture; centre x, y, z. */
-export function texBox(mat, w, h, d, u, v, tw, th, x = 0, y = 0, z = 0) {
+export function texBox(mat, w, h, d, u, v, tw, th, x = 0, y = 0, z = 0, upsideDown = false) {
   const geo = new THREE.BoxGeometry(w, h, Math.max(d, 0.01)), uv = geo.attributes.uv;
-  const R = [[u + d + w, v + d, d, h], [u, v + d, d, h], [u + d, v, w, d], [u + d + w, v, w, d], [u + d, v + d, w, h], [u + 2 * d + w, v + d, w, h]];   // +x -x +y -y +z -z
+  // upsideDown: block-entity textures (chest) are drawn in the game's y-down model space: top and bottom swap, sides flip, front is the last strip
+  const R = upsideDown ? [[u + d + w, v + d + h, d, -h], [u, v + d + h, d, -h], [u + d + w, v, w, d], [u + d, v, w, d], [u + 2 * d + w, v + d + h, w, -h], [u + d, v + d + h, w, -h]]
+    : [[u + d + w, v + d, d, h], [u, v + d, d, h], [u + d, v, w, d], [u + d + w, v, w, d], [u + d, v + d, w, h], [u + 2 * d + w, v + d, w, h]];   // +x -x +y -y +z -z
   R.forEach(([a, b, sw, sh], f) => [[a, b], [a + sw, b], [a, b + sh], [a + sw, b + sh]].forEach(([p, q], k) => uv.setXY(f * 4 + k, p / tw, 1 - q / th)));
   const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; return m;
 }

@@ -439,7 +439,7 @@ function vanillaChest() {
   const t = new THREE.TextureLoader().load('/api/mc/entity/chest/normal.png');
   t.magFilter = t.minFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace;
   const mat = new THREE.MeshStandardMaterial({ map: t, roughness: 1 }), g = new THREE.Group();
-  g.add(texBox(mat, 14, 10, 14, 0, 19, 64, 64, 0, 5, 0), texBox(mat, 14, 5, 14, 0, 0, 64, 64, 0, 11.5, 0), texBox(mat, 2, 4, 1, 0, 0, 64, 64, 0, 9, 7.5));
+  g.add(texBox(mat, 14, 10, 14, 0, 19, 64, 64, 0, 5, 0, true), texBox(mat, 14, 5, 14, 0, 0, 64, 64, 0, 12.5, 0, true), texBox(mat, 2, 4, 1, 0, 0, 64, 64, 0, 9, 7.5, true));
   g.traverse((m) => { m.castShadow = false; });
   return g;
 }
