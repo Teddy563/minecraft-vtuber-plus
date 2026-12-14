@@ -22,6 +22,30 @@ Prefer an installed app? The same features ship as **MC Skin VTuber Studio** for
 
 
 
+## Streamer studio
+
+On top of the tracking, this version adds a studio for streams and recorded videos. Everything is in the editor's
+side tabs.
+
+- **Streamer desk:** the character sits at a desk with a keyboard, mouse, monitors and chair. With *Follow my keyboard
+  and mouse* on, the hands copy your real typing and mouse. Pick the keyboard, mouse, pad, chair, table and a desk item.
+- **Rooms:** 10 block rooms (cabin, bedroom, modern house, village, treehouse, magic library, mine, garden, beach,
+  nether). They are drawn with the textures of your own installed Minecraft, so no game files are in this repository.
+  Two more choices have no room at all:
+  - **Just the desk:** only the table, keyboard and monitor, with a transparent background and no chair. Use it as a layer in OBS.
+  - **Plain studio:** the desk and chair on your background colour.
+- **Vanilla look:** game particles (enchanting glyphs flying into the book, smoke, torch flames), the game's chest, and
+  switches to turn off the 3D props or the particles. *Vanilla* lighting turns off shadows, rim lights and the outline.
+- **Cameras:** 12 desk angles (webcam, over the shoulder, close-up, low hero, hands, top down, wide, room view and more).
+  Drag the view to set up your own, then click *📌 Save this angle*.
+- **Arms:** block arms follow your palm. A raised hand swings out from the head like in the trailers, so waves read cleanly.
+  The *Arm style* presets are *Trailer*, *Vanilla*, *Exact* and *Bendy* (elbows and knees). There are also switches for
+  arm collision, gesture help and hand twist.
+- **Recording:** *🎬 Video setup* in the Record tab sets 1080p, 60 fps, 16:9, trailer lighting and steadier hands in one
+  click. **R** records and **H** hides the editor.
+- **Side webcam:** if your webcam stands beside your screen, set *Webcam angle* in the Desk tab and press **C** while looking at
+  your screen.
+
 ## Installation
 
 ### Requirements
